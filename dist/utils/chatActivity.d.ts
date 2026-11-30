@@ -3,6 +3,7 @@
  * TaskUpdate / TodoWrite), background shells, sub-agents and the steps of the running turn.
  */
 import type { ChatBlock, ChatMessage } from './chatEvents';
+import type { AgentSession } from '../types';
 export interface PlanItem {
     id: string;
     subject: string;
@@ -25,5 +26,20 @@ export interface ChatSubagent {
     isError: boolean;
 }
 export declare function chatSubagents(messages: ChatMessage[], ended?: string[]): ChatSubagent[];
-/** Thinking + tool blocks since the last user message: the work of the current turn */
+/**
+ * Thinking + tool blocks of the current turn. A turn may start without a user message in view
+ * (hand-back, task notification, `orkumo send`), so it starts after the last user message, result
+ * or final answer (an assistant message without tools ends its turn; the last one may still stream).
+ */
 export declare function turnSteps(messages: ChatMessage[]): ChatBlock[];
+/**
+ * Busy and questions come from the agent's state: a prompt is on its screen, not in its transcript.
+ * `busy` only while a turn runs (`working`). `waiting` (own background tasks after the turn) is no
+ * question by itself, but its screen may still hold a dialog (`mayAsk`); `asking` is a question
+ * the state reports (`needs-input` with `status: waiting`).
+ */
+export declare function chatAgentState(agent: AgentSession | null | undefined): {
+    busy: boolean;
+    asking: boolean;
+    mayAsk: boolean;
+};

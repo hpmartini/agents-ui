@@ -85,14 +85,35 @@ export function chatSubagents(messages, ended = []) {
         isError: b.isError === true,
     }));
 }
-/** Thinking + tool blocks since the last user message: the work of the current turn */
+/**
+ * Thinking + tool blocks of the current turn. A turn may start without a user message in view
+ * (hand-back, task notification, `orkumo send`), so it starts after the last user message, result
+ * or final answer (an assistant message without tools ends its turn; the last one may still stream).
+ */
 export function turnSteps(messages) {
     let from = 0;
     messages.forEach((m, i) => {
-        if (m.kind === 'user')
+        const answered = m.kind === 'assistant' &&
+            i < messages.length - 1 &&
+            !m.blocks.some((b) => b?.type === 'tool');
+        if (m.kind === 'user' || m.kind === 'result' || answered)
             from = i + 1;
     });
     return messages
         .slice(from)
         .flatMap((m) => (m.kind === 'assistant' ? m.blocks.filter((b) => b && b.type !== 'text') : []));
+}
+/**
+ * Busy and questions come from the agent's state: a prompt is on its screen, not in its transcript.
+ * `busy` only while a turn runs (`working`). `waiting` (own background tasks after the turn) is no
+ * question by itself, but its screen may still hold a dialog (`mayAsk`); `asking` is a question
+ * the state reports (`needs-input` with `status: waiting`).
+ */
+export function chatAgentState(agent) {
+    const asking = agent?.displayState === 'needs-input' && agent?.status === 'waiting';
+    return {
+        busy: agent?.displayState === 'working',
+        asking,
+        mayAsk: asking || agent?.displayState === 'waiting',
+    };
 }
