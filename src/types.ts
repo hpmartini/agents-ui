@@ -123,6 +123,11 @@ export interface AgentContext {
   subagents: { running: number; total: number; names: string[] };
 }
 
+/** Why the agent waits for the user: a dialog on the pane screen, a job that asks, or a question at the end of its last answer */
+export interface AgentQuestion { text: string; source: 'dialog' | 'job' | 'prose' }
+/** A message Orkumo holds back until the agent's turn ends (delivery queue) */
+export interface AgentHeldMessage { id: string; text: string; source: string; from?: string | null; createdAt: string; position?: number }
+
 export interface AgentSession {
   /** Short id (`claude attach <id>`), or `interactive-<pid>` for foreground sessions */
   id: string;
@@ -172,6 +177,10 @@ export interface AgentSession {
   order: number | null;
   links: AgentPrLink[];
   displayState: AgentDisplayState;
+  /** Why the agent waits for the user; null when it does not wait */
+  question?: AgentQuestion | null;
+  /** Messages Orkumo holds back until the agent's turn ends */
+  held?: AgentHeldMessage[];
 }
 
 export interface AgentDaemonStatus {

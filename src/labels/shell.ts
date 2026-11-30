@@ -374,6 +374,8 @@ export interface ShellLabels {
   editPromptTitle: string;
   editPromptKeys: string;
   usePrompt: string;
+
+  // rd-rail: rail + status vocabulary
 }
 
 export const shellEn: ShellLabels = {
@@ -861,6 +863,8 @@ export const shellEn: ShellLabels = {
   editPromptTitle: 'Edit dispatch prompt',
   editPromptKeys: 'Ctrl+Enter to apply · Esc to cancel',
   usePrompt: 'Use prompt',
+
+  // rd-rail: rail + status vocabulary
 };
 
 export const shellDe: ShellLabels = {
@@ -1362,4 +1366,6 @@ export const shellDe: ShellLabels = {
   editPromptTitle: 'Start-Prompt bearbeiten',
   editPromptKeys: 'Ctrl+Enter übernimmt · Esc bricht ab',
   usePrompt: 'Prompt übernehmen',
+
+  // rd-rail: rail + status vocabulary
 };

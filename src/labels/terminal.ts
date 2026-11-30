@@ -334,6 +334,12 @@ export interface TerminalLabels {
   launchableRevealed: (path: string) => string;
   openFileFailed: (message: string) => string;
   justNow: string;
+
+  // rd-threads: thread tabs + composer target
+
+  // rd-pills: activity pills + detail card
+
+  // rd-width: reading width
 }
 
 export const terminalEn: TerminalLabels = {
@@ -685,6 +691,12 @@ export const terminalEn: TerminalLabels = {
   launchableRevealed: (path) => `Launchable file, revealed in Finder: ${path}`,
   openFileFailed: (message) => `Could not open file: ${message}`,
   justNow: 'now',
+
+  // rd-threads: thread tabs + composer target
+
+  // rd-pills: activity pills + detail card
+
+  // rd-width: reading width
 };
 
 export const terminalDe: TerminalLabels = {
@@ -1054,4 +1066,10 @@ export const terminalDe: TerminalLabels = {
   launchableRevealed: (path) => `Startbare Datei, im Finder gezeigt: ${path}`,
   openFileFailed: (message) => `Datei öffnen fehlgeschlagen: ${message}`,
   justNow: 'jetzt',
+
+  // rd-threads: thread tabs + composer target
+
+  // rd-pills: activity pills + detail card
+
+  // rd-width: reading width
 };
