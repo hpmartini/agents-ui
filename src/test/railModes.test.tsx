@@ -97,7 +97,7 @@ function Rail({
 
 const MODES: { grouping: AgentGrouping; first: RegExp; second: RegExp }[] = [
   { grouping: 'project', first: /^alpha$/, second: /^beta$/ },
-  { grouping: 'state', first: /^Needs input$/, second: /^Working$/ },
+  { grouping: 'state', first: /^Needs you$/, second: /^Running$/ },
   { grouping: 'directory', first: /alpha$/, second: /beta$/ },
 ];
 
@@ -128,7 +128,7 @@ describe.each(MODES)(
     it('AC-1: a single click on a group header collapses and expands it', async () => {
       render(<Rail grouping={grouping} />);
       expect(rowVisible('alpha-worker')).toBe(true);
-      const target = grouping === 'state' ? /^Working$/ : first;
+      const target = grouping === 'state' ? /^Running$/ : first;
       await userEvent.click(header(target));
       expect(rowVisible('alpha-worker')).toBe(false);
       await userEvent.click(header(target));
@@ -228,34 +228,33 @@ describe.each(MODES)(
 );
 
 describe('Status grouping edge cases (#50)', () => {
-  it('collapses and reorders the Completed group with a "… N more" row', async () => {
+  it('collapses and reorders the Finished group with a "… N more" row', async () => {
     const done = Array.from({ length: COMPLETED_VISIBLE_LIMIT + 2 }, (_, i) =>
       session({ name: `done-${i}`, cwd: '/home/dev/alpha' })
     );
     render(<Rail grouping="state" sessions={[...SESSIONS, ...done]} />);
     expect(screen.getByText(/2 more/)).toBeTruthy();
-    await userEvent.click(header(/^Completed$/));
+    await userEvent.click(header(/^Finished$/));
     expect(screen.queryByText(/2 more/)).toBeNull();
     expect(rowVisible('done-0')).toBe(false);
 
-    const completedAt = indexOfTitle(/^Completed$/);
-    fireEvent.contextMenu(header(/^Completed$/));
+    const completedAt = indexOfTitle(/^Finished$/);
+    fireEvent.contextMenu(header(/^Finished$/));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Move up' }));
-    expect(indexOfTitle(/^Completed$/)).toBe(completedAt - 1);
+    expect(indexOfTitle(/^Finished$/)).toBe(completedAt - 1);
   });
 
   it('moves a group across empty status groups', async () => {
     render(<Rail grouping="state" />);
-    // Pinned and Ready for review are empty but still headers in the status grouping
-    const titles = headerTitles();
-    expect(titles).toContain('Pinned');
-    const working = indexOfTitle(/^Working$/);
-    for (let i = 0; i < working; i++) {
-      fireEvent.contextMenu(header(/^Working$/));
+    // The three state groups are always headers, even when they are empty
+    expect(headerTitles()).toEqual(['Needs you', 'Running', 'Finished']);
+    const running = indexOfTitle(/^Running$/);
+    for (let i = 0; i < running; i++) {
+      fireEvent.contextMenu(header(/^Running$/));
       await userEvent.click(screen.getByRole('menuitem', { name: 'Move up' }));
     }
-    expect(headerTitles()[0]).toBe('Working');
-    fireEvent.contextMenu(header(/^Working$/));
+    expect(headerTitles()[0]).toBe('Running');
+    fireEvent.contextMenu(header(/^Running$/));
     expect((screen.getByRole('menuitem', { name: 'Move up' }) as HTMLButtonElement).disabled).toBe(
       true
     );

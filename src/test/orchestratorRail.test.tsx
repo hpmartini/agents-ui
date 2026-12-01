@@ -92,7 +92,7 @@ describe('withOrchestratorSessions', () => {
 
   it('keeps state groups (they always show) and leaves lists without marks alone', () => {
     const groups = withOrchestratorSessions(groupSessions([orch], 'state'), ['job-o']);
-    expect(groups.find((g) => g.key === 'working')?.sessions).toEqual([]);
+    expect(groups.find((g) => g.key === 'running')?.sessions).toEqual([]);
     const plain = groupSessions(all, 'state');
     expect(withOrchestratorSessions(plain, [])).toBe(plain);
     expect(withOrchestratorSessions(plain, ['nobody'])).toBe(plain);
