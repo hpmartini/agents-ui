@@ -162,8 +162,8 @@ export const PeekPanel: React.FC<PeekPanelProps> = ({ session, onClose, onAttach
       onClick={expanded ? (e) => e.stopPropagation() : undefined}
     >
       <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-800 shrink-0">
-        <span className={`${glyph.className} ${glyph.animate ? 'animate-pulse' : ''}`}>
-          {glyph.glyph}
+        <span className={`${glyph.className} ${glyph.animate ? 'animate-spin' : ''}`}>
+          <glyph.Icon size={12} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
           <div id="peek-title" className="text-sm font-medium text-gray-100 truncate">

@@ -50,13 +50,12 @@ import {
   SessionGroup,
   SessionLookup,
   stateGlyph,
+  statusLineText,
   sessionAgeMs,
   formatAge,
   dirName,
   displayRepo,
   cardSlots,
-  CARD_ELEMENTS,
-  isWorkflowSession,
   parseWorkflowName,
   workflowIssue,
   sessionHarness,
@@ -371,18 +370,20 @@ export const AgentList: React.FC<AgentListProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a selection change counts
   }, [selectedId]);
   const comfortable = cardDensity === 'comfortable';
-  // One width for the whole list so names stay aligned; wide only when some card fills the column
-  const leftElements = CARD_ELEMENTS.filter(({ key }) => cardFields[key] === 'left').map(
-    ({ key }) => key
+  // The rail header counts the agents of the list and those that need you (#rd-rail)
+  const railCount = items.reduce(
+    (n, item) =>
+      n + (item.type === 'group' ? item.group.sessions.length + item.group.hidden.length : 0),
+    0
   );
-  const leftWide =
-    leftElements.some((key) => key !== 'issue' && key !== 'pr') ||
-    items.some(
-      (item) =>
-        item.type === 'session' &&
-        ((leftElements.includes('issue') && isWorkflowSession(item.session, lookup)) ||
-          (leftElements.includes('pr') && item.session.links.length > 0))
-    );
+  const needsYouCount = items.reduce(
+    (n, item) =>
+      n +
+      (item.type === 'group' && item.group.key === 'needs-you'
+        ? item.group.sessions.length + item.group.hidden.length
+        : 0),
+    0
+  );
 
   // Keep the selected row in view
   useEffect(() => {
@@ -648,6 +649,17 @@ export const AgentList: React.FC<AgentListProps> = ({
 
   return (
     <div ref={listRef} className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 thin-scrollbar">
+      {/* Rail header: the agents of the rail and the key that jumps to the next one that needs you */}
+      <div className="flex items-center gap-2 px-3 pt-2 pb-1 text-xs">
+        <span className="font-semibold text-gray-200">{t.railHeading}</span>
+        <span className="tabular-nums text-gray-500">{railCount}</span>
+        {needsYouCount > 0 && (
+          <span className="ml-auto flex items-center gap-1.5 text-[11px] text-gray-500">
+            <kbd className="kbd">N</kbd>
+            {t.railNextNeedsYou}
+          </span>
+        )}
+      </div>
       {top}
       <div className="p-2 space-y-2" role="listbox" aria-label={t.agentSessions}>
         {items.length === 0 && (
@@ -904,12 +916,8 @@ export const AgentList: React.FC<AgentListProps> = ({
                     grouping !== 'project' || SYNTHETIC_GROUPS.has(item.group.key as string);
                   const cacheWarning = isCacheWarning(ctx?.cache, now);
                   const actions = rowActions(session);
-                  const extra =
-                    session.state === 'blocked' && session.waitingFor
-                      ? t.waitingShort(session.waitingFor)
-                      : session.state === 'working' || session.kind === 'app'
-                        ? session.detail
-                        : null;
+                  // The line under the state: what the agent does now (#rd-rail)
+                  const statusText = statusLineText(session, t);
                   const harness = sessionHarness(session);
                   const appOrigin = appOriginLabel(session);
                   const nodes: Record<AgentCardElement, React.ReactNode> = {
@@ -1019,7 +1027,14 @@ export const AgentList: React.FC<AgentListProps> = ({
                     metrics: ctx?.cache && !cacheCountdown(ctx.cache, now).expired && (
                       <CacheBadge cache={ctx.cache} />
                     ),
-                    status: extra && <span className="truncate min-w-0">{extra}</span>,
+                    status: statusText ? (
+                      <span
+                        className="min-w-0 line-clamp-2 [overflow-wrap:anywhere]"
+                        title={statusText}
+                      >
+                        {statusText}
+                      </span>
+                    ) : null,
                     links: issueKeys
                       .filter((key) => key !== workflow?.key)
                       .map((key) => (
@@ -1038,9 +1053,9 @@ export const AgentList: React.FC<AgentListProps> = ({
                   const slot = cardSlots(cardFields, nodes, (node, key) => (
                     <React.Fragment key={key}>{node}</React.Fragment>
                   ));
-                  // Compact: row 3 joins row 2
+                  // Compact: row 3 joins row 2; the state line comes first (#rd-rail)
                   const row2 = comfortable ? slot.row2 : [...slot.row2, ...slot.row3];
-                  const row3 = comfortable ? slot.row3 : [];
+                  const row3 = comfortable ? [...slot.row4, ...slot.row3] : slot.row4;
                   const hasDetails = slot.details.length > 0;
                   // Details open only via the chevron on the left
                   const expanded = hasDetails && !!expandedSessionIds?.has(session.id);
@@ -1120,23 +1135,10 @@ export const AgentList: React.FC<AgentListProps> = ({
                       ) : (
                         <span className="shrink-0 w-4 -mx-1" aria-hidden="true" />
                       )}
-                      <div
-                        className={`${leftWide ? 'w-11' : 'w-4'} shrink-0 flex flex-col items-center gap-1 text-[10px]`}
-                      >
-                        <span
-                          className={`leading-5 text-sm ${glyph.className} ${glyph.animate ? 'animate-pulse motion-reduce:animate-none' : ''}`}
-                          aria-hidden="true"
-                          title={glyph.label}
-                        >
-                          {glyph.glyph}
-                        </span>
-                        {slot.left}
-                      </div>
                       <div className="flex-1 min-w-0">
                         {/* Wraps instead of truncating: a short title keeps its badges beside it, a long
                             one fills its own lines and the badges move below */}
                         <div className="flex flex-wrap items-center gap-x-1.5 min-w-0 leading-5">
-                          <span className="sr-only">{glyph.label}: </span>
                           <span
                             className={`min-w-0 [overflow-wrap:anywhere] ${highlightedId === session.id ? 'font-bold' : 'font-medium'}`}
                           >
@@ -1188,23 +1190,35 @@ export const AgentList: React.FC<AgentListProps> = ({
                             {age}
                           </span>
                         </div>
-                        {row2.length > 0 && (
-                          <div
-                            className={`flex items-center gap-1.5 h-5 text-[11px] text-gray-400 min-w-0 overflow-hidden ${comfortable ? 'mt-1' : 'mt-0.5'}`}
+                        {/* Second line: the state with its word, the project and the pills (#rd-rail) */}
+                        <div
+                          className={`flex items-center gap-1.5 h-5 text-[11px] min-w-0 overflow-hidden ${comfortable ? 'mt-1' : 'mt-0.5'}`}
+                        >
+                          <span
+                            className={`shrink-0 flex items-center gap-1 font-medium ${glyph.className}`}
+                            title={glyph.label}
                           >
-                            {row2}
-                          </div>
-                        )}
+                            <glyph.Icon
+                              size={11}
+                              className={glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}
+                              aria-hidden="true"
+                            />
+                            {glyph.label}
+                          </span>
+                          {slot.left}
+                          {row2}
+                          {session.held && session.held.length > 0 && (
+                            <span
+                              className="shrink-0 rounded border border-dashed border-gray-600 px-1 leading-4 text-[10px] text-gray-400"
+                              title={t.statusQueued(session.held.length)}
+                            >
+                              {t.statusQueued(session.held.length)}
+                            </span>
+                          )}
+                        </div>
                         {row3.length > 0 && (
-                          <div className="flex items-center gap-1.5 h-5 mt-0.5 text-[11px] text-gray-400 min-w-0 overflow-hidden">
+                          <div className="mt-1 flex items-start gap-1.5 text-xs text-gray-400 min-w-0">
                             {row3}
-                          </div>
-                        )}
-                        {slot.row4.length > 0 && (
-                          <div
-                            className={`flex items-center gap-1.5 text-xs min-w-0 overflow-hidden ${comfortable ? 'mt-1.5 text-gray-400' : 'mt-0.5 text-gray-500'}`}
-                          >
-                            {slot.row4}
                           </div>
                         )}
                         {expanded && (
