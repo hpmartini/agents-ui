@@ -102,7 +102,7 @@ describe('AgentsView with the required transport groups only', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((b) => b.textContent)
-    ).toEqual(['New taskN']);
+    ).toEqual(['New task⌘N / Ctrl+N']);
     fireEvent.click(within(menu).getByRole('menuitem', { name: /New task/ }));
     const composer = await screen.findByRole('dialog', { name: 'New task' });
     expect(within(composer).queryByRole('tab', { name: 'Issue' })).toBeNull();

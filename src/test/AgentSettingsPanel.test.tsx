@@ -72,14 +72,14 @@ describe('AgentSettingsPanel choices', () => {
       await user.click(trigger);
       const list = screen.getByRole('listbox', { name: 'Group by' });
       expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual([
-        'Project',
         'Status',
+        'Project',
         'Directory',
         'None',
       ]);
       expect(within(list).getByRole('option', { selected: true })).toHaveTextContent(label);
       unmount();
     }
-    expect(DEFAULT_AGENT_VIEW_SETTINGS.grouping).toBe('project');
+    expect(DEFAULT_AGENT_VIEW_SETTINGS.grouping).toBe('state');
   });
 });
