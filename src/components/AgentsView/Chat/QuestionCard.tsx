@@ -104,7 +104,7 @@ export function QuestionCard({
       role="group"
       aria-label={permission ? t.permissionRequest : t.agentQuestion}
       onKeyDown={onKeyDown}
-      className="mb-2 rounded-md border border-amber-400/40 bg-amber-500/10 p-2 text-xs"
+      className="mb-2 ml-1 sm:ml-2 max-w-[60ch] rounded-md border border-amber-400/40 bg-amber-500/10 p-2 text-xs"
     >
       <div className="flex items-center gap-1.5 font-medium text-amber-200">
         <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
