@@ -93,6 +93,7 @@ import {
   orchestratorRole,
   withoutOrchestratorRole,
   ORCHESTRATORS_GROUP_KEY,
+  nextNeedsYouSession,
 } from '../../utils/agentSessions';
 import { AgentList, AgentRowAction } from './AgentList';
 import {
@@ -247,6 +248,21 @@ function isInsideTerminal(target: EventTarget | null): boolean {
 export function isNewTaskKey(e: KeyboardEvent): boolean {
   if (e.code !== 'KeyN' || e.altKey || e.shiftKey) return false;
   return isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey && !isInsideTerminal(e.target);
+}
+
+/**
+ * The next agent that needs you: the plain N key (#rd-rail). It stays out of text fields, selects,
+ * editable elements and terminals, where the key types.
+ */
+export function isNextNeedsYouKey(e: KeyboardEvent): boolean {
+  if (e.key !== 'n' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+  const el = e.target as HTMLElement | null;
+  if (!el) return true;
+  if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return false;
+  if (el.isContentEditable === true) return false;
+  const editable = el.getAttribute('contenteditable');
+  if (editable === '' || editable === 'true') return false;
+  return !isInsideTerminal(el);
 }
 
 /**
@@ -724,18 +740,20 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     [selectedItemKey]
   );
 
+  // The state grouping has no directory in its group headers: the first agent names the start (#rd-rail)
+  const firstRailSession = items.find((item) => item.type === 'session');
+  const firstSessionCwd =
+    firstRailSession?.type === 'session' ? firstRailSession.session.cwd : null;
   const targetCwd: string | null = useMemo(() => {
-    if (
-      (settings.grouping === 'directory' || settings.grouping === 'project') &&
-      selectedItem &&
-      cwdPickedFor !== selectedItemKey
-    ) {
+    if (selectedItem && cwdPickedFor !== selectedItemKey) {
       if (selectedItem.type === 'group' && selectedItem.group.cwd) return selectedItem.group.cwd;
       if (selectedItem.type === 'session') return selectedItem.session.cwd;
     }
+    if (settings.grouping === 'state' && firstSessionCwd) return firstSessionCwd;
     return dispatchCwd || settings.scopeCwd || defaultCwd;
   }, [
     settings.grouping,
+    firstSessionCwd,
     selectedItem,
     selectedItemKey,
     cwdPickedFor,
@@ -1939,6 +1957,14 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     run: () => void;
   } | null>(null);
 
+  // The next agent that needs you: the plain N key opens it like a click on its row (#rd-rail)
+  const focusNextNeedsYou = useCallback(() => {
+    const next = nextNeedsYouSession(items, selectedSession?.id ?? null);
+    if (!next) return;
+    setSelectedKey(next.id);
+    if (railOpenIds.has(next.id)) focusOpen(next.id);
+  }, [items, selectedSession, setSelectedKey, railOpenIds, focusOpen]);
+
   useEffect(() => {
     if (!active) return;
     const handler = (e: KeyboardEvent) => {
@@ -1960,6 +1986,12 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       }
       if (isInsideTerminal(e.target)) return;
       const target = e.target as HTMLElement | null;
+      // The next agent that needs you: the plain N key (#rd-rail)
+      if (isNextNeedsYouKey(e)) {
+        e.preventDefault();
+        focusNextNeedsYou();
+        return;
+      }
       // Explicit type: an inferred alias would narrow `target` to never below
       const inOtherInput: boolean = isEditableTarget(target);
       const key = e.key.toLowerCase();
@@ -2068,11 +2100,6 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         case 'Escape':
           if (peekId) setPeekId(null);
           break;
-        case 'n':
-          if (e.ctrlKey || e.metaKey || e.altKey) break;
-          e.preventDefault();
-          openComposer('task');
-          break;
         case 'F': // Shift+F: plain F is the app-wide "open favorites" shortcut
           if (e.ctrlKey || e.metaKey || e.altKey || !selectedItem) break;
           if (selectedItem.type === 'group') {
@@ -2113,6 +2140,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     handleReorder,
     toggleFavoriteGroup,
     toggleFavoriteSession,
+    focusNextNeedsYou,
     moveSelection,
     activateItem,
     toggleGroup,
