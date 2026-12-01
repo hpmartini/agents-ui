@@ -38,14 +38,14 @@ function Host(
 }
 
 describe('choiceMode', () => {
-  it('uses pills up to 3, a menu up to 7, a searchable menu above', () => {
+  it('uses pills up to 3, a menu up to 5, a searchable menu above', () => {
     expect(CHOICE_PILL_MAX).toBe(3);
-    expect(CHOICE_SEARCH_THRESHOLD).toBe(7);
+    expect(CHOICE_SEARCH_THRESHOLD).toBe(5);
     expect(choiceMode(1)).toBe('pills');
     expect(choiceMode(3)).toBe('pills');
     expect(choiceMode(4)).toBe('menu');
-    expect(choiceMode(7)).toBe('menu');
-    expect(choiceMode(8)).toBe('search');
+    expect(choiceMode(5)).toBe('menu');
+    expect(choiceMode(6)).toBe('search');
   });
 
   it('renders the mode of the option count and switches when the count crosses a threshold', () => {
