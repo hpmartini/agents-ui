@@ -221,6 +221,13 @@ const sameAgent = (linked: string, sender: string) => {
   return other === key || (sender.length >= MIN_ID && other.startsWith(key));
 };
 
+/**
+ * Does the answer show anything? A turn of tool steps alone shows no text: it would be an empty
+ * bubble (the host writes no entry for it either). A turn that is still writing shows its mark.
+ */
+const answerShowsText = (a: ChatAnswer, tags: ReadonlySet<string>) =>
+  a.parts.some((p) => p.streaming) || stripTag(answerText(a), tags).trim() !== '';
+
 /** Thread of one chat item, null when it stays in the main chat */
 export function threadOf(item: ChatItem, threads: ChatThread[]): string | null {
   const byTag = (text: string) => {
@@ -347,6 +354,7 @@ export function routeThreads(
   const known = new Set(threads.map((t) => t.id));
   const target = (id: string | null) => id && threadTarget(id, threads, overrides);
   const commands = commandTurns(items, threads, complete, olderTs);
+  const tags = new Set(threads.map((t) => t.tag));
   let prev: string | null = null;
   for (const item of items) {
     // An answer without a tag (orchestrators started before the tag rule, tool steps only) is the
@@ -370,6 +378,9 @@ export function routeThreads(
                 ? (target(threadOf(item, threads)) ?? turn)
                 : target(threadOf(item, threads));
     prev = id;
+    // an answer without visible text shows no bubble: it belongs to no chat (the host writes no
+    // entry for it either). The turn still moves on: the answer after it keeps the thread
+    if (item.kind === 'answer' && !answerShowsText(item, tags)) continue;
     if (id) {
       byThread.set(id, [...(byThread.get(id) ?? []), item]);
       const m = marker(id);
