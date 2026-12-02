@@ -423,3 +423,34 @@ export function noAnswerSince(items: ChatItem[]): number | null {
   });
   return asked > answered ? askedAt : null;
 }
+
+/** What a thread needs from the user: the first that applies */
+export type ThreadNeed = 'question' | 'queued' | 'no-answer' | 'working' | 'unread';
+
+/**
+ * What a thread needs from the user: a question first, then the queued messages, then an own
+ * message no answer follows, then the working turn, then an answer that was not read yet
+ */
+export function threadNeed(input: {
+  /** The thread asks a question (a card with choices) */
+  questionHere: boolean;
+  /** A turn of the thread runs right now */
+  workingHere: boolean;
+  /** The messages of the thread */
+  items: ChatItem[];
+  /** ms of the last read; without it nothing is unread */
+  readAt?: number | null;
+  /** How many messages wait in the queue */
+  queued: number;
+}): ThreadNeed | null {
+  if (input.questionHere) return 'question';
+  if (input.queued > 0) return 'queued';
+  if (noAnswerSince(input.items) !== null) return 'no-answer';
+  if (input.workingHere) return 'working';
+  const readAt = input.readAt;
+  if (readAt === undefined || readAt === null) return null;
+  const unread = input.items.some(
+    (item) => item.kind === 'answer' && (itemTime(item) ?? 0) > readAt
+  );
+  return unread ? 'unread' : null;
+}
