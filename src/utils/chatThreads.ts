@@ -206,8 +206,20 @@ const firstText = (a: ChatAnswer) => {
 
 /** A sender id of the header (often shortened) names this linked agent */
 const MIN_ID = 8;
-const sameAgent = (linked: string, sender: string) =>
-  sender.length >= MIN_ID && (linked === sender || linked.startsWith(sender));
+/**
+ * The id of an agent without its harness prefix: `omp-<uuid>` and `<uuid>` name the same agent,
+ * so a lookup that compares one form against the other finds nothing
+ */
+export const agentKey = (id: string): string => id.replace(/^omp-/, '');
+/**
+ * Do both ids name the same agent (either form; a shortened sender matches a prefix)? The same
+ * id in both forms is the same agent, however short it is; a prefix needs enough characters
+ */
+const sameAgent = (linked: string, sender: string) => {
+  const key = agentKey(sender);
+  const other = agentKey(linked);
+  return other === key || (sender.length >= MIN_ID && other.startsWith(key));
+};
 
 /** Thread of one chat item, null when it stays in the main chat */
 export function threadOf(item: ChatItem, threads: ChatThread[]): string | null {
