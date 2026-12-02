@@ -35,6 +35,18 @@ export interface ChatThread {
   commands?: { at: number; command: string }[];
   /** Renamed by the user in the UI: never named automatically again */
   renamed?: boolean;
+  /**
+   * The request that opened the thread (the host fills it): its text, when, and who sent it
+   * (`user`: Hape, `agent`: another agent)
+   */
+  origin?: {
+    text: string;
+    at: number;
+    agentId?: string | null;
+    from: 'user' | 'agent';
+  } | null;
+  /** The host named the thread itself (the user did not): it names it again after a rename */
+  autoName?: boolean;
 }
 
 /** The orchestrator's tidy-up layer over the transcript (`orkumo thread move/merge`) */
