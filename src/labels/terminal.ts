@@ -338,6 +338,21 @@ export interface TerminalLabels {
   // rd-threads: thread tabs + composer target
 
   // rd-pills: activity pills + detail card
+  pillShell: string;
+  pillSubagent: string;
+  pillRunning: string;
+  pillWorking: string;
+  pillDone: string;
+  pillFailed: string;
+  pillStep: (count: number) => string;
+  pillElapsed: (ms: number) => string;
+  pillCommand: string;
+  pillType: string;
+  pillStarted: string;
+  pillDuration: string;
+  pillSteps: string;
+  pillResult: string;
+  pillOutput: string;
 
   // rd-width: reading width
 }
@@ -695,6 +710,21 @@ export const terminalEn: TerminalLabels = {
   // rd-threads: thread tabs + composer target
 
   // rd-pills: activity pills + detail card
+  pillShell: 'Shell',
+  pillSubagent: 'Subagent',
+  pillRunning: 'running',
+  pillWorking: 'working',
+  pillDone: 'done',
+  pillFailed: 'failed',
+  pillStep: (count) => `step ${count}`,
+  pillElapsed: (ms) => `${Math.floor(ms / 60_000)}m`,
+  pillCommand: 'Command',
+  pillType: 'Type',
+  pillStarted: 'started',
+  pillDuration: 'running for',
+  pillSteps: 'Steps',
+  pillResult: 'Result',
+  pillOutput: 'Output',
 
   // rd-width: reading width
 };
@@ -1070,6 +1100,21 @@ export const terminalDe: TerminalLabels = {
   // rd-threads: thread tabs + composer target
 
   // rd-pills: activity pills + detail card
+  pillShell: 'Shell',
+  pillSubagent: 'Sub-Agent',
+  pillRunning: 'läuft',
+  pillWorking: 'arbeitet',
+  pillDone: 'fertig',
+  pillFailed: 'fehlgeschlagen',
+  pillStep: (count) => `Schritt ${count}`,
+  pillElapsed: (ms) => `${Math.floor(ms / 60_000)} Min.`,
+  pillCommand: 'Befehl',
+  pillType: 'Typ',
+  pillStarted: 'gestartet',
+  pillDuration: 'läuft seit',
+  pillSteps: 'Schritte',
+  pillResult: 'Ergebnis',
+  pillOutput: 'Ausgabe',
 
   // rd-width: reading width
 };

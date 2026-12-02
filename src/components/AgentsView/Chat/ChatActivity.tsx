@@ -1,10 +1,12 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   CheckSquare,
   ChevronRight,
   Circle,
+  CircleCheck,
   CircleDot,
+  CircleX,
   ListChecks,
   Loader2,
   SquareTerminal,
@@ -12,7 +14,8 @@ import {
 } from 'lucide-react';
 import type { ChatBlock, ChatMessage } from '../../../utils/chatEvents';
 import { toolSummary } from '../../../utils/chatEvents';
-import { chatPlan, chatShells, chatSubagents, turnSteps } from '../../../utils/chatActivity';
+import { chatPills, chatPlan, turnSteps, type ChatPill } from '../../../utils/chatActivity';
+import { hhmm } from '../../../utils/chatThreads';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
 import type { TerminalLabels } from '../../../labels/terminal';
@@ -21,10 +24,14 @@ import { AssistantBlock } from './ChatMessages';
 
 const chip =
   'flex max-w-full items-start gap-1 px-2 py-0.5 rounded-xl border text-[11px] focus-visible:outline-2 focus-visible:outline-blue-400 transition-colors';
-// Row chips stay on one line (full text in the title); in an opened list they wrap
-const chipText = (oneLine: boolean) =>
-  `min-w-0 text-left ${oneLine ? 'truncate' : '[overflow-wrap:anywhere]'}`;
-const rowChip = 'shrink-0 max-w-[min(16rem,100%)]';
+const rowChip = 'shrink-0 max-w-[min(18rem,100%)]';
+
+// A pill reads "Kind · Name · Status": the name gives way first, the kind and the status stay.
+const pillBase =
+  'flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] focus-visible:outline-2 focus-visible:outline-blue-400 transition-colors';
+const pillKind = 'shrink-0 text-gray-500';
+const pillName = 'min-w-0 flex-1 truncate';
+const pillStatus = 'shrink-0';
 
 /** One-line label of the latest step: "Bash npm test", "Thinking" */
 function stepLabel(block: ChatBlock | undefined, t: TerminalLabels): string {
@@ -92,9 +99,6 @@ const ShellView: React.FC<{ chatId: string; shellId: string }> = ({ chatId, shel
   );
 };
 
-type Detail =
-  { kind: 'shell'; id: string; title: string } | { kind: 'agent'; id: string; title: string };
-
 interface ChatActivityProps {
   chatId: string;
   messages: ChatMessage[];
@@ -104,7 +108,33 @@ interface ChatActivityProps {
   endedTasks?: string[];
 }
 
-/** Above the input: plan with checkmarks, shells and sub-agents to look into, the running turn */
+/** What a pill says about its state: "running 14m", "working · step 4", "done", "failed" */
+function pillStatusText(p: ChatPill, t: TerminalLabels, now: number): string {
+  if (p.status === 'running') {
+    const elapsed = p.startedAt ? now - p.startedAt : 0;
+    return elapsed >= 60_000 ? `${t.pillRunning} · ${t.pillElapsed(elapsed)}` : t.pillRunning;
+  }
+  if (p.status === 'working')
+    return p.steps ? `${t.pillWorking} · ${t.pillStep(p.steps)}` : t.pillWorking;
+  return p.status === 'done' ? t.pillDone : t.pillFailed;
+}
+
+/** The dot that says at a glance where a pill stands */
+function pillStatusIcon(p: ChatPill) {
+  if (p.status === 'done')
+    return <CircleCheck size={10} aria-hidden className="shrink-0 text-emerald-400" />;
+  if (p.status === 'failed') return <CircleX size={10} aria-hidden className="shrink-0 text-red-400" />;
+  return <CircleDot size={10} aria-hidden className="shrink-0 text-blue-300" />;
+}
+
+const pillStatusColor: Record<ChatPill['status'], string> = {
+  done: 'text-emerald-400',
+  failed: 'text-red-400',
+  running: 'text-blue-300',
+  working: 'text-blue-300',
+};
+
+/** Above the input: plan with checkmarks, the pills of the background work, the running turn */
 export const ChatActivity: React.FC<ChatActivityProps> = ({
   chatId,
   messages,
@@ -113,25 +143,55 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
   endedTasks,
 }) => {
   const t = useLabels().terminal;
-  // Without fetchChatShell a shell chip only names the shell: no output to open
+  // Without fetchChatShell a shell pill shows no output: the transport cannot ask for it
   const canPeekShell = !!useTransport().chat?.fetchChatShell;
+  const uid = useId();
   const plan = useMemo(() => chatPlan(messages), [messages]);
-  const shells = useMemo(() => chatShells(messages, endedTasks), [messages, endedTasks]);
-  const agents = useMemo(() => chatSubagents(messages, endedTasks), [messages, endedTasks]);
+  const pills = useMemo(() => chatPills(messages, sub, endedTasks), [messages, sub, endedTasks]);
   const steps = useMemo(() => turnSteps(messages), [messages]);
   const [planOpen, setPlanOpen] = useState(true);
   const [workOpen, setWorkOpen] = useState(false);
-  const [detail, setDetail] = useState<Detail | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
   const [allOpen, setAllOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
 
-  const done = plan.filter((item) => item.status === 'completed').length;
-  const running = agents.filter((a) => !a.done);
-  const finished = agents.filter((a) => a.done);
-  const chipCount = shells.length + running.length;
-  const chipKey = [...shells.map((s) => s.id), ...running.map((a) => a.toolId)].join();
+  // The minutes of a running pill pass: refresh them once a minute
+  const ticking = pills.some((p) => p.status === 'running' && p.startedAt > 0);
+  useEffect(() => {
+    if (!ticking) return;
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, [ticking]);
 
-  // One row: chips past its right edge hide (keeping their place) behind "+N more"
+  const pillKey = (p: ChatPill) => `${p.kind}-${p.id}`;
+  const pillDomId = (p: ChatPill) => `${uid}-${pillKey(p).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+
+  const open = pills.find((p) => pillKey(p) === openKey) ?? null;
+  const openElapsed = open?.startedAt ? now - open.startedAt : 0;
+
+  // The pill that had the card open gets the focus back when it closes
+  const focusId = useRef<string | null>(null);
+  const hidePill = () => {
+    focusId.current = open ? pillDomId(open) : null;
+    setOpenKey(null);
+  };
+  useLayoutEffect(() => {
+    if (!focusId.current) return;
+    document.getElementById(focusId.current)?.focus();
+    focusId.current = null;
+  }, [openKey]);
+
+  // A finished pill waits in the row until the next turn starts, then files itself away
+  const finished = (p: ChatPill) => p.status === 'done' || p.status === 'failed';
+  const rowPills = pills.filter((p) => !finished(p));
+  const justFinished = pills.filter((p) => finished(p) && p.current);
+  const filed = pills.filter((p) => finished(p) && !p.current);
+  const chipCount = rowPills.length + justFinished.length;
+  const chipKey = pills.map(pillKey).join();
+  const planDone = plan.filter((item) => item.status === 'completed').length;
+
+  // One row: pills past its right edge hide (keeping their place) behind "+N more"
   const rowRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(Infinity);
   useLayoutEffect(() => {
@@ -150,47 +210,43 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
   }, [chipKey, allOpen]);
   const hidden = Math.max(0, chipCount - fit);
 
-  if (!plan.length && !shells.length && !agents.length && !busy) return null;
+  if (!plan.length && !pills.length && !busy) return null;
 
-  const agentChip = (a: (typeof agents)[number], inRow: boolean, hide = false) => (
-    <button
-      key={a.toolId}
-      type="button"
-      tabIndex={hide ? -1 : undefined}
-      onClick={() =>
-        setDetail(
-          detail?.id === a.toolId
-            ? null
-            : { kind: 'agent', id: a.toolId, title: `${a.type}: ${a.description}` }
-        )
-      }
-      aria-pressed={detail?.id === a.toolId}
-      title={t.subAgent(a.type, a.description)}
-      className={`${chip} ${inRow ? rowChip : ''} ${hide ? 'invisible' : ''} ${detail?.id === a.toolId ? 'border-blue-400 text-white bg-blue-500/15' : 'border-gray-700 text-gray-300 hover:border-gray-500'}`}
-    >
-      {a.done ? (
-        <Bot
-          size={11}
-          aria-hidden
-          className={`mt-0.5 shrink-0 ${a.isError ? 'text-red-400' : 'text-emerald-400'}`}
-        />
-      ) : (
-        <Loader2
-          size={11}
-          aria-hidden
-          className="mt-0.5 shrink-0 animate-spin motion-reduce:animate-none text-blue-300"
-        />
-      )}
-      <span className={chipText(inRow && !allOpen)}>
-        {a.type} · {a.description}
-      </span>
-    </button>
-  );
+  const pill = (p: ChatPill, inRow: boolean, hide = false) => {
+    const isOpen = openKey === pillKey(p);
+    return (
+      <button
+        key={pillKey(p)}
+        id={pillDomId(p)}
+        type="button"
+        tabIndex={hide ? -1 : undefined}
+        aria-expanded={isOpen}
+        onClick={() => (isOpen ? hidePill() : setOpenKey(pillKey(p)))}
+        title={p.title}
+        className={`${pillBase} ${inRow ? rowChip : ''} ${hide ? 'invisible' : ''} ${isOpen ? 'border-blue-400 text-white bg-blue-500/15' : 'border-gray-700 text-gray-300 hover:border-gray-500'}`}
+      >
+        {p.kind === 'shell' ? (
+          <SquareTerminal size={11} aria-hidden className="shrink-0 text-gray-500" />
+        ) : (
+          <Bot size={11} aria-hidden className="shrink-0 text-gray-500" />
+        )}
+        <span className={pillKind}>{p.kind === 'shell' ? t.pillShell : t.pillSubagent}</span>
+        <span className={pillName}>{p.name}</span>
+        <span className={`${pillStatus} flex items-center gap-1 ${pillStatusColor[p.status]}`}>
+          {pillStatusIcon(p)}
+          {pillStatusText(p, t, now)}
+        </span>
+      </button>
+    );
+  };
 
   return (
-    <div className="mb-2 space-y-1.5">
+    <div className="mb-2 space-y-1.5" onKeyDown={(e) => e.key === 'Escape' && open && hidePill()}>
       {plan.length > 0 && (
-        <div className="rounded-md border border-gray-800 bg-gray-900/70">
+        <div
+          key="plan"
+          className="rounded-md border border-gray-800 bg-gray-900/70"
+        >
           <button
             type="button"
             onClick={() => setPlanOpen((o) => !o)}
@@ -205,7 +261,7 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
             <ListChecks size={13} aria-hidden className="text-emerald-400" />
             {t.plan}
             <span className="text-gray-500 tabular-nums">
-              {done}/{plan.length}
+              {planDone}/{plan.length}
             </span>
           </button>
           {planOpen && (
@@ -249,34 +305,112 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
         </div>
       )}
 
-      {(chipCount > 0 || finished.length > 0) && (
-        <div className="flex items-start gap-1.5">
+      {open && (
+        <div
+          key="card"
+          role="region"
+          aria-labelledby={pillDomId(open)}
+          className="max-w-[60ch] rounded-md border border-gray-700 bg-gray-900/90 p-2"
+        >
+          <div className="mb-1 flex items-center gap-1.5 text-xs text-gray-300">
+            {open.kind === 'shell' ? (
+              <SquareTerminal size={12} aria-hidden className="shrink-0 text-gray-500" />
+            ) : (
+              <Bot size={12} aria-hidden className="shrink-0 text-gray-500" />
+            )}
+            <span className="min-w-0 truncate font-medium">
+              {open.kind === 'shell' ? t.pillShell : t.pillSubagent} · {open.name}
+            </span>
+            <span
+              className={`${pillStatus} ml-auto flex items-center gap-1 ${pillStatusColor[open.status]}`}
+            >
+              {pillStatusIcon(open)}
+              {pillStatusText(open, t, now)}
+            </span>
+            <button
+              type="button"
+              onClick={hidePill}
+              className="shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-700 hover:text-white focus-visible:outline-2 focus-visible:outline-blue-400"
+              aria-label={t.close}
+            >
+              <X size={12} />
+            </button>
+          </div>
+          <div className="max-h-[40vh] overflow-y-auto">
+            {open.kind === 'shell' ? (
+              <>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs">
+                  <dt className="text-gray-500">{t.pillCommand}</dt>
+                  <dd className="min-w-0 font-mono text-gray-200 break-all">{open.command}</dd>
+                  {open.startedAt > 0 && (
+                    <>
+                      <dt className="text-gray-500">{t.pillStarted}</dt>
+                      <dd className="text-gray-300">{hhmm(open.startedAt)}</dd>
+                    </>
+                  )}
+                  {open.status === 'running' && openElapsed >= 60_000 && (
+                    <>
+                      <dt className="text-gray-500">{t.pillDuration}</dt>
+                      <dd className="text-gray-300">{t.pillElapsed(openElapsed)}</dd>
+                    </>
+                  )}
+                </dl>
+                {canPeekShell && (
+                  <>
+                    <div className="mt-1.5 text-[10px] text-gray-500">{t.pillOutput}</div>
+                    <ShellView chatId={chatId} shellId={open.id} />
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs">
+                  <dt className="text-gray-500">{t.pillType}</dt>
+                  <dd className="text-gray-300">{open.agentType}</dd>
+                  {open.startedAt > 0 && (
+                    <>
+                      <dt className="text-gray-500">{t.pillStarted}</dt>
+                      <dd className="text-gray-300">{hhmm(open.startedAt)}</dd>
+                    </>
+                  )}
+                </dl>
+                {open.blocks.length > 0 && (
+                  <>
+                    <div className="mt-1.5 text-[10px] text-gray-500">{t.pillSteps}</div>
+                    <ul className="mt-0.5 space-y-0.5 text-xs text-gray-300">
+                      {open.blocks
+                        .filter((b) => b?.type === 'tool' || b?.type === 'thinking')
+                        .slice(-4)
+                        .map((b, i) => (
+                          <li key={i} className="truncate">
+                            {stepLabel(b, t)}
+                          </li>
+                        ))}
+                    </ul>
+                  </>
+                )}
+                {open.result && (
+                  <>
+                    <div className="mt-1.5 text-[10px] text-gray-500">{t.pillResult}</div>
+                    <p className="mt-0.5 text-xs text-gray-200 [overflow-wrap:anywhere]">
+                      {open.result}
+                    </p>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {(chipCount > 0 || filed.length > 0) && (
+        <div key="row" className="flex items-start gap-1.5">
           <div
             ref={rowRef}
             className={`relative flex min-w-0 flex-1 gap-1.5 ${allOpen ? 'max-h-24 flex-wrap overflow-y-auto' : 'overflow-hidden'}`}
           >
-            {shells.map((s, i) => (
-              <button
-                key={s.id}
-                type="button"
-                tabIndex={i >= fit ? -1 : undefined}
-                onClick={() =>
-                  canPeekShell &&
-                  setDetail(
-                    detail?.id === s.id
-                      ? null
-                      : { kind: 'shell', id: s.id, title: s.description || s.command }
-                  )
-                }
-                aria-pressed={detail?.id === s.id}
-                title={t.backgroundShell(s.command)}
-                className={`${chip} ${rowChip} ${i >= fit ? 'invisible' : ''} ${detail?.id === s.id ? 'border-blue-400 text-white bg-blue-500/15' : 'border-gray-700 text-gray-300 hover:border-gray-500'}`}
-              >
-                <SquareTerminal size={11} aria-hidden className="mt-0.5 shrink-0" />
-                <span className={chipText(!allOpen)}>{s.description || s.command}</span>
-              </button>
-            ))}
-            {running.map((a, i) => agentChip(a, true, shells.length + i >= fit))}
+            {rowPills.map((p, i) => pill(p, true, i >= fit))}
+            {justFinished.map((p, i) => pill(p, true, rowPills.length + i >= fit))}
           </div>
           {(hidden > 0 || allOpen) && (
             <button
@@ -288,7 +422,7 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
               {allOpen ? t.chipsLess : t.chipsMore(hidden)}
             </button>
           )}
-          {finished.length > 0 && (
+          {filed.length > 0 && (
             <button
               type="button"
               onClick={() => setDoneOpen((o) => !o)}
@@ -296,56 +430,25 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
               className={`${chip} shrink-0 border-gray-700 text-gray-400 hover:border-gray-500 hover:text-gray-200`}
             >
               <Bot size={11} aria-hidden className="mt-0.5 shrink-0 text-emerald-400" />
-              {t.agentsDone(finished.length)}
+              {t.agentsDone(filed.length)}
             </button>
           )}
         </div>
       )}
 
-      {doneOpen && finished.length > 0 && (
+      {doneOpen && filed.length > 0 && (
         <div
+          key="done"
           role="group"
-          aria-label={t.agentsDone(finished.length)}
+          aria-label={t.agentsDone(filed.length)}
           className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto rounded-md border border-gray-800 bg-gray-900/70 p-1.5"
         >
-          {[...finished].reverse().map((a) => agentChip(a, false))}
-        </div>
-      )}
-
-      {detail && (
-        <div className="rounded-md border border-gray-700 bg-gray-900/90 p-2">
-          <div className="mb-1 flex items-center gap-1.5 text-xs text-gray-300">
-            {detail.kind === 'shell' ? (
-              <SquareTerminal size={12} aria-hidden />
-            ) : (
-              <Bot size={12} aria-hidden />
-            )}
-            <span className="min-w-0 [overflow-wrap:anywhere]">{detail.title}</span>
-            <button
-              type="button"
-              onClick={() => setDetail(null)}
-              className="ml-auto p-0.5 rounded text-gray-400 hover:text-white hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-blue-400"
-              aria-label={t.close}
-            >
-              <X size={12} />
-            </button>
-          </div>
-          {detail.kind === 'shell' ? (
-            <ShellView chatId={chatId} shellId={detail.id} />
-          ) : (
-            <FollowBox dep={sub[detail.id]?.length} className="max-h-72">
-              {(sub[detail.id] ?? []).length === 0 ? (
-                <div className="text-xs text-gray-500">{t.noSubagentOutput}</div>
-              ) : (
-                sub[detail.id].map((b, i) => <AssistantBlock key={i} block={b} />)
-              )}
-            </FollowBox>
-          )}
+          {[...filed].reverse().map((p) => pill(p, false))}
         </div>
       )}
 
       {busy && (
-        <div className="rounded-md border border-blue-900/60 bg-gray-900/70">
+        <div key="busy" className="rounded-md border border-blue-900/60 bg-gray-900/70">
           <button
             type="button"
             onClick={() => setWorkOpen((o) => !o)}
