@@ -269,7 +269,8 @@ function parseOmpForm(lines: string[]): AgentDialog | null {
   let start = -1;
   for (let i = lines.length - 1; i >= 0 && start < 0; i--) if (OMP_FORM_TITLE_RE.test(lines[i])) start = i;
   if (start < 0) return null;
-  const end = lines.findIndex((l, i) => i > start && /^\s*╰/.test(l));
+  // the card ends at its bottom border; a card cut off by the pane ends at the next box
+  const end = lines.findIndex((l, i) => i > start && /^\s*[╰╭]/.test(l));
   if (end < 0) return null;
 
   const tabs: { label: string; done: boolean }[] = [];
