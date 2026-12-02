@@ -177,6 +177,23 @@ describe('activity pills', () => {
     expect(screen.getByRole('button', { name: '1 done' })).toBeTruthy();
   });
 
+  it('names the kinds and states in German', () => {
+    const s = fold([
+      user('go'),
+      tool('b', 'Bash', { command: 'npm run dev', run_in_background: true }),
+      result('b', 'Command running in background with ID: b1'),
+      tool('ag', 'Agent', { subagent_type: 'general-purpose', description: 'Draft changelog' }),
+      result('ag', asyncLaunch('a1')),
+    ]);
+    renderWithAgents(
+      <ChatActivity chatId="c1" messages={s.messages} sub={{}} busy={false} />,
+      { locale: 'de' }
+    );
+    expect(screen.getByText('Sub-Agent')).toBeTruthy();
+    expect(screen.getByText('läuft')).toBeTruthy();
+    expect(screen.getByText('arbeitet')).toBeTruthy();
+  });
+
   it('shows only the sub-agents of the messages it is given', () => {
     const one = fold([
       user('one'),
