@@ -181,6 +181,10 @@ export interface AgentSession {
   question?: AgentQuestion | null;
   /** Messages Orkumo holds back until the agent's turn ends */
   held?: AgentHeldMessage[];
+  /** What the agent runs right now (background tasks it waits for) */
+  inFlight?: { tasks?: number; [k: string]: unknown } | null;
+  /** Threads of the agent's last answer without a reply (#rd-rail) */
+  unansweredThreads?: number;
 }
 
 export interface AgentDaemonStatus {
@@ -261,6 +265,8 @@ export interface AgentDispatchDefaults {
 
 export interface AgentViewSettings {
   grouping: AgentGrouping;
+  /** Revision of the grouping default: 2 = the state grouping (needs you / running / finished) */
+  groupingRev?: number;
   layout: AgentLayout;
   scopeCwd: string | null;
   /** Start directory of new tasks (`~` = home); null: the selected rail item or the last pick */
@@ -401,7 +407,7 @@ export const DEFAULT_AGENT_CARD_FIELDS: AgentCardFields = {
 };
 
 export const DEFAULT_AGENT_VIEW_SETTINGS: AgentViewSettings = {
-  grouping: 'project',
+  grouping: 'state',
   layout: 'tabs',
   scopeCwd: null,
   taskCwd: null,

@@ -117,7 +117,7 @@ describe('Open terminal here (#207)', () => {
 
   it('is missing for groups without a directory and in the Favorites section', () => {
     renderView('state');
-    fireEvent.contextMenu(header(/^Working$/));
+    fireEvent.contextMenu(header(/^Running$/));
     expect(menuLabels().length).toBeGreaterThan(0);
     expect(menuLabels()).not.toContain('Open terminal here');
 

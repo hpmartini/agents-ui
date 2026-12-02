@@ -28,11 +28,11 @@ function summary(active: Set<AgentQuickFilter>, onToggle = vi.fn()) {
 }
 
 describe('cache-expiring quick filter', () => {
-  it('shows the count right after "completed" and toggles the filter', () => {
+  it('shows the count right after "done" and toggles the filter', () => {
     const onToggle = vi.fn();
     const { rerender } = summary(new Set(), onToggle);
     const buttons = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(buttons.indexOf('3 cache expiring')).toBe(buttons.indexOf('1 completed') + 1);
+    expect(buttons.indexOf('3 cache expiring')).toBe(buttons.indexOf('1 done') + 1);
 
     const toggle = screen.getByRole('button', { name: '3 cache expiring' });
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
@@ -54,9 +54,8 @@ describe('cache-expiring quick filter', () => {
         panel={null}
       />
     );
-    const pressed = screen.getByRole('button', { name: '0 cache expiring' });
-    expect(pressed).toHaveAttribute('aria-pressed', 'true');
-    expect(pressed.className).toContain('text-gray-500');
+    // A counter without a number stays away (#rd-rail)
+    expect(screen.queryByRole('button', { name: '0 cache expiring' })).toBeNull();
   });
 
   it('has a chip with count in the filter bar that toggles the same key', () => {

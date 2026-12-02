@@ -39,7 +39,7 @@ export interface RailNavProps {
 }
 
 /** Every value `AgentGrouping` accepts, in the order the picker, the settings and Ctrl+S use */
-export const GROUP_MODES: AgentGrouping[] = ['project', 'state', 'directory', 'none'];
+export const GROUP_MODES: AgentGrouping[] = ['state', 'project', 'directory', 'none'];
 
 const PROJECTS_COLLAPSED_KEY = 'devOrbitAgentProjectsCollapsed';
 
