@@ -353,6 +353,7 @@ export function routeThreads(
     // turn of the thread message before it; a tag of its own, known or not, decides instead
     const untagged = item.kind === 'answer' && !firstText(item).startsWith(TAG_START);
     // closed threads too: closing must not move their answers back into the main chat
+    // the turn of a peer message is its thread: the orchestrator answers the worker there
     const turn: string | null = prev;
     // a tidy-up move wins; one to a thread this list does not know falls back to the rules
     const moved = overrides?.entries[entryKey(item)];
