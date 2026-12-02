@@ -454,3 +454,23 @@ export function threadNeed(input: {
   );
   return unread ? 'unread' : null;
 }
+
+/**
+ * The threads the tabs show: the open ones, minus the ones the host named and nobody used (no
+ * message, no request, no agent). The order of the list stays.
+ */
+export function visibleThreadTabs(
+  threads: ChatThread[],
+  byThread: Map<string, ChatItem[]>
+): ChatThread[] {
+  return threads.filter(
+    (t) =>
+      !t.closed &&
+      !(
+        t.autoName === true &&
+        !byThread.get(t.id)?.length &&
+        !t.origin?.text &&
+        !t.agents.length
+      )
+  );
+}
