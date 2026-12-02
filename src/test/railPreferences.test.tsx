@@ -209,9 +209,9 @@ describe('useRailPreferences expanded rows', () => {
     expect(reloaded.result.current.favoriteSessions.has('s1')).toBe(true);
   });
 
-  it('starts in the project grouping on client and in the local settings store', async () => {
-    expect(DEFAULT_AGENT_VIEW_SETTINGS.grouping).toBe('project');
-    expect((await createLocalSettings(null).fetchAgentViewSettings()).grouping).toBe('project');
+  it('starts in the state grouping on client and in the local settings store', async () => {
+    expect(DEFAULT_AGENT_VIEW_SETTINGS.grouping).toBe('state');
+    expect((await createLocalSettings(null).fetchAgentViewSettings()).grouping).toBe('state');
   });
 
   it('keepKnown returns the same array when nothing is dropped', () => {

@@ -758,10 +758,10 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
                     />
                   ) : (
                     <span
-                      className={`${glyph.className} ${glyph.animate ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+                      className={`${glyph.className} ${glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}`}
                       aria-hidden="true"
                     >
-                      {glyph.glyph}
+                      <glyph.Icon size={11} aria-hidden="true" />
                     </span>
                   )}
                   <span className="truncate flex-1">{title}</span>

@@ -80,9 +80,12 @@ export function QuestionCard({
   const deny = rows.find(({ option }) => option.role === 'deny');
   const submit = rows.find(({ option }) => option.role === 'submit');
   // Claude: the question tabs plus the review (its tab row calls it Submit)
+  // omp's form: one tab per question, no review
   const steps =
-    dialog.harness === 'claude' && dialog.tabs.length > 1
-      ? [...dialog.tabs, { label: t.reviewTab, done: false }]
+    dialog.tabs.length > 1
+      ? dialog.harness === 'claude'
+        ? [...dialog.tabs, { label: t.reviewTab, done: false }]
+        : dialog.tabs
       : [];
   // omp: one box can ask several questions at once
   const sections = dialog.groups.length
@@ -104,7 +107,7 @@ export function QuestionCard({
       role="group"
       aria-label={permission ? t.permissionRequest : t.agentQuestion}
       onKeyDown={onKeyDown}
-      className="mb-2 rounded-md border border-amber-400/40 bg-amber-500/10 p-2 text-xs"
+      className="mb-2 ml-1 sm:ml-2 max-w-[60ch] rounded-md border border-amber-400/40 bg-amber-500/10 p-2 text-xs"
     >
       <div className="flex items-center gap-1.5 font-medium text-amber-200">
         <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -154,6 +157,7 @@ export function QuestionCard({
           ({ option }) => option.role === 'option' || option.role === 'deny'
         );
         const other = section.find(({ option }) => option.role === 'other');
+        const text = section.find(({ option }) => option.role === 'text');
         return (
           <div key={s} className={s > 0 ? 'mt-3' : undefined}>
             {question && <div className="mt-1.5 text-sm text-gray-100">{question}</div>}
@@ -201,6 +205,16 @@ export function QuestionCard({
                   button={t.send}
                   disabled={off}
                   onSend={(text) => onAnswer({ type: 'text', row: other.row, text })}
+                />
+              </div>
+            )}
+            {text && (
+              <div className="mt-1.5">
+                <TextAnswer
+                  label={text.option.label}
+                  button={t.send}
+                  disabled={off}
+                  onSend={(value) => onAnswer({ type: 'text', row: text.row, text: value })}
                 />
               </div>
             )}

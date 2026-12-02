@@ -229,6 +229,59 @@ describe('parseAgentDialog: omp ask', () => {
   });
 });
 
+describe('parseAgentDialog: omp ask, v19 form', () => {
+  it('one question open, the others folded to their question: the questions are tabs', () => {
+    const d = parse('omp-ask-v19');
+    expect(d).toMatchObject({ kind: 'question', harness: 'omp', tab: 0, cursor: 0 });
+    expect(d.tabs).toEqual([
+      { label: 'Welche Farbe?', done: false },
+      { label: 'Wohin?', done: false },
+      { label: 'Welche Tools?', done: false },
+      { label: 'Wie lange?', done: false },
+      { label: 'Notiz?', done: false },
+    ]);
+    expect(d.question).toBe('Welche Farbe?');
+    expect(labels(d)).toEqual(['option:Rot', 'option:Blau', 'other:Other', 'submit:Submit']);
+    // a radio is picked with Enter
+    expect(dialogKeys(d, { type: 'pick', row: 1 })).toBe(`${DOWN}\r`);
+  });
+
+  it('an answered question folds with a tick, the next one opens', () => {
+    const d = parse('omp-ask-v19-mid');
+    expect(d.tab).toBe(1);
+    expect(d.tabs[0]).toEqual({ label: 'Welche Farbe?', done: true });
+    expect(d.question).toBe('Wohin?');
+    expect(labels(d)).toEqual(['option:Staging', 'option:Prod', 'other:Other', 'submit:Submit']);
+    // back to the answered question: Shift+Tab
+    expect(dialogKeys(d, { type: 'tab', tab: 0 })).toBe('\x1b[Z');
+  });
+
+  it('a checkbox group: the boxes toggle with Space', () => {
+    const d = parse('omp-ask-v19-check');
+    expect(d.tab).toBe(2);
+    expect(d.multi).toBe(true);
+    expect(d.question).toBe('Welche Tools?');
+    expect(d.options.map((o) => o.checked)).toEqual([false, false, false, false, undefined]);
+    expect(dialogKeys(d, { type: 'pick', row: 1 })).toBe(`${DOWN} `);
+  });
+
+  it('a text question is a free-text row', () => {
+    const d = parse('omp-ask-v19-text');
+    expect(d.tab).toBe(4);
+    expect(labels(d)).toEqual(['text:Notiz?', 'submit:Submit']);
+    expect(dialogKeys(d, { type: 'text', row: 0, text: 'bald' })).toBe('bald\r');
+  });
+
+  it('the questions are tabs: Tab walks them, Submit is the row behind the last one', () => {
+    const d = parse('omp-ask-v19');
+    expect(dialogKeys(d, { type: 'tab', tab: 2 })).toBe('\t\t');
+    expect(dialogKeys(d, { type: 'step', by: 1 })).toBe('\t');
+    expect(dialogKeys(d, { type: 'tab', tab: 0 })).toBe('');
+    // Submit: Tab past the last question, then Enter
+    expect(dialogKeys(d, { type: 'pick', row: 3 })).toBe(`${'\t'.repeat(5)}\r`);
+  });
+});
+
 describe('parseAgentDialog: no dialog', () => {
   it('an answer ending in a numbered list is no question', () => {
     expect(

@@ -60,6 +60,31 @@ const transport = createMockTransport(
   }
 );
 
+// A long answer for the reading width (?long=1): prose paragraphs, a wide table and a long
+// code line, so the reading column and the block scrolling can be measured in the browser.
+const LONG_ANSWER = [
+  'The reference docs now build from one source, and the generator takes every page from the same tree, so a change lands in one place instead of three. The old sources stay in the repository for now, but nothing reads them any more, and the next migration deletes them. Until then the old tree is built nightly, so a page that is still missing in the new one is visible in the preview rather than in production.',
+  '',
+  'I moved the reference pages to the new generator and kept every old URL as a redirect, so links from tickets and bookmarks keep working. Each redirect is checked against the internal link graph before the build finishes, and a broken one fails the build instead of shipping. A page that is only reachable from a tag page is checked as well, because the tag pages are part of the tree and their links are links too.',
+  '',
+  '| Page group | Pages | Old path | New path | Redirect | Checked links | Build | Owner |',
+  '| --- | --- | --- | --- | --- | --- | --- | --- |',
+  '| Getting started | 14 | /docs/v3/getting-started/* | /start/* | 301 | 58 | 12s | docs-platform |',
+  '| API reference | 212 | /docs/v3/reference/api/* | /reference/* | 301 | 301 | 48s | api-guild |',
+  '| Guides | 37 | /docs/v3/guides/* | /guides/* | 301 | 53 | 9s | docs-platform |',
+  '| Operations | 18 | /docs/v3/operations/deployments/* | /ops/deployments/* | 301 | 24 | 7s | runtime-team |',
+  '| Migration notes | 61 | /docs/v3/migration/* | /migrate/* | 301 | 87 | 21s | docs-platform |',
+  '',
+  'One redirect needed a code change, because the old path carried a query the new one drops:',
+  '',
+  '```ts',
+  "redirects.push({ from: '/docs/v3/reference/path', to: '/reference/path', permanent: false });",
+  "redirects.push({ from: '/docs/v3/reference/path', to: '/reference/path', permanent: true, locale: false });",
+  '```',
+  '',
+  'The build takes about two minutes now; the link check is the slow part, and it runs on every preview build so a broken link shows up before the merge rather than after it. The remaining work is the last two page groups and the archive of the old sources.',
+].join('\n');
+
 // The UI view of a pane: one answer in the log, no live stream (the mock has no transcripts)
 const chat: NonNullable<AgentsTransport['chat']> = {
   openTranscriptView: async (paneId, body) => ({
@@ -73,13 +98,21 @@ const chat: NonNullable<AgentsTransport['chat']> = {
     startedAt: now,
   }),
   subscribeToChat: (_id, handlers) => {
+    const long = new URLSearchParams(location.search).get('long') === '1';
     const timer = setTimeout(() => {
       handlers.onOpen();
       handlers.onEvent({
         type: 'assistant',
         message: {
           id: 'msg_demo',
-          content: [{ type: 'text', text: 'Sorted 14 mails: 9 archived, 5 need an answer.' }],
+          content: [
+            {
+              type: 'text',
+              text: long
+                ? LONG_ANSWER
+                : 'Sorted 14 mails: 9 archived, 5 need an answer.',
+            },
+          ],
         },
       });
       handlers.onEvent({ type: 'result', subtype: 'success', duration_ms: 1 });

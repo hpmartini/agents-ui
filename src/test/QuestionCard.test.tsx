@@ -97,6 +97,34 @@ describe('QuestionCard', () => {
     expect(onAnswer).toHaveBeenCalledWith({ type: 'pick', row: 7 });
   });
 
+  it('omp v19 form: the questions are tabs, the open one has its rows', () => {
+    const onAnswer = card('omp-ask-v19');
+    const tabs = within(screen.getByRole('group', { name: 'Questions' }));
+    expect(tabs.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Welche Farbe?',
+      'Wohin?',
+      'Welche Tools?',
+      'Wie lange?',
+      'Notiz?',
+    ]);
+    // the open question shows its rows
+    fireEvent.click(screen.getByRole('button', { name: /^Rot/ }));
+    expect(onAnswer).toHaveBeenCalledWith({ type: 'pick', row: 0 });
+    // the other questions are tabs to jump to
+    fireEvent.click(tabs.getByRole('button', { name: 'Wohin?' }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ type: 'tab', tab: 1 });
+    // Submit sits behind the last question
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ type: 'pick', row: 3 });
+  });
+
+  it('omp v19 form: a text question is a free-text row', () => {
+    const onAnswer = card('omp-ask-v19-text');
+    fireEvent.change(screen.getByLabelText('Notiz?'), { target: { value: 'bald' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(onAnswer).toHaveBeenCalledWith({ type: 'text', row: 0, text: 'bald' });
+  });
+
   it('omp radio: the picked option shows as pressed', () => {
     const d = dialog('omp-ask-radio');
     d.options[1].selected = true;
