@@ -30,7 +30,7 @@ const rowChip = 'shrink-0 max-w-[min(18rem,100%)]';
 const pillBase =
   'flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] focus-visible:outline-2 focus-visible:outline-blue-400 transition-colors';
 const pillKind = 'shrink-0 text-gray-500';
-const pillName = 'min-w-0 flex-1 truncate';
+const pillName = 'min-w-0 flex-1 truncate font-medium';
 const pillStatus = 'shrink-0';
 
 /** One-line label of the latest step: "Bash npm test", "Thinking" */
@@ -318,8 +318,9 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
             ) : (
               <Bot size={12} aria-hidden className="shrink-0 text-gray-500" />
             )}
-            <span className="min-w-0 truncate font-medium">
-              {open.kind === 'shell' ? t.pillShell : t.pillSubagent} · {open.name}
+            <span className="min-w-0 truncate font-medium text-gray-100">
+              {open.kind === 'shell' ? t.pillShell : t.pillSubagent}{' '}
+              <span className="text-gray-300">· {open.name}</span>
             </span>
             <span
               className={`${pillStatus} ml-auto flex items-center gap-1 ${pillStatusColor[open.status]}`}
