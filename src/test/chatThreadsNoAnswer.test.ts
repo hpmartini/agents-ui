@@ -43,7 +43,7 @@ describe('the own message no answer follows', () => {
   });
 
   it('an own message that is not sent yet (no time) asks nothing', () => {
-    const items = groupAnswers([user('how far?', min(1)), { ...user('and now?'), ts: undefined }]);
+    const items = groupAnswers([user('how far?', min(1)), user('and now?')]);
     expect(noAnswerSince(items)).toBe(min(1));
   });
 
