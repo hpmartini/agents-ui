@@ -404,3 +404,22 @@ export const unreadCount = (items: ChatItem[], readAt: number) =>
       (i.kind === 'answer' || (i.kind === 'user' && agentMessage(i.text))) &&
       (itemTime(i) ?? 0) > readAt
   ).length;
+
+/**
+ * The time of the newest own message of a thread that no answer follows: the orchestrator asked
+ * and nobody answered. A message of another agent is no own message; a prompt that is not sent
+ * yet asks nothing. Null when every own message has an answer after it.
+ */
+export function noAnswerSince(items: ChatItem[]): number | null {
+  let asked = -1;
+  let askedAt: number | null = null;
+  let answered = -1;
+  items.forEach((item, i) => {
+    if (item.kind === 'answer') answered = i;
+    else if (item.kind === 'user' && !agentMessage(item.text) && item.ts !== undefined) {
+      asked = i;
+      askedAt = item.ts;
+    }
+  });
+  return asked > answered ? askedAt : null;
+}
