@@ -474,3 +474,21 @@ export function visibleThreadTabs(
       )
   );
 }
+
+/**
+ * The held messages of every tab: a message whose first line names a thread goes to that thread,
+ * the others to the main chat
+ */
+export function heldByThread<T extends { text: string }>(
+  held: T[],
+  threads: ChatThread[]
+): Map<string, T[]> {
+  const byTag = new Map(threads.map((t) => [t.tag, t.id]));
+  const map = new Map<string, T[]>();
+  for (const message of held) {
+    const first = message.text.split('\n', 1)[0].trim();
+    const id = byTag.get(first) ?? 'main';
+    map.set(id, [...(map.get(id) ?? []), message]);
+  }
+  return map;
+}
