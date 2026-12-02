@@ -1,4 +1,4 @@
-// Chip row above the input: only running shells / sub-agents; finished ones sit behind "N done"
+// Pill row above the input: running work in the row, finished work behind "N done"
 import React from 'react';
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
@@ -24,7 +24,7 @@ const ended = (id: string, toolUseId?: string) => ({
 const asyncLaunch = (agentId: string) =>
   `Async agent launched successfully. (This tool result is internal metadata.) agentId: ${agentId} (use SendMessage)`;
 
-/** Long orchestrator session: 38 async agents and 4 shells ended (one stopped), 1 sync agent done */
+/** Long orchestrator session: 38 async agents and 3 shells ended (one stopped), 1 sync agent done */
 function session(): ChatState {
   const events: unknown[] = [];
   for (let i = 0; i < 40; i++) {
@@ -63,7 +63,7 @@ describe('finished background work', () => {
     expect(new Set(s.endedTasks).size).toBe(s.endedTasks.length);
   });
 
-  it('shows running chips only and collects finished agents behind "N done"', () => {
+  it('shows running pills only and collects finished ones behind "N done"', () => {
     const s = session();
     renderWithAgents(
       <ChatActivity
@@ -74,12 +74,17 @@ describe('finished background work', () => {
         endedTasks={s.endedTasks}
       />
     );
+    // the row names what runs, with its kind
+    expect(screen.getByText('Shell')).toBeTruthy();
+    expect(screen.getAllByText('Subagent')).toHaveLength(3);
     expect(screen.queryByText(/job 0$/)).toBeNull();
     expect(screen.getByText(/job 39$/)).toBeTruthy();
     expect(screen.getByText('serve 4')).toBeTruthy();
     expect(screen.queryByText('serve 0')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '39 done' }));
+    // 39 finished sub-agents and 4 finished shells (one stopped by the agent)
+    fireEvent.click(screen.getByRole('button', { name: '43 done' }));
     expect(screen.getByText(/job 0$/)).toBeTruthy();
     expect(screen.getByText(/sync done$/)).toBeTruthy();
+    expect(screen.getByText('serve 0')).toBeTruthy();
   });
 });

@@ -28,7 +28,7 @@ export function chatPlan(messages: ChatMessage[]): PlanItem[] {
   for (const b of toolBlocks(messages)) {
     if (b.name === 'TodoWrite' && Array.isArray(b.input.todos)) {
       items = (b.input.todos as Record<string, unknown>[]).map((t, i) => ({
-        id: String(i + 1),
+        id: `${i + 1}`,
         subject: String(t.content ?? t.subject ?? ''),
         status: asStatus(t.status) ?? 'pending',
       }));
@@ -56,12 +56,6 @@ export function chatPlan(messages: ChatMessage[]): PlanItem[] {
   return items;
 }
 
-export interface ChatShell {
-  id: string;
-  command: string;
-  description: string;
-}
-
 /** Reported ends plus tasks the agent stopped itself (TaskStop / KillShell send no notification) */
 function endedIds(messages: ChatMessage[], ended: string[]): Set<string> {
   const ids = new Set(ended);
@@ -71,22 +65,80 @@ function endedIds(messages: ChatMessage[], ended: string[]): Set<string> {
   return ids;
 }
 
+/** A background shell: a Bash call the CLI ran in the background */
+interface ShellCall {
+  /** The id the CLI reports: what its output is fetched by */
+  id: string;
+  command: string;
+  description: string;
+  /** The message the call is in: its place in the transcript and when it was written */
+  index: number;
+  ts: number;
+  block: ToolBlock;
+}
+
+/** Every background shell of a chat, ended or not */
+function shellCalls(messages: ChatMessage[]): ShellCall[] {
+  const calls: ShellCall[] = [];
+  messages.forEach((m, i) => {
+    if (m.kind !== 'assistant') return;
+    for (const b of m.blocks) {
+      if (b?.type !== 'tool' || b.name !== 'Bash' || !b.input.run_in_background) continue;
+      const id = b.result?.match(/running in background with ID: (\w+)/)?.[1];
+      if (!id) continue;
+      calls.push({
+        id,
+        command: String(b.input.command ?? ''),
+        description: String(b.input.description ?? ''),
+        index: i,
+        ts: m.ts ?? 0,
+        block: b,
+      });
+    }
+  });
+  return calls;
+}
+
+/** A sub-agent: an Agent or Task call */
+interface AgentCall {
+  type: string;
+  description: string;
+  index: number;
+  ts: number;
+  block: ToolBlock;
+}
+
+/** Every sub-agent call of a chat, ended or not */
+function agentCalls(messages: ChatMessage[]): AgentCall[] {
+  const calls: AgentCall[] = [];
+  messages.forEach((m, i) => {
+    if (m.kind !== 'assistant') return;
+    for (const b of m.blocks) {
+      if (b?.type !== 'tool' || (b.name !== 'Agent' && b.name !== 'Task')) continue;
+      calls.push({
+        type: String(b.input.subagent_type ?? 'agent'),
+        description: String(b.input.description ?? ''),
+        index: i,
+        ts: m.ts ?? 0,
+        block: b,
+      });
+    }
+  });
+  return calls;
+}
+
+export interface ChatShell {
+  id: string;
+  command: string;
+  description: string;
+}
+
 /** Background shells still running: started by Bash `run_in_background`, no end reported yet */
 export function chatShells(messages: ChatMessage[], ended: string[] = []): ChatShell[] {
-  const done = endedIds(messages, ended);
-  return toolBlocks(messages).flatMap((b) => {
-    if (b.name !== 'Bash' || !b.input.run_in_background) return [];
-    const id = b.result?.match(/running in background with ID: (\w+)/)?.[1];
-    return id && !done.has(id)
-      ? [
-          {
-            id,
-            command: String(b.input.command ?? ''),
-            description: String(b.input.description ?? ''),
-          },
-        ]
-      : [];
-  });
+  const over = endedIds(messages, ended);
+  return shellCalls(messages)
+    .filter((c) => !over.has(c.id))
+    .map((c) => ({ id: c.id, command: c.command, description: c.description }));
 }
 
 export interface ChatSubagent {
@@ -111,15 +163,130 @@ function agentDone(b: ToolBlock, ended: Set<string>): boolean {
 
 export function chatSubagents(messages: ChatMessage[], ended: string[] = []): ChatSubagent[] {
   const over = endedIds(messages, ended);
-  return toolBlocks(messages)
-    .filter((b) => b.name === 'Agent' || b.name === 'Task')
-    .map((b) => ({
-      toolId: b.id,
-      type: String(b.input.subagent_type ?? 'agent'),
-      description: String(b.input.description ?? ''),
-      done: agentDone(b, over),
-      isError: b.isError === true,
-    }));
+  return agentCalls(messages).map((c) => ({
+    toolId: c.block.id,
+    type: c.type,
+    description: c.description,
+    done: agentDone(c.block, over),
+    isError: c.block.isError === true,
+  }));
+}
+
+/** What a pill shows: its kind, its name and where it stands */
+export interface ChatPill {
+  /** Shell id (the one the CLI reports) or sub-agent tool id: what the detail card opens */
+  id: string;
+  kind: 'shell' | 'subagent';
+  /** What the pill shows: the description, or the command of a shell without one */
+  name: string;
+  /** The whole text behind the name: the pill's title attribute */
+  title: string;
+  /** The description as the tool call gives it */
+  description: string;
+  /** running, working, done or failed */
+  status: 'running' | 'working' | 'done' | 'failed';
+  /** ms since it started, 0 when the transcript says nothing */
+  startedAt: number;
+  /** Steps so far: the tool and thinking blocks of a sub-agent */
+  steps: number;
+  /** The shell command */
+  command: string;
+  /** The sub-agent type */
+  agentType: string;
+  /** The tool and thinking blocks of a sub-agent, in order */
+  blocks: ChatBlock[];
+  /** What the work ended with, empty while it runs */
+  result: string;
+  /** The turn the user is in: its finished pills wait here until the next turn starts */
+  current: boolean;
+}
+
+/** The word that says where a pill stands: "running", "working", "done", "failed" */
+export type PillStatus = ChatPill['status'];
+
+/** The last words of a sub-agent: its final answer */
+function lastText(blocks: ChatBlock[]): string {
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i];
+    if (b?.type === 'text' && b.text.trim()) return b.text.trim();
+  }
+  return '';
+}
+
+/** A shell command as a short name: its first line */
+function shortCommand(command: string): string {
+  const line = command.split('\n')[0].trim();
+  return line.length > 60 ? `${line.slice(0, 59)}…` : line;
+}
+
+/**
+ * The turn the user is in: the messages after the last prompt of theirs. Without a prompt there
+ * is no turn yet, so nothing of it counts as current.
+ */
+function currentTurnFrom(messages: ChatMessage[]): number {
+  let from = -1;
+  messages.forEach((m, i) => {
+    if (m.kind === 'user') from = i + 1;
+  });
+  return from;
+}
+
+/**
+ * The background work of a chat as pills: what runs, what finished. A shell is a background Bash
+ * call (the id the CLI reports), a sub-agent an Agent or Task call (its tool id). A finished pill
+ * stays in the row while the user is in the turn it belongs to.
+ */
+export function chatPills(
+  messages: ChatMessage[],
+  sub: Record<string, ChatBlock[]> = {},
+  endedTasks: string[] = []
+): ChatPill[] {
+  const over = endedIds(messages, endedTasks);
+  const from = currentTurnFrom(messages);
+  const pills: ChatPill[] = [];
+  for (const c of shellCalls(messages)) {
+    const failed = c.block.isError === true;
+    pills.push({
+      id: c.id,
+      kind: 'shell',
+      name: c.description || shortCommand(c.command),
+      title: c.description || c.command,
+      description: c.description,
+      status: failed ? 'failed' : over.has(c.id) ? 'done' : 'running',
+      startedAt: c.ts,
+      steps: 0,
+      command: c.command,
+      agentType: '',
+      blocks: [],
+      result: '',
+      current: from >= 0 && c.index >= from,
+    });
+  }
+  for (const c of agentCalls(messages)) {
+    const blocks = sub[c.block.id] ?? [];
+    const steps = blocks.filter((x) => x?.type === 'tool' || x?.type === 'thinking').length;
+    const failed = c.block.isError === true;
+    const done = agentDone(c.block, over);
+    const receipt = String(c.block.result ?? '');
+    const launched = /^Async agent launched/.test(receipt);
+    pills.push({
+      id: c.block.id,
+      kind: 'subagent',
+      name: c.description || c.type,
+      title: c.description || c.type,
+      description: c.description,
+      status: failed ? 'failed' : done ? 'done' : 'working',
+      startedAt: c.ts,
+      steps,
+      command: '',
+      agentType: c.type,
+      blocks,
+      result: done ? (launched ? lastText(blocks) : receipt) : '',
+      current: from >= 0 && c.index >= from,
+    });
+  }
+  // shells first, then sub-agents: the order of the row
+  return pills.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'shell' ? -1 : 1));
 }
 
 /**
