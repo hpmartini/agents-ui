@@ -262,7 +262,8 @@ const OMP_FORM_TITLE_RE = /^\s*╭─\s*Ask · (\d+) of (\d+) answered/;
 const OMP_FORM_FOLDED_RE = /^(○|✓|!) (.*)$/;
 const OMP_FORM_LABEL_RE = /^❯ (.*)$/;
 const OMP_FORM_OPTION_RE = /^(❯ | {2})([○◉☐☑]) (.*)$/;
-const OMP_FORM_EDITOR_RE = /^ {2}│ (.*)$/;
+// an empty field is the bar alone: the box border took the space behind it
+const OMP_FORM_EDITOR_RE = /^ {2}│(?: (.*))?$/;
 const OMP_FORM_SUBMIT_RE = /^(?:❯ )?Submit\b/;
 
 function parseOmpForm(lines: string[]): AgentDialog | null {
@@ -343,7 +344,7 @@ function parseOmpForm(lines: string[]): AgentDialog | null {
         tabs.push({ label: question, done: false });
       }
       // a dropdown shows its value in the same row; it is not typed into
-      if (!text && !editor[1].includes('‹')) {
+      if (!text && !editor[1]?.includes('‹')) {
         text = true;
         options.push({ label: question, role: 'text', number: null });
         cursor = options.length - 1;

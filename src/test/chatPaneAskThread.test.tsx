@@ -150,8 +150,9 @@ const ASK_TURN = [
   },
 ];
 
+const selected = (id: string) => tabOf(id)?.getAttribute('aria-selected') === 'true';
+
 describe('an ask started from a thread waits in that thread', () => {
-  const selected = (id: string) => tabOf(id)?.getAttribute('aria-selected') === 'true';
 
   it('puts the card in the thread tab, and Main hints with the name of the thread', async () => {
     renderPane({
@@ -186,5 +187,26 @@ describe('an ask started from a thread waits in that thread', () => {
     const hint = within(panelOf('t2')).getByText(/Waiting for you in/);
     expect(hint.textContent).not.toMatch(/thread/);
     expect(hint.textContent).toMatch(/main chat/);
+  });
+});
+
+describe('a text question of the omp form has its own field', () => {
+  it('types the answer into the field and sends the keys of dialogKeys', async () => {
+    const screenText = fixture('omp-ask-v19-text-empty');
+    renderPane({
+      screen: screenText,
+      agent: { harness: 'omp' },
+      events: ASK_TURN,
+      threads: [OPS_THREAD],
+    });
+    await waitFor(() => expect(selected('t2')).toBe(true));
+    const input = await within(panelOf('t2')).findByRole('textbox', { name: 'Queue name' });
+    fireEvent.change(input, { target: { value: 'retry-queue-eu' } });
+    fireEvent.click(within(panelOf('t2')).getByRole('button', { name: 'Send' }));
+    const dialog = parseAgentDialog(screenText, null)!;
+    const row = dialog.options.findIndex((o) => o.role === 'text');
+    await waitFor(() => expect(pty.pressed.length).toBeGreaterThan(0));
+    expect(pty.pressed[0]).toBe(dialogKeys(dialog, { type: 'text', row, text: 'retry-queue-eu' }));
+    expect(pty.pressed[0]).toBe('retry-queue-eu\r');
   });
 });

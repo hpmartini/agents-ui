@@ -272,6 +272,13 @@ describe('parseAgentDialog: omp ask, v19 form', () => {
     expect(dialogKeys(d, { type: 'text', row: 0, text: 'bald' })).toBe('bald\r');
   });
 
+  it('a text question whose field is still empty is a free-text row too', () => {
+    const d = parse('omp-ask-v19-text-empty');
+    expect(d.tab).toBe(4);
+    expect(labels(d)).toEqual(['text:Queue name', 'submit:Submit']);
+    expect(dialogKeys(d, { type: 'text', row: 0, text: 'retry-queue-eu' })).toBe('retry-queue-eu\r');
+  });
+
   it('the questions are tabs: Tab walks them, Submit is the row behind the last one', () => {
     const d = parse('omp-ask-v19');
     expect(dialogKeys(d, { type: 'tab', tab: 2 })).toBe('\t\t');
