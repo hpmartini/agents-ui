@@ -332,7 +332,7 @@ export const AgentFilterBar: React.FC<AgentFilterBarProps> = ({
   return (
     <div ref={barRef} className="px-3 py-2 border-b border-gray-800 space-y-1.5 shrink-0">
       {/* relative: the search panel spans the whole row */}
-      <div className="relative flex items-center gap-1 text-xs">
+      <div className="relative flex flex-wrap items-center gap-x-1 gap-y-1 text-xs">
         {leading}
         <Choice<AgentSortKey>
           label={t.sortAgents}

@@ -17,17 +17,17 @@ describe('GroupingPicker', () => {
   it('shows the current grouping, opens on click with all four, picks one', async () => {
     const user = userEvent.setup();
     const { trigger, onGrouping } = renderPicker('state');
-    expect(trigger).toHaveTextContent('Needs you / Running / Finished');
+    expect(trigger).toHaveTextContent('Status');
     expect(screen.queryByRole('listbox')).toBeNull();
     await user.click(trigger);
     const list = screen.getByRole('listbox', { name: 'Group agents by' });
     expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Needs you / Running / Finished',
+      'Status',
       'Project',
       'Directory',
       'None',
     ]);
-    expect(within(list).getByRole('option', { selected: true })).toHaveTextContent('Needs you / Running / Finished');
+    expect(within(list).getByRole('option', { selected: true })).toHaveTextContent('Status');
     await user.click(within(list).getByRole('option', { name: 'Directory' }));
     expect(onGrouping).toHaveBeenCalledWith('directory');
     expect(screen.queryByRole('listbox')).toBeNull();
@@ -46,7 +46,7 @@ describe('GroupingPicker', () => {
   it('a stale stored grouping shows the placeholder and still lets Project be picked', async () => {
     const user = userEvent.setup();
     const { trigger, onGrouping } = renderPicker('bogus' as AgentGrouping);
-    expect(trigger).toHaveTextContent('Needs you / Running / Finished');
+    expect(trigger).toHaveTextContent('Status');
     await user.click(trigger);
     await user.click(screen.getByRole('option', { name: 'Project' }));
     expect(onGrouping).toHaveBeenCalledWith('project');

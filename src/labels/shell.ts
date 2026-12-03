@@ -641,7 +641,7 @@ export const shellEn: ShellLabels = {
   // ProjectsRail
   groupModes: {
     project: 'Project',
-    state: 'Needs you / Running / Finished',
+    state: 'Status',
     directory: 'Directory',
     none: 'None',
   },
@@ -1150,7 +1150,7 @@ export const shellDe: ShellLabels = {
   // ProjectsRail
   groupModes: {
     project: 'Projekt',
-    state: 'Braucht dich / Läuft / Fertig',
+    state: 'Status',
     directory: 'Verzeichnis',
     none: 'Keine',
   },
@@ -1327,7 +1327,7 @@ export const shellDe: ShellLabels = {
   },
   addFixedProject: 'Festes Projekt hinzufügen…',
   groupByCommand: (mode) =>
-    `Agents gruppieren nach ${{ project: 'Projekt', state: 'Braucht dich / Läuft / Fertig', directory: 'Verzeichnis', none: 'nichts' }[mode]}`,
+    `Agents gruppieren nach ${{ project: 'Projekt', state: 'Status', directory: 'Verzeichnis', none: 'nichts' }[mode]}`,
   sortByCommand: (label) => `Agents sortieren nach: ${label}`,
   filterCommand: (on, label) => `Filter ${on ? 'entfernen' : 'hinzufügen'}: ${label}`,
   splitLayout: (layout) =>

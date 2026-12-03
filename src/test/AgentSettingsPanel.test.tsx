@@ -60,7 +60,7 @@ describe('AgentSettingsPanel choices', () => {
     const user = userEvent.setup();
     for (const [grouping, label] of [
       ['project', 'Project'],
-      ['state', 'Needs you / Running / Finished'],
+      ['state', 'Status'],
       ['directory', 'Directory'],
       ['none', 'None'],
     ] as const) {
@@ -72,7 +72,7 @@ describe('AgentSettingsPanel choices', () => {
       await user.click(trigger);
       const list = screen.getByRole('listbox', { name: 'Group by' });
       expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual([
-        'Needs you / Running / Finished',
+        'Status',
         'Project',
         'Directory',
         'None',
