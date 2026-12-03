@@ -32,6 +32,8 @@ interface ChatPaneProps {
     handoffResetTokens?: number;
     /** Host view over the chat body (`host.renderPaneView`) */
     paneView?: React.ReactNode;
+    /** Closes that host view through the host (`host.closePaneView`), so its toggle follows */
+    onClosePaneView?: () => void;
     /**
      * Details of one report task from the host (`host.renderPaneView` with `statusTask`), shown in
      * the maximised threads panel; null when the host has no Status view

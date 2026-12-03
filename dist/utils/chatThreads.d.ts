@@ -54,6 +54,8 @@ export interface ChatThread {
     } | null;
     /** The host named the thread itself (the user did not): it names it again after a rename */
     autoName?: boolean;
+    /** The user made it (the composer's create): it stays in the strip before its first prompt */
+    createdBy?: 'user';
 }
 /** The orchestrator's tidy-up layer over the transcript (`orkumo thread move/merge`) */
 export interface ChatThreadOverrides {

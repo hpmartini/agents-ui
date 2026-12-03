@@ -61,19 +61,18 @@ export const AssistantBlock = ({ block }) => {
         return (_jsx(Collapsible, { summary: _jsxs(_Fragment, { children: [_jsx(Brain, { size: 12, "aria-hidden": true, className: "text-purple-300" }), " ", t.thinking] }), children: _jsx("div", { className: "text-xs text-gray-400 whitespace-pre-wrap", children: block.text || t.thinkingHidden }) }));
     return _jsx(ToolBlock, { block: block });
 };
-/** `queued`: typed while the agent works, not taken by its turn yet */
-/** Message another agent sent with `orkumo send`: not the user's bubble, the sender links to it */
-const AgentMessage = ({ id, name, body, }) => {
+/** Message another agent sent with `orkumo send`: not the user's bubble, the sender links to it; `queued`: held until the agent's turn ends */
+const AgentMessage = ({ id, name, body, queued }) => {
     const actions = React.useContext(ViewActionsContext);
     const t = useLabels().terminal;
     const label = name || id || t.unknownAgent;
     const text = stripTag(body, React.useContext(ChatTagsContext));
-    return (_jsx("div", { className: "flex flex-col items-start my-3", "data-agent-message": true, children: _jsxs("div", { className: "max-w-[60ch] rounded-lg border border-violet-800/60 bg-violet-950/40 px-3 py-2 text-sm text-gray-100", children: [_jsxs("div", { className: "mb-1 flex items-center gap-1.5 text-xs text-violet-300", children: [_jsx(Bot, { size: 12, "aria-hidden": true }), _jsx("span", { children: t.messageFrom }), id && actions ? (_jsx("button", { type: "button", onClick: () => actions.openAgent(id), title: t.openAgent(id), className: "font-medium text-violet-200 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-blue-400", children: label })) : (_jsx("span", { className: "font-medium text-violet-200", children: label }))] }), _jsx("div", { className: "whitespace-pre-wrap break-words", children: text })] }) }));
+    return (_jsx("div", { className: "flex flex-col items-start my-3", "data-agent-message": true, "data-queued": queued || undefined, children: _jsxs("div", { className: `max-w-[60ch] rounded-lg border bg-violet-950/40 px-3 py-2 text-sm text-gray-100 ${queued ? 'border-dashed border-violet-700/70' : 'border-violet-800/60'}`, children: [_jsxs("div", { className: "mb-1 flex items-center gap-1.5 text-xs text-violet-300", children: [_jsx(Bot, { size: 12, "aria-hidden": true }), _jsx("span", { children: t.messageFrom }), id && actions ? (_jsx("button", { type: "button", onClick: () => actions.openAgent(id), title: t.openAgent(id), className: "font-medium text-violet-200 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-blue-400", children: label })) : (_jsx("span", { className: "font-medium text-violet-200", children: label }))] }), _jsx("div", { className: "whitespace-pre-wrap break-words", children: text })] }) }));
 };
 export const UserMessage = ({ text, queued }) => {
-    const fromAgent = queued ? null : agentMessage(text);
+    const fromAgent = agentMessage(text);
     if (fromAgent)
-        return _jsx(AgentMessage, { ...fromAgent });
+        return _jsx(AgentMessage, { ...fromAgent, queued: queued });
     return _jsx(OwnMessage, { text: text, queued: queued });
 };
 const OwnMessage = ({ text, queued }) => {

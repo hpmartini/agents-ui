@@ -137,7 +137,7 @@ const NewMessages = ({ onClick }) => {
  * UI view of an agent pane (#189): renders the agent's transcript and types into the pane's
  * terminal. The terminal process is the agent; this view never starts or stops a process.
  */
-export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focused, submitKey, showSteps, onToggleSteps, onFocus, onClose, onMaximize, onShowTerminal, headerProps, hostActions, contextTokens, handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens, paneView = null, renderStatus, meta, }) => {
+export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focused, submitKey, showSteps, onToggleSteps, onFocus, onClose, onMaximize, onShowTerminal, headerProps, hostActions, contextTokens, handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens, paneView = null, onClosePaneView, renderStatus, meta, }) => {
     const [state, dispatch] = useReducer(reducer, initialChatState);
     const { chat, uploads } = useTransport();
     const labels = useLabels();
@@ -435,12 +435,9 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     // The report task whose details the pane shows over its log (H-6)
     const [statusTask, setStatusTask] = useState(null);
     const hostView = paneView !== null && paneView !== false && paneView !== undefined;
-    const [hostViewOff, setHostViewOff] = useState(false);
-    useEffect(() => setHostViewOff(false), [hostView]);
-    const closeStatus = () => {
-        setStatusTask(null);
-        setHostViewOff(true);
-    };
+    const hostViewShown = useRef(hostView);
+    hostViewShown.current = hostView;
+    const closeStatus = () => setStatusTask(null);
     const statusView = statusTask ? (renderStatus?.(statusTask, closeStatus) ?? null) : null;
     const statusTaskTitle = statusTask
         ? (threads.tasks.find((x) => x.project === statusTask.project && x.task === statusTask.task)
@@ -476,7 +473,9 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         setQuote(null);
         // a view over the thread (a report task, the host's Status view) would cover what the tab shows
         setStatusTask(null);
-        setHostViewOff(true);
+        // the host's own view is the host's to close: its toggle must follow
+        if (hostViewShown.current)
+            onClosePaneView?.();
     };
     const openId = activeTab && activeTab !== DRAFT_THREAD
         ? threadTarget(activeTab, threadList, threads.overrides)
@@ -732,7 +731,7 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                     .create({ task })
                     .then((made) => openThreadIn(made.id))
                     .catch((e) => setError(e.message)), onNewFree: () => pickTab(DRAFT_THREAD), onClose: (id, closed) => threads.update(id, { closed }).catch((e) => setError(e.message)), onRename: (id, name) => threads.update(id, { name }).catch((e) => setError(e.message)), canUndo: threads.canUndo, onUndo: threads.undoTidy &&
-                    (() => threads.undoTidy?.().catch((e) => setError(e.message))), onShowStatus: statusAvailable ? setStatusTask : undefined, mainQuestion: questionOwner === null })), _jsxs("div", { ref: rowRef, className: "relative flex-1 min-h-0 flex flex-col", children: [hostView && !hostViewOff && !statusTask && (_jsx("div", { "data-pane-view": true, className: "absolute inset-0 z-30 flex flex-col bg-gray-950", children: paneView })), statusView && (_jsxs("div", { "data-pane-status": true, className: "absolute inset-0 z-40 flex flex-col bg-gray-950", onKeyDown: (e) => {
+                    (() => threads.undoTidy?.().catch((e) => setError(e.message))), onShowStatus: statusAvailable ? setStatusTask : undefined, mainQuestion: questionOwner === null })), _jsxs("div", { ref: rowRef, className: "relative flex-1 min-h-0 flex flex-col", children: [hostView && !statusTask && (_jsx("div", { "data-pane-view": true, className: "absolute inset-0 z-30 flex flex-col bg-gray-950", children: paneView })), statusView && (_jsxs("div", { "data-pane-status": true, className: "absolute inset-0 z-40 flex flex-col bg-gray-950", onKeyDown: (e) => {
                             // a host view that took its Esc (its own back) leaves it alone
                             if (e.key !== 'Escape' || e.defaultPrevented)
                                 return;

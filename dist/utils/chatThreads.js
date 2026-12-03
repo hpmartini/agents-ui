@@ -350,6 +350,7 @@ export function visibleThreadTabs(threads, byThread, keep) {
             !t.origin?.text &&
             !t.agents.length &&
             !t.parentKey &&
+            t.createdBy !== 'user' &&
             keep?.active !== t.id &&
             !keep?.held?.get(t.id)?.length));
 }
