@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronRight,
   FolderGit2,
@@ -276,7 +276,9 @@ const TabState = React.memo(function TabState({
   unread: number;
 }) {
   const t = useLabels().terminal;
-  const [minutes, setMinutes] = useState(() => (noAnswerAt === null ? 0 : minutesSince(noAnswerAt)));
+  const [minutes, setMinutes] = useState(() =>
+    noAnswerAt === null ? 0 : minutesSince(noAnswerAt)
+  );
   useEffect(() => {
     if (noAnswerAt === null) return;
     const tick = () => setMinutes(minutesSince(noAnswerAt));
@@ -361,7 +363,14 @@ const ThreadMenu: React.FC<{
           onAt(
             at
               ? null
-              : clampMenuPosition(r.right - MENU_W, r.bottom + 4, MENU_W, 40, innerWidth, innerHeight)
+              : clampMenuPosition(
+                  r.right - MENU_W,
+                  r.bottom + 4,
+                  MENU_W,
+                  40,
+                  innerWidth,
+                  innerHeight
+                )
           );
         }}
         aria-haspopup="menu"
@@ -711,11 +720,7 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
           <MessageSquare size={12} aria-hidden className="shrink-0 text-blue-300" />
           <span className="min-w-0 truncate">{label}</span>
           {state && (
-            <TabState
-              need={state.need}
-              noAnswerAt={state.noAnswerAt}
-              unread={state.unread}
-            />
+            <TabState need={state.need} noAnswerAt={state.noAnswerAt} unread={state.unread} />
           )}
         </button>
       )}
@@ -777,7 +782,8 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
         {shown.map((s, i) =>
           tab(s.thread.id, threadName(s.thread), s, i + 1, activeId === s.thread.id, s.thread)
         )}
-        {draft && tab(DRAFT_THREAD, t.newThread, null, shown.length + 1, activeId === DRAFT_THREAD, null)}
+        {draft &&
+          tab(DRAFT_THREAD, t.newThread, null, shown.length + 1, activeId === DRAFT_THREAD, null)}
         <span className="flex-1" />
         {overflowNeeded && (
           <button
@@ -942,7 +948,10 @@ export const ThreadLog: React.FC<ThreadLogProps> = ({
   return (
     <>
       {origin && (
-        <div data-thread-origin className="mb-2 rounded-md border border-gray-800 bg-gray-900/60 p-2">
+        <div
+          data-thread-origin
+          className="mb-2 rounded-md border border-gray-800 bg-gray-900/60 p-2"
+        >
           <div
             className={`whitespace-pre-wrap text-xs text-gray-300 ${expanded ? '' : 'line-clamp-3'}`}
           >

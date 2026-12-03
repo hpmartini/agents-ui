@@ -69,7 +69,6 @@ import {
   DRAFT_THREAD,
   QuoteChip,
   ThreadLog,
-  ThreadMarkerRow,
   ThreadTabs,
   type StatusTask,
   sortThreadTabs,
@@ -91,7 +90,6 @@ import {
   routeThreads,
   threadCommand,
   threadTitle,
-  unreadCount,
 } from '../../../utils/chatThreads';
 import { useFollowLog } from '../../../hooks/useFollowLog';
 import { ChatActivity } from './ChatActivity';
@@ -830,11 +828,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const threadListRef = useRef<HTMLDivElement>(null);
   const threadContentRef = useRef<HTMLDivElement>(null);
   // another thread, a reopened panel or back from the Status view (a new log element) starts at its end
-  const threadLog = useFollowLog(
-    threadListRef,
-    threadContentRef,
-    `${openId}:${!statusView}`
-  );
+  const threadLog = useFollowLog(threadListRef, threadContentRef, `${openId}:${!statusView}`);
   useLayoutEffect(threadLog.keep, [threadItems, showSteps, threadLog.keep]);
   useEffect(() => {
     if (quote) inputRef.current?.focus();
@@ -1046,7 +1040,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           }
           canUndo={threads.canUndo}
           onUndo={
-            threads.undoTidy && (() => threads.undoTidy?.().catch((e: Error) => setError(e.message)))
+            threads.undoTidy &&
+            (() => threads.undoTidy?.().catch((e: Error) => setError(e.message)))
           }
           onShowStatus={statusAvailable ? setStatusTask : undefined}
         />
@@ -1264,129 +1259,129 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           </div>
         )}
 
-          <div className="shrink-0 border-t border-gray-800 p-2">
-            {recap && (
-              <section
-                aria-label={t.recap}
-                data-chat-recap
-                className="mb-2 flex gap-2 rounded-md border border-gray-700/70 bg-gray-900/70 px-3 py-2 text-sm text-gray-300"
-              >
-                <History size={14} aria-hidden className="mt-0.5 shrink-0 text-gray-500" />
-                <p className="max-h-24 min-w-0 overflow-y-auto whitespace-pre-wrap">
-                  <span className="text-gray-500">{t.recapPrefix}</span>
-                  {recap.text}
-                </p>
-              </section>
-            )}
-            {dialog && (
-              <QuestionCard
-                dialog={dialog}
-                sent={sentFor === dialogId}
-                disabled={!connected}
-                onAnswer={answerDialog}
-              />
-            )}
-            {prompt !== null && !dialog && (
-              <div
-                role="status"
-                className="mb-2 rounded-md border border-amber-400/40 bg-amber-500/10 p-2"
-              >
-                <div className="text-xs font-medium text-amber-200">{t.agentAskingPrompt}</div>
-                <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-gray-200 font-mono">
-                  {prompt}
-                </pre>
-                {choices.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {choices.map((c) => (
-                      <button
-                        key={c.number}
-                        type="button"
-                        disabled={!connected}
-                        onClick={() => answerPrompt(String(c.number))}
-                        className="rounded border border-amber-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-amber-500/20 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50"
-                      >
-                        {c.number}. {c.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-            {chatId && (
-              <ChatActivity
-                chatId={chatId}
-                messages={state.messages}
-                sub={state.sub}
-                busy={busy}
-                endedTasks={state.endedTasks}
-              />
-            )}
-            {openError && (
-              <div role="alert" className="mb-1 flex items-center gap-2 text-xs text-red-300">
-                <span className="min-w-0">{t.uiViewFailed(openError)}</span>
-                <button
-                  type="button"
-                  onClick={() => (setOpenError(null), setGeneration((g) => g + 1))}
-                  className="shrink-0 rounded border border-red-400/40 px-2 py-0.5 text-red-200 hover:bg-red-500/10 focus-visible:outline focus-visible:outline-1 focus-visible:outline-red-300"
-                >
-                  {t.tryAgain}
-                </button>
-              </div>
-            )}
-            {error && (
-              <div role="alert" className="mb-1 text-xs text-red-300">
-                {error}
-              </div>
-            )}
-            {quote && <QuoteChip quote={quote} onRemove={() => setQuote(null)} />}
-            {threads.enabled && (
-              <div data-composer-target className="mb-1 truncate text-[11px] text-gray-500">
-                {t.toTarget}{' '}
-                <strong className="font-semibold text-gray-300">
-                  {openThread ? threadTitle(openThread.name) : t.tabMain}
-                </strong>
-              </div>
-            )}
-            <div className="flex items-end gap-2">
-              <ChatComposer
-                chatId={chatId}
-                value={text}
-                onChange={setText}
-                onSubmit={submit}
-                onStop={stopTurn}
-                busy={busy}
-                disabled={!connected}
-                submitKey={submitKey}
-                history={activeTab ? threadHistory : history}
-                placeholders={composerPlaceholders}
-                commands={state.commands}
-                agents={state.agents}
-                suggestion={suggestion?.text}
-                suggestionCut={suggestion?.truncated}
-                takeSuggestion={() => takePaneSuggestion(pane.id)}
-                inputRef={inputRef}
-                pinMax={mainInputMax}
-              />
+        <div className="shrink-0 border-t border-gray-800 p-2">
+          {recap && (
+            <section
+              aria-label={t.recap}
+              data-chat-recap
+              className="mb-2 flex gap-2 rounded-md border border-gray-700/70 bg-gray-900/70 px-3 py-2 text-sm text-gray-300"
+            >
+              <History size={14} aria-hidden className="mt-0.5 shrink-0 text-gray-500" />
+              <p className="max-h-24 min-w-0 overflow-y-auto whitespace-pre-wrap">
+                <span className="text-gray-500">{t.recapPrefix}</span>
+                {recap.text}
+              </p>
+            </section>
+          )}
+          {dialog && (
+            <QuestionCard
+              dialog={dialog}
+              sent={sentFor === dialogId}
+              disabled={!connected}
+              onAnswer={answerDialog}
+            />
+          )}
+          {prompt !== null && !dialog && (
+            <div
+              role="status"
+              className="mb-2 rounded-md border border-amber-400/40 bg-amber-500/10 p-2"
+            >
+              <div className="text-xs font-medium text-amber-200">{t.agentAskingPrompt}</div>
+              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-gray-200 font-mono">
+                {prompt}
+              </pre>
+              {choices.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {choices.map((c) => (
+                    <button
+                      key={c.number}
+                      type="button"
+                      disabled={!connected}
+                      onClick={() => answerPrompt(String(c.number))}
+                      className="rounded border border-amber-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-amber-500/20 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50"
+                    >
+                      {c.number}. {c.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {chatId && (
+            <ChatActivity
+              chatId={chatId}
+              messages={state.messages}
+              sub={state.sub}
+              busy={busy}
+              endedTasks={state.endedTasks}
+            />
+          )}
+          {openError && (
+            <div role="alert" className="mb-1 flex items-center gap-2 text-xs text-red-300">
+              <span className="min-w-0">{t.uiViewFailed(openError)}</span>
               <button
                 type="button"
-                onClick={submit}
-                disabled={sending || !connected}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
-                aria-label={t.sendMessage}
+                onClick={() => (setOpenError(null), setGeneration((g) => g + 1))}
+                className="shrink-0 rounded border border-red-400/40 px-2 py-0.5 text-red-200 hover:bg-red-500/10 focus-visible:outline focus-visible:outline-1 focus-visible:outline-red-300"
               >
-                <Send size={13} aria-hidden />
-                <span className="hidden sm:inline">{t.send}</span>
+                {t.tryAgain}
               </button>
             </div>
-            {uploads && (
-              <ImageAttachments
-                images={images}
-                onChange={setImages}
-                disabled={sending || !connected}
-                files={uploads.attachmentExtensions}
-              />
-            )}
+          )}
+          {error && (
+            <div role="alert" className="mb-1 text-xs text-red-300">
+              {error}
+            </div>
+          )}
+          {quote && <QuoteChip quote={quote} onRemove={() => setQuote(null)} />}
+          {threads.enabled && (
+            <div data-composer-target className="mb-1 truncate text-[11px] text-gray-500">
+              {t.toTarget}{' '}
+              <strong className="font-semibold text-gray-300">
+                {openThread ? threadTitle(openThread.name) : t.tabMain}
+              </strong>
+            </div>
+          )}
+          <div className="flex items-end gap-2">
+            <ChatComposer
+              chatId={chatId}
+              value={text}
+              onChange={setText}
+              onSubmit={submit}
+              onStop={stopTurn}
+              busy={busy}
+              disabled={!connected}
+              submitKey={submitKey}
+              history={activeTab ? threadHistory : history}
+              placeholders={composerPlaceholders}
+              commands={state.commands}
+              agents={state.agents}
+              suggestion={suggestion?.text}
+              suggestionCut={suggestion?.truncated}
+              takeSuggestion={() => takePaneSuggestion(pane.id)}
+              inputRef={inputRef}
+              pinMax={mainInputMax}
+            />
+            <button
+              type="button"
+              onClick={submit}
+              disabled={sending || !connected}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
+              aria-label={t.sendMessage}
+            >
+              <Send size={13} aria-hidden />
+              <span className="hidden sm:inline">{t.send}</span>
+            </button>
           </div>
+          {uploads && (
+            <ImageAttachments
+              images={images}
+              onChange={setImages}
+              disabled={sending || !connected}
+              files={uploads.attachmentExtensions}
+            />
+          )}
+        </div>
       </div>
       {chatId && (
         <div

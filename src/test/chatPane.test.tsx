@@ -58,11 +58,16 @@ const shot = () => new File(['png'], `shot-${++n}.png`, { type: 'image/png' });
 /** One answer of the orchestrator in the main chat */
 const ANSWER = {
   type: 'assistant',
+  ts: 5000,
   message: { id: 'msg_1', content: [{ type: 'text', text: '**Stand:** shop is ready' }] },
 };
 
 async function mount(
-  opts: { list?: Partial<ChatThreadList>; undoTidy?: (s: string) => Promise<ChatThreadList> } = {}
+  opts: {
+    list?: Partial<ChatThreadList>;
+    undoTidy?: (s: string) => Promise<ChatThreadList>;
+    noTab?: boolean;
+  } = {}
 ) {
   const updateThread = vi.fn(async () => THREAD);
   const createThread = vi.fn(async () => ({ ...THREAD, id: 't2' }));
@@ -116,6 +121,8 @@ async function mount(
       }),
     }
   );
+  if (opts.noTab)
+    return { tab: null as never, input: null as never, updateThread, createThread, fetchThreads };
   const tab = await waitFor(() => {
     const el = document.querySelector<HTMLElement>('[data-thread-tab="t1"]');
     if (!el) throw new Error('no thread tab yet');
@@ -348,5 +355,67 @@ describe('threads list after an orchestrator change', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('thread tabs in the pane', () => {
+  it('the open tab marks its thread read; an unused auto thread has no tab', async () => {
+    const { updateThread } = await mount({
+      list: {
+        overrides: { entries: { msg_1: 't1' }, merged: {} },
+        threads: [
+          { ...THREAD, readAt: 0 },
+          {
+            ...THREAD,
+            id: 'auto',
+            tag: threadTag({ project: 'Shop', task: 'Auto' }),
+            name: { project: 'Shop', task: 'Auto' },
+            autoName: true,
+          },
+        ],
+      },
+    });
+    await waitFor(() =>
+      expect(updateThread).toHaveBeenCalledWith('p1', 't1', { readAt: expect.any(Number) })
+    );
+    expect(document.querySelector('[data-thread-tab="auto"]')).toBeNull();
+  });
+
+  it('"+" then a thread without a task opens a draft tab; sending creates the thread', async () => {
+    const { createThread, input } = await mount();
+    fireEvent.click(screen.getByRole('button', { name: 'New thread' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /without a task/i }));
+    expect(screen.getByRole('tab', { name: 'New thread' }).getAttribute('aria-selected')).toBe(
+      'true'
+    );
+    fireEvent.change(input, { target: { value: 'free question' } });
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+    await waitFor(() =>
+      expect(createThread).toHaveBeenCalledWith('p1', {
+        name: { project: 'Thread', task: 'Thread' },
+      })
+    );
+  });
+
+  it('closing a thread from its tab menu goes to the host', async () => {
+    const { updateThread, tab } = await mount();
+    fireEvent.click(within(tab.parentElement!).getByRole('button', { name: 'Thread actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Close thread/ }));
+    await waitFor(() => expect(updateThread).toHaveBeenCalledWith('p1', 't1', { closed: true }));
+  });
+
+  it('no thread maximise: no button, no shortcut, no side panel', async () => {
+    const { input } = await mount();
+    expect(screen.queryByRole('button', { name: /Maximize threads|Restore threads/ })).toBeNull();
+    fireEvent.keyDown(input, { code: 'KeyM', key: 'M', shiftKey: true, metaKey: true });
+    expect(
+      document.querySelector('aside, [data-threads-mode], [data-threads-maximized]')
+    ).toBeNull();
+  });
+
+  it('a pane without threads has no tab strip', async () => {
+    const { fetchThreads } = await mount({ list: { orchestrator: null as never }, noTab: true });
+    await waitFor(() => expect(fetchThreads).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('tablist')).toBeNull());
   });
 });

@@ -1,11 +1,13 @@
 // The tab strip of an orchestrator pane: Main, one tab per thread with its state, ⋯ menu, overflow
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { renderWithAgents } from './agents';
 import { threadTag, type ChatThread } from '../utils/chatThreads';
 import {
+  ThreadLog,
   ThreadTabs,
+  sortThreadTabs,
   threadTabState,
   type ThreadTabState,
 } from '../components/AgentsView/Chat/ChatThreads';
@@ -198,5 +200,86 @@ describe('thread tabs', () => {
       threadTabState({ thread: t1, items: [], questionHere: false, workingHere: false, queued: 0 })
         .need
     ).toBeNull();
+  });
+});
+
+describe('tab order and ticks', () => {
+  it('tabs sort by need: question, queued, no answer, working, unread, then creation order', () => {
+    const mk = (id: string, createdAt: number, extra: Partial<ThreadTabState> = {}) =>
+      stateOf(thread(id, { createdAt }), extra);
+    const sorted = sortThreadTabs([
+      mk('plain-late', 9),
+      mk('unread', 1, { need: 'unread', unread: 1 }),
+      mk('working', 2, { need: 'working' }),
+      mk('no-answer', 3, { need: 'no-answer' }),
+      mk('queued', 4, { need: 'queued' }),
+      mk('question', 5, { need: 'question' }),
+      mk('plain-early', 6),
+    ]);
+    expect(sorted.map((x) => x.thread.id)).toEqual([
+      'question',
+      'queued',
+      'no-answer',
+      'working',
+      'unread',
+      'plain-early',
+      'plain-late',
+    ]);
+  });
+
+  it('the "No answer · Nm" minutes tick every 60 s without the strip being re-rendered from outside', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(at);
+      strip({
+        tabs: [stateOf(thread('t1'), { need: 'no-answer', noAnswerAt: at - 2 * 60_000 })],
+      });
+      expect(screen.getByRole('tab', { name: /Task t1/ }).textContent).toContain('No answer · 2m');
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(screen.getByRole('tab', { name: /Task t1/ }).textContent).toContain('No answer · 3m');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('thread log', () => {
+  const log = (props: Partial<React.ComponentProps<typeof ThreadLog>> = {}) =>
+    renderWithAgents(
+      <ThreadLog
+        items={[]}
+        threads={[thread('t1')]}
+        byThread={new Map()}
+        onOpenThread={vi.fn()}
+        showSteps={false}
+        harness="omp"
+        model={null}
+        {...props}
+      />
+    );
+
+  it('the marker in Main opens its thread', () => {
+    const onOpenThread = vi.fn();
+    log({ items: [{ kind: 'thread', key: 'm1', threadId: 't1', count: 2 }], onOpenThread });
+    fireEvent.click(document.querySelector('[data-thread-marker="t1"]')!);
+    expect(onOpenThread).toHaveBeenCalledWith('t1');
+  });
+
+  it('the thread shows its origin on top, collapsed to 3 lines, with Show more / Show less', () => {
+    log({ origin: { text: 'Please check the checkout\nline 2\nline 3\nline 4' } as never });
+    const origin = document.querySelector('[data-thread-origin]')!;
+    const body = origin.firstElementChild as HTMLElement;
+    expect(body.className).toContain('line-clamp-3');
+    fireEvent.click(within(origin as HTMLElement).getByRole('button', { name: 'Show more' }));
+    expect(body.className).not.toContain('line-clamp-3');
+    fireEvent.click(within(origin as HTMLElement).getByRole('button', { name: 'Show less' }));
+    expect(body.className).toContain('line-clamp-3');
+  });
+
+  it('no origin, no box', () => {
+    log();
+    expect(document.querySelector('[data-thread-origin]')).toBeNull();
   });
 });

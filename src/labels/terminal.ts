@@ -199,10 +199,6 @@ export interface TerminalLabels {
   removeQuote: string;
   openThread: string;
   threads: string;
-  showThreads: string;
-  hideThreads: string;
-  hideThreadsPanel: string;
-  collapseThread: string;
   newThread: string;
   bindToTask: string;
   threadWithoutTask: string;
@@ -211,30 +207,17 @@ export interface TerminalLabels {
   threadReplies: (count: number) => string;
   inThread: string;
   unreadNew: (count: number) => string;
-  unreadCount: (count: number) => string;
   loadingThreads: string;
   threadsFailed: string;
   threadsFailedHint: string;
   tryAgain: string;
   uiViewFailed: (reason: string) => string;
-  noThreads: string;
-  noThreadsHint: string;
-  pickThread: string;
   closeThread: string;
   renameThread: string;
   threadActions: string;
   threadNameField: string;
-  closedThreads: (count: number) => string;
   reopenThread: string;
-  replyInThread: string;
-  threadPlaceholderEnter: string;
-  threadPlaceholderModEnter: string;
-  maximizeThreads: string;
-  restoreThreads: string;
-  maximizeThreadsTitle: (shortcut: string) => string;
-  restoreThreadsTitle: (shortcut: string) => string;
-  threadsSidebar: string;
-  /** H-6: the report tasks under the thread list of the maximised panel, and their details */
+  /** The report tasks in the overflow menu of the tabs, and their details */
   statusList: string;
   statusOf: (title: string) => string;
   taskState: (state: string) => string;
@@ -244,8 +227,6 @@ export interface TerminalLabels {
   boundTo: (repo: string | null) => string;
   undoTidy: string;
   undoTidyTitle: string;
-  resizeThreads: string;
-  threadLog: (name: string) => string;
   /** Button over a log scrolled up while new content came in */
   newMessages: string;
   loadingThreadHistory: string;
@@ -583,10 +564,6 @@ export const terminalEn: TerminalLabels = {
   removeQuote: 'Remove quote',
   openThread: 'Open thread',
   threads: 'Threads',
-  showThreads: 'Show threads',
-  hideThreads: 'Hide threads',
-  hideThreadsPanel: 'Hide threads panel',
-  collapseThread: 'Back to the list (thread stays open)',
   newThread: 'New thread',
   bindToTask: 'Bind to a task from the status report',
   threadWithoutTask: 'Thread without a task',
@@ -595,31 +572,17 @@ export const terminalEn: TerminalLabels = {
   threadReplies: (count) => `${count} ${count === 1 ? 'reply' : 'replies'}`,
   inThread: 'in thread',
   unreadNew: (count) => `${count} new`,
-  unreadCount: (count) => `${count} unread`,
   loadingThreads: 'Loading threads…',
   threadsFailed: 'Threads could not be loaded',
   threadsFailedHint: 'Messages still reach the orchestrator through the main chat.',
   tryAgain: 'Try again',
   uiViewFailed: (reason) =>
     `The UI view cannot read this agent's transcript (${reason}). The terminal view still works.`,
-  noThreads: 'No threads yet',
-  noThreadsHint:
-    'Open a thread from an answer, from Instruct on a status card, or bind a new one to a task.',
-  pickThread: 'Pick a thread to read it here.',
   closeThread: 'Close thread',
   renameThread: 'Rename',
   threadActions: 'Thread actions',
   threadNameField: 'Thread name (Enter saves, Esc cancels)',
-  closedThreads: (count) => `Closed (${count})`,
   reopenThread: 'Reopen',
-  replyInThread: 'Reply in thread',
-  threadPlaceholderEnter: 'Reply in thread · Enter sends · @ files',
-  threadPlaceholderModEnter: 'Reply in thread · Cmd/Ctrl+Enter sends · @ files',
-  maximizeThreads: 'Maximize threads',
-  restoreThreads: 'Restore threads',
-  maximizeThreadsTitle: (shortcut) => `Threads over the whole pane (${shortcut})`,
-  restoreThreadsTitle: (shortcut) => `Show the main chat again (Esc or ${shortcut})`,
-  threadsSidebar: 'Thread list on the left',
   statusList: 'Status',
   statusOf: (title) => `Status · ${title}`,
   taskState: (state) => (state === 'waiting' ? 'waiting for you' : state),
@@ -630,8 +593,6 @@ export const terminalEn: TerminalLabels = {
   boundTo: (repo) => `Bound to status task${repo ? ` · ${repo}` : ''}`,
   undoTidy: 'Undo tidy-up',
   undoTidyTitle: 'Restore the threads as they were before the last tidy-up',
-  resizeThreads: 'Resize threads panel',
-  threadLog: (name) => `Thread ${name}`,
   newMessages: 'New messages',
   loadingThreadHistory: 'Loading earlier messages of this thread…',
 
@@ -978,10 +939,6 @@ export const terminalDe: TerminalLabels = {
   removeQuote: 'Zitat entfernen',
   openThread: 'Thread öffnen',
   threads: 'Threads',
-  showThreads: 'Threads einblenden',
-  hideThreads: 'Threads ausblenden',
-  hideThreadsPanel: 'Thread-Panel ausblenden',
-  collapseThread: 'Zurück zur Liste (Thread bleibt offen)',
   newThread: 'Neuer Thread',
   bindToTask: 'An eine Aufgabe aus dem Status-Bericht binden',
   threadWithoutTask: 'Thread ohne Aufgabe',
@@ -990,31 +947,17 @@ export const terminalDe: TerminalLabels = {
   threadReplies: (count) => `${count} ${count === 1 ? 'Antwort' : 'Antworten'}`,
   inThread: 'im Thread',
   unreadNew: (count) => `${count} neu`,
-  unreadCount: (count) => `${count} ungelesen`,
   loadingThreads: 'Threads werden geladen…',
   threadsFailed: 'Threads konnten nicht geladen werden',
   threadsFailedHint: 'Nachrichten erreichen den Orchestrator weiter über den Haupt-Chat.',
   tryAgain: 'Erneut versuchen',
   uiViewFailed: (reason) =>
     `Die UI-Ansicht kann das Transkript dieses Agents nicht lesen (${reason}). Die Terminal-Ansicht geht weiter.`,
-  noThreads: 'Noch keine Threads',
-  noThreadsHint:
-    'Thread an einer Antwort öffnen, über Instruct auf einer Status-Karte oder neu an eine Aufgabe binden.',
-  pickThread: 'Thread wählen, um ihn hier zu lesen.',
   closeThread: 'Thread schließen',
   renameThread: 'Umbenennen',
   threadActions: 'Thread-Aktionen',
   threadNameField: 'Thread-Name (Enter speichert, Esc bricht ab)',
-  closedThreads: (count) => `Geschlossen (${count})`,
   reopenThread: 'Wieder öffnen',
-  replyInThread: 'Im Thread antworten',
-  threadPlaceholderEnter: 'Im Thread antworten · Enter sendet · @ Dateien',
-  threadPlaceholderModEnter: 'Im Thread antworten · Cmd/Ctrl+Enter sendet · @ Dateien',
-  maximizeThreads: 'Threads maximieren',
-  restoreThreads: 'Threads verkleinern',
-  maximizeThreadsTitle: (shortcut) => `Threads über die ganze Pane (${shortcut})`,
-  restoreThreadsTitle: (shortcut) => `Haupt-Chat wieder zeigen (Esc oder ${shortcut})`,
-  threadsSidebar: 'Thread-Liste links',
   statusList: 'Status',
   statusOf: (title) => `Status · ${title}`,
   taskState: (state) =>
@@ -1032,8 +975,6 @@ export const terminalDe: TerminalLabels = {
   boundTo: (repo) => `An Status-Aufgabe gebunden${repo ? ` · ${repo}` : ''}`,
   undoTidy: 'Aufräumen rückgängig',
   undoTidyTitle: 'Threads wiederherstellen wie vor dem letzten Aufräumen',
-  resizeThreads: 'Breite des Thread-Panels ändern',
-  threadLog: (name) => `Thread ${name}`,
   newMessages: 'Neue Nachrichten',
   loadingThreadHistory: 'Frühere Nachrichten dieses Threads werden geladen…',
 
