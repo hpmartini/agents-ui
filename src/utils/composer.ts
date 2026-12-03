@@ -100,3 +100,35 @@ export function composerStartCwd(
   if (kind === 'agent') return dirs.opened || dirs.homeDir;
   return dirs.opened || dirs.targetCwd;
 }
+
+/** What `railTargetCwd` reads */
+export interface RailTarget {
+  /** The group (its directory) or session the rail has selected */
+  selected:
+    | { type: 'group'; group: { cwd?: string | null } }
+    | { type: 'session'; session: { cwd: string } }
+    | { type: 'more' }
+    | null;
+  /** The directory was chosen explicitly while this item was selected */
+  pickedForSelection: boolean;
+  /** The explicit choice (null: none) */
+  dispatchCwd: string | null;
+  /** The state grouping has no directory in its headers: the first agent names the start */
+  firstSessionCwd: string | null;
+  stateGrouping: boolean;
+  scopeCwd?: string | null;
+  defaultCwd: string | null;
+}
+
+/** Where a new task or agent starts from the rail: the explicit pick, the selection, the defaults */
+export function railTargetCwd(i: RailTarget): string | null {
+  const { selected } = i;
+  // an explicit choice stands until the selection changes, whatever the grouping would name
+  if (i.pickedForSelection && i.dispatchCwd) return i.dispatchCwd;
+  if (selected && !i.pickedForSelection) {
+    if (selected.type === 'group' && selected.group.cwd) return selected.group.cwd;
+    if (selected.type === 'session') return selected.session.cwd;
+  }
+  if (i.stateGrouping && i.firstSessionCwd) return i.firstSessionCwd;
+  return i.dispatchCwd || i.scopeCwd || i.defaultCwd;
+}

@@ -129,6 +129,7 @@ import { ShortcutsHelp } from './ShortcutsHelp';
 import { AgentSettingsPanel } from './AgentSettingsPanel';
 import {
   composerStartCwd,
+  railTargetCwd,
   issueDraftToTask,
   promptWithAttachments,
   taskToIssueDraft,
@@ -731,12 +732,12 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const peekSession = peekId ? (sessions.find((s) => s.id === peekId) ?? null) : null;
 
   // Item that was selected when a directory was chosen explicitly: that choice beats the selection's cwd until the selection changes
-  const [cwdPickedFor, setCwdPickedFor] = useState<string | null>(null);
+  const [cwdPick, setCwdPick] = useState<{ for: string | null } | null>(null);
   const selectedItemKey = selectedItem ? itemKey(selectedItem) : null;
   const pickDispatchCwd = useCallback(
     (cwd: string | null) => {
       setDispatchCwd(cwd);
-      setCwdPickedFor(selectedItemKey);
+      setCwdPick({ for: selectedItemKey });
     },
     [selectedItemKey]
   );
@@ -745,23 +746,28 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const firstRailSession = items.find((item) => item.type === 'session');
   const firstSessionCwd =
     firstRailSession?.type === 'session' ? firstRailSession.session.cwd : null;
-  const targetCwd: string | null = useMemo(() => {
-    if (selectedItem && cwdPickedFor !== selectedItemKey) {
-      if (selectedItem.type === 'group' && selectedItem.group.cwd) return selectedItem.group.cwd;
-      if (selectedItem.type === 'session') return selectedItem.session.cwd;
-    }
-    if (settings.grouping === 'state' && firstSessionCwd) return firstSessionCwd;
-    return dispatchCwd || settings.scopeCwd || defaultCwd;
-  }, [
-    settings.grouping,
-    firstSessionCwd,
-    selectedItem,
-    selectedItemKey,
-    cwdPickedFor,
-    dispatchCwd,
-    settings.scopeCwd,
-    defaultCwd,
-  ]);
+  const pickedForSelection = cwdPick !== null && cwdPick.for === selectedItemKey;
+  const targetCwd: string | null = useMemo(
+    () =>
+      railTargetCwd({
+        selected: selectedItem,
+        pickedForSelection,
+        dispatchCwd,
+        firstSessionCwd,
+        stateGrouping: settings.grouping === 'state',
+        scopeCwd: settings.scopeCwd,
+        defaultCwd,
+      }),
+    [
+      settings.grouping,
+      firstSessionCwd,
+      selectedItem,
+      pickedForSelection,
+      dispatchCwd,
+      settings.scopeCwd,
+      defaultCwd,
+    ]
+  );
 
   // Start directory of new tasks (settings `taskCwd`, `~` = home); unset: the rail selection decides
   const taskCwd = settings.taskCwd?.replace(/^~(?=\/|$)/, homeDir ?? '~') || null;
