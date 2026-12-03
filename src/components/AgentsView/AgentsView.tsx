@@ -1197,13 +1197,9 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   );
 
   // Single click on an already attached agent: switch to its tab/pane and put the cursor in the terminal
-  const [reveal, setReveal] = useState<{ paneId: string; seq: number } | null>(null);
   const focusOpen = useCallback(
     (id: string) => {
-      const paneId = paneOfRow.get(id) ?? id;
-      attach(paneId);
-      // the pane may sit on another tab than its question: this click is the user's ask to see it
-      setReveal((r) => ({ paneId, seq: (r?.seq ?? 0) + 1 }));
+      attach(paneOfRow.get(id) ?? id);
       setSelectedKey(id);
       requestAnimationFrame(() => moveFocus('terminal'));
     },
@@ -1316,9 +1312,16 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
    * Opens a rail session the way its kind needs (rail Enter / double-click, peek's open button),
    * in the preferred view ("Open agents in": UI view or terminal). Either view is the same process.
    */
+  // The pane may sit on another tab than its question: opening the session by hand (rail click,
+  // Enter, the N key) is the user's ask to see it
+  const [reveal, setReveal] = useState<{ paneId: string; seq: number } | null>(null);
   const openSession = useCallback(
     (session: AgentSession) => {
       const plan = openPlan(session, allPanes, openIdSet, targets);
+      if (plan.type === 'focus' || plan.type === 'reattach' || plan.type === 'attach') {
+        const paneId = plan.type === 'attach' ? session.id : plan.paneId;
+        setReveal((r) => ({ paneId, seq: (r?.seq ?? 0) + 1 }));
+      }
       // A Claude app session runs on claude.ai: a resume here would fork it (#236)
       if (plan.type === 'app') return plan.url ? openInSystemBrowser(plan.url) : undefined;
       const view = preferredView(session);
