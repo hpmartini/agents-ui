@@ -14,7 +14,7 @@ import { RailSwitch } from './RailSwitch';
 import { RailOutletContext } from './railOutlet';
 import { confirmDelete } from '../../utils/agentDelete';
 import { parseDispatchInput, parseFilter, applySessionFilter, isUntrustedWorkspaceError, } from '../../utils/agentInput';
-import { agentFolder, groupSessions, railItems, documentTitle, applyQuickFilters, applyTextQuery, applyLinkFilter, collectLinkEntries, sessionsInContext, matchesQuickFilter, mergeServers, collectPullRequests, summarizeContext, formatModelName, groupRepoSlug, DEFAULT_SORT, QUICK_FILTERS, SORT_OPTIONS, harnessLabel, HARNESSES, sessionHarness, withBranchPullRequests, sessionsWithBranchPullRequests, terminalResumeArgs, UI_VIEW_HARNESSES, HARNESS_MODEL_FLAG, isOmpStoreSession, withOrchestratorSessions, isOrchestrator, orchestratorKey, withoutOrchestrator, orchestratorRole, withoutOrchestratorRole, ORCHESTRATORS_GROUP_KEY, nextNeedsYouSession, } from '../../utils/agentSessions';
+import { agentFolder, groupSessions, railItems, documentTitle, applyQuickFilters, applyTextQuery, applyLinkFilter, collectLinkEntries, sessionsInContext, matchesQuickFilter, mergeServers, collectPullRequests, summarizeContext, formatModelName, groupRepoSlug, DEFAULT_SORT, QUICK_FILTERS, SORT_OPTIONS, harnessLabel, HARNESSES, sessionHarness, withBranchPullRequests, sessionsWithBranchPullRequests, terminalResumeArgs, UI_VIEW_HARNESSES, HARNESS_MODEL_FLAG, isOmpStoreSession, withOrchestratorSessions, isOrchestrator, orchestratorKey, withoutOrchestrator, orchestratorRole, withoutOrchestratorRole, ORCHESTRATORS_GROUP_KEY, nextNeedsYouSession, groupsOf, } from '../../utils/agentSessions';
 import { AgentList } from './AgentList';
 import { FoldButtons, GROUP_MODES, GroupingPicker, ProjectsSection, } from './ProjectsRail';
 import { NewTaskButton } from './NewTaskButton';
@@ -35,7 +35,7 @@ import { useLabels } from '../../labels';
 import { collapseCopies, openPlan, resumeMakesCopy, transcriptHolder, } from '../../utils/sessionCopies';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { AgentSettingsPanel } from './AgentSettingsPanel';
-import { composerStartCwd, issueDraftToTask, promptWithAttachments, taskToIssueDraft, } from '../../utils/composer';
+import { composerStartCwd, railTargetCwd, issueDraftToTask, promptWithAttachments, taskToIssueDraft, } from '../../utils/composer';
 import { DirectoryPicker } from './DirectoryPicker';
 import { MAIN_AGENT_EVENT, MainAgentDialog } from './MainAgentDialog';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -428,31 +428,29 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     const selectedSession = selectedItem?.type === 'session' ? selectedItem.session : null;
     const peekSession = peekId ? (sessions.find((s) => s.id === peekId) ?? null) : null;
     // Item that was selected when a directory was chosen explicitly: that choice beats the selection's cwd until the selection changes
-    const [cwdPickedFor, setCwdPickedFor] = useState(null);
+    const [cwdPick, setCwdPick] = useState(null);
     const selectedItemKey = selectedItem ? itemKey(selectedItem) : null;
     const pickDispatchCwd = useCallback((cwd) => {
         setDispatchCwd(cwd);
-        setCwdPickedFor(selectedItemKey);
+        setCwdPick({ for: selectedItemKey });
     }, [selectedItemKey]);
     // The state grouping has no directory in its group headers: the first agent names the start (#rd-rail)
     const firstRailSession = items.find((item) => item.type === 'session');
     const firstSessionCwd = firstRailSession?.type === 'session' ? firstRailSession.session.cwd : null;
-    const targetCwd = useMemo(() => {
-        if (selectedItem && cwdPickedFor !== selectedItemKey) {
-            if (selectedItem.type === 'group' && selectedItem.group.cwd)
-                return selectedItem.group.cwd;
-            if (selectedItem.type === 'session')
-                return selectedItem.session.cwd;
-        }
-        if (settings.grouping === 'state' && firstSessionCwd)
-            return firstSessionCwd;
-        return dispatchCwd || settings.scopeCwd || defaultCwd;
-    }, [
+    const pickedForSelection = cwdPick !== null && cwdPick.for === selectedItemKey;
+    const targetCwd = useMemo(() => railTargetCwd({
+        selected: selectedItem,
+        pickedForSelection,
+        dispatchCwd,
+        firstSessionCwd,
+        stateGrouping: settings.grouping === 'state',
+        scopeCwd: settings.scopeCwd,
+        defaultCwd,
+    }), [
         settings.grouping,
         firstSessionCwd,
         selectedItem,
-        selectedItemKey,
-        cwdPickedFor,
+        pickedForSelection,
         dispatchCwd,
         settings.scopeCwd,
         defaultCwd,
@@ -1489,9 +1487,13 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         const next = nextNeedsYouSession(items, selectedSession?.id ?? null);
         if (!next)
             return;
+        // a collapsed group hides its row: open it, the selection must be seen
+        const group = groupsOf(items).find((g) => g.sessions.includes(next) || g.hidden.includes(next));
+        if (group && collapsed.has(group.key))
+            toggleCollapsed(group.key);
         setSelectedKey(next.id);
         openSession(next);
-    }, [items, selectedSession, setSelectedKey, openSession]);
+    }, [items, selectedSession, setSelectedKey, openSession, collapsed, toggleCollapsed]);
     useEffect(() => {
         if (!active)
             return;

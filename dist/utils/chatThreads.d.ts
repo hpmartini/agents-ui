@@ -176,13 +176,22 @@ export declare function threadNeed(input: {
 }): ThreadNeed | null;
 /**
  * The threads the tabs show: the open ones, minus the ones the host named and nobody used (no
- * message, no request, no agent). The order of the list stays.
+ * message, no request, no agent, not opened from an answer, no held message, not the open tab).
+ * The order of the list stays.
  */
-export declare function visibleThreadTabs(threads: ChatThread[], byThread: Map<string, ChatItem[]>): ChatThread[];
+export declare function visibleThreadTabs(threads: ChatThread[], byThread: Map<string, ChatItem[]>, keep?: {
+    /** The thread of the open tab (after merges) */
+    active?: string | null;
+    /** Held messages by thread id */
+    held?: Map<string, unknown[]>;
+}): ChatThread[];
 /**
- * The held messages of every tab: a message whose first line names a thread goes to that thread,
- * the others to the main chat
+ * The held messages of every tab, resolved like the delivered message: the sender header
+ * (`[from agent … via orkumo send]`) comes first and the thread tag after it; a bound sender's
+ * message without a tag goes to its thread; merged threads route to the one that survives. The
+ * rest goes to the main chat.
  */
 export declare function heldByThread<T extends {
     text: string;
-}>(held: T[], threads: ChatThread[]): Map<string, T[]>;
+    createdAt?: string;
+}>(held: T[], threads: ChatThread[], overrides?: ChatThreadOverrides): Map<string, T[]>;

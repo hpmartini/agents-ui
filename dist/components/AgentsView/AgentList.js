@@ -3,7 +3,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clampMenuPosition } from '../../utils/menuPosition';
 import { AppWindow, ArrowDown, ArrowUp, Bookmark, ChevronDown, ChevronRight, ChevronsDownUp, CircleDot, CircleStop, Code2, Copy, ExternalLink, Eye, FolderOpen, GitBranch, GitBranchPlus, Kanban, MessageSquarePlus, MoreHorizontal, Network, Pencil, Pin, RotateCcw, Send, Settings, Smartphone, SquareTerminal, Star, Timer, Trash2, } from 'lucide-react';
 import { DEFAULT_AGENT_CARD_FIELDS } from '../../types';
-import { stateGlyph, statusLineText, sessionAgeMs, formatAge, dirName, displayRepo, cardSlots, parseWorkflowName, workflowIssue, sessionHarness, harnessLabel, appOriginLabel, isOrchestrator, orchestratorRole, ORCHESTRATORS_GROUP_KEY, isNeedsYou, } from '../../utils/agentSessions';
+import { stateGlyph, statusLineText, sessionAgeMs, formatAge, dirName, displayRepo, cardSlots, parseWorkflowName, workflowIssue, sessionHarness, harnessLabel, appOriginLabel, isOrchestrator, orchestratorRole, ORCHESTRATORS_GROUP_KEY, isNeedsYou, railTotals, } from '../../utils/agentSessions';
 import { FAVORITES_GROUP_KEY, groupNeighbour } from '../../hooks/useRailPreferences';
 import { IssuePill, PrPill, ServerLinks, SubagentsBadge } from './SessionLinks';
 import { CacheBadge } from './CacheBadge';
@@ -137,12 +137,9 @@ export const AgentList = ({ items, selectedIndex, onSelectIndex, onActivate, onT
         // eslint-disable-next-line react-hooks/exhaustive-deps -- only a selection change counts
     }, [selectedId]);
     const comfortable = cardDensity === 'comfortable';
-    // The rail header counts the agents of the list and those that need you (#rd-rail)
-    const railCount = items.reduce((n, item) => n + (item.type === 'group' ? item.group.sessions.length + item.group.hidden.length : 0), 0);
-    const needsYouCount = items.reduce((n, item) => n +
-        (item.type === 'group' && item.group.key === 'needs-you'
-            ? item.group.sessions.length + item.group.hidden.length
-            : 0), 0);
+    // The rail header counts the agents of the rail and those that need you (#rd-rail): from the
+    // groups, so the flat list and collapsed groups count as well
+    const { total: railCount, needsYou: needsYouCount } = railTotals(items);
     // Keep the selected row in view
     useEffect(() => {
         const el = listRef.current?.querySelector(`[data-nav-index="${selectedIndex}"]`);
@@ -514,15 +511,21 @@ export const AgentList = ({ items, selectedIndex, onSelectIndex, onActivate, onT
                                         const hasDetails = slot.details.length > 0;
                                         // Details open only via the chevron on the left
                                         const expanded = hasDetails && !!expandedSessionIds?.has(session.id);
-                                        return (_jsxs("div", { "data-nav-index": index, "data-session-id": session.id, role: "option", "aria-selected": selected, "aria-current": isActive || undefined, onClick: () => {
+                                        return (_jsxs("div", { "data-nav-index": index, "data-session-id": session.id, role: "option", "aria-selected": selected, "aria-current": isActive || undefined, onClick: (e) => {
                                                 setClickedId(session.id);
                                                 onSelectIndex(index);
-                                                // an agent that waits for you: one click gets you to the question
-                                                if (isNeedsYou(session))
-                                                    onActivate(item);
+                                                // an agent that waits for you: one click gets you to the question; the
+                                                // second click of a double-click is part of the same gesture
+                                                if (isNeedsYou(session)) {
+                                                    if (e.detail <= 1)
+                                                        onActivate(item);
+                                                }
                                                 else if (isOpen)
                                                     onFocusOpen?.(session.id);
-                                            }, onDoubleClick: () => onActivate(item), onContextMenu: (e) => openMenu(index, e), draggable: onMoveSession && item.group.sessions.length > 1 ? true : undefined, onDragStart: (e) => {
+                                            }, onDoubleClick: () => {
+                                                if (!isNeedsYou(session))
+                                                    onActivate(item);
+                                            }, onContextMenu: (e) => openMenu(index, e), draggable: onMoveSession && item.group.sessions.length > 1 ? true : undefined, onDragStart: (e) => {
                                                 if (!onMoveSession)
                                                     return;
                                                 e.dataTransfer.setData(RAIL_SESSION_MIME, session.id);

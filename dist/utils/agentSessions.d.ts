@@ -294,8 +294,19 @@ export declare function stateGlyph(state: AgentDisplayState, labels?: ShellLabel
  */
 export declare function statusLineText(session: AgentSession, labels?: ShellLabels): string;
 /**
+ * The groups behind the rail's items, in order: also a headerless group (the flat list) and the
+ * rows of collapsed groups, which have no session item of their own
+ */
+export declare function groupsOf(items: NavItem[]): SessionGroup[];
+/** What the rail header shows: its agents and those that need you */
+export declare function railTotals(items: NavItem[]): {
+    total: number;
+    needsYou: number;
+};
+/**
  * The next agent that needs you after `currentId`, wrapping around (#rd-rail): the N key opens it
- * like a click on its row.
+ * like a click on its row. It looks through the groups, not the rows on screen: a collapsed
+ * group, the flat list and a pinned or orchestrator row count as well.
  */
 export declare function nextNeedsYouSession(items: NavItem[], currentId: string | null): AgentSession | null;
 /** Card elements in display order within a slot; settings names are `ShellLabels.cardElements` (#159) */

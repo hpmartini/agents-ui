@@ -153,6 +153,10 @@ const AnswerCard = ({ answer, showSteps, live, harness, model }) => {
         const inside = sel && !sel.isCollapsed && card.current?.contains(sel.anchorNode);
         setSelected(inside ? sel.toString().trim() : '');
     };
+    // a turn without text, steps to show or a failure is an empty bubble: it draws nothing (its
+    // steps still feed the pills above the composer)
+    if (!hasBody && !working && !text && !(result && !result.ok))
+        return null;
     return (_jsxs("article", { ref: card, onMouseUp: readSelection, onKeyUp: readSelection, className: "group my-3 max-w-[110ch] text-sm", "aria-label": t.answerFrom(harness), "aria-busy": working || undefined, children: [_jsx("div", { className: "max-w-[60ch]", children: _jsxs("header", { className: "flex items-center gap-1.5 h-6 text-[11px] text-gray-500 min-w-0", children: [_jsx(Sparkles, { size: 12, "aria-hidden": true, className: "shrink-0 text-blue-300" }), _jsx("span", { className: "shrink-0 font-medium text-gray-300", children: harness }), shownModel && _jsx("span", { className: "truncate font-mono", children: shownModel }), _jsx("span", { className: "flex-1" }), canReply && (_jsxs("span", { className: "flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none", children: [_jsxs("button", { type: "button", className: actionBtn, 
                                     // the click must not clear the selection it quotes
                                     onMouseDown: (e) => e.preventDefault(), onClick: () => {

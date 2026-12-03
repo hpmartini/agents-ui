@@ -159,6 +159,8 @@ export interface ThreadTabsProps {
     onUndo?: () => void;
     /** the host shows the details of a report task */
     onShowStatus?: (task: StatusTask) => void;
+    /** the agent waits for the user in the main chat */
+    mainQuestion?: boolean;
 }
 /**
  * The tabs of an orchestrator chat: the main chat first, then one tab per thread with its state.

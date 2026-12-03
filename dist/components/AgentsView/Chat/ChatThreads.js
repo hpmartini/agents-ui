@@ -355,7 +355,7 @@ const OVERFLOW_W = 288;
  * Threads that do not fit, the closed ones, the report tasks and the undo wait in the overflow
  * menu.
  */
-export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSelect, onRetry, onNewTask, onNewFree, onClose, onRename, canUndo, onUndo, onShowStatus, }) => {
+export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSelect, onRetry, onNewTask, onNewFree, onClose, onRename, canUndo, onUndo, onShowStatus, mainQuestion = false, }) => {
     const t = useLabels().terminal;
     const [newOpen, setNewOpen] = useState(false);
     // where the "All threads" popup stands: fixed to the window, sized by it (the strip is one line)
@@ -432,6 +432,7 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
     };
     const tab = (id, label, state, index, selected, thread) => {
         // a narrow strip shows the state as a symbol: the words go to the name and the title
+        const asking = id === 'main' && mainQuestion;
         const words = compact && state ? stateWords(state, t) : null;
         const named = words ? `${label} – ${words}` : undefined;
         return (_jsxs("div", { className: "group relative flex shrink-0 items-center", children: [renaming === id ? (_jsx("div", { className: "flex items-center gap-1 px-1", children: _jsx(RenameField, { thread: thread, onDone: rename(id) }) })) : (_jsxs("button", { type: "button", role: "tab", "aria-selected": selected, tabIndex: selected ? 0 : -1, "data-thread-tab": id, ref: (el) => {
@@ -455,7 +456,7 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
                         }
                     }, className: `flex ${compact ? 'max-w-[11rem]' : 'max-w-[16rem]'} items-center gap-1.5 rounded-t-md px-2 py-1 text-xs ${focusRing} ${selected
                         ? 'border-b-2 border-blue-400 bg-gray-800/70 text-gray-100'
-                        : 'text-gray-400 hover:bg-gray-800/60 hover:text-gray-200'}`, children: [_jsx(MessageSquare, { size: 12, "aria-hidden": true, className: "shrink-0 text-blue-300" }), _jsx("span", { className: "min-w-0 truncate", children: label }), state && (_jsx(TabState, { need: state.need, noAnswerAt: state.noAnswerAt, unread: state.unread, compact: compact }))] })), renaming !== id && thread && (_jsx(ThreadMenu, { items: {
+                        : 'text-gray-400 hover:bg-gray-800/60 hover:text-gray-200'}`, children: [_jsx(MessageSquare, { size: 12, "aria-hidden": true, className: "shrink-0 text-blue-300" }), _jsx("span", { className: "min-w-0 truncate", children: label }), asking && _jsx(TabState, { need: "question", noAnswerAt: null, unread: 0, compact: compact }), state && (_jsx(TabState, { need: state.need, noAnswerAt: state.noAnswerAt, unread: state.unread, compact: compact }))] })), renaming !== id && thread && (_jsx(ThreadMenu, { items: {
                         onRename: () => setRenaming(id),
                         onClose: () => onClose(id, true),
                         onShowStatus: thread.binding && onShowStatus ? () => onShowStatus(thread.binding) : undefined,

@@ -86,6 +86,27 @@ function agentCalls(messages) {
     });
     return calls;
 }
+/** Every monitor of a chat, ended or not */
+function monitorCalls(messages) {
+    const calls = [];
+    messages.forEach((m, i) => {
+        if (m.kind !== 'assistant')
+            return;
+        for (const b of m.blocks) {
+            if (b?.type !== 'tool' || b.name !== 'Monitor')
+                continue;
+            calls.push({
+                id: b.result?.match(/Monitor started \(task (\w+)/)?.[1] ?? b.id,
+                command: String(b.input.command ?? ''),
+                description: String(b.input.description ?? ''),
+                index: i,
+                ts: m.ts ?? 0,
+                block: b,
+            });
+        }
+    });
+    return calls;
+}
 /** Background shells still running: started by Bash `run_in_background`, no end reported yet */
 export function chatShells(messages, ended = []) {
     const over = endedIds(messages, ended);
@@ -169,6 +190,23 @@ export function chatPills(messages, sub = {}, endedTasks = []) {
             current: from >= 0 && c.index >= from,
         });
     }
+    for (const c of monitorCalls(messages)) {
+        pills.push({
+            id: c.id,
+            kind: 'monitor',
+            name: c.description || shortCommand(c.command),
+            title: c.description || c.command,
+            description: c.description,
+            status: c.block.isError === true ? 'failed' : over.has(c.id) ? 'done' : 'running',
+            startedAt: c.ts,
+            steps: 0,
+            command: c.command,
+            agentType: '',
+            blocks: [],
+            result: '',
+            current: from >= 0 && c.index >= from,
+        });
+    }
     for (const c of agentCalls(messages)) {
         const blocks = sub[c.block.id] ?? [];
         const steps = blocks.filter((x) => x?.type === 'tool' || x?.type === 'thinking').length;
@@ -192,8 +230,9 @@ export function chatPills(messages, sub = {}, endedTasks = []) {
             current: from >= 0 && c.index >= from,
         });
     }
-    // shells first, then sub-agents: the order of the row
-    return pills.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'shell' ? -1 : 1));
+    // shells first, then monitors, then sub-agents: the order of the row
+    const rank = { shell: 0, monitor: 1, subagent: 2 };
+    return pills.sort((a, b) => rank[a.kind] - rank[b.kind]);
 }
 /**
  * Thinking + tool blocks of the current turn. A turn may start without a user message in view

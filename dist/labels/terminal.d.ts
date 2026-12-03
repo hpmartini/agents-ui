@@ -215,6 +215,10 @@ export interface TerminalLabels {
     loadingThreadHistory: string;
     notConnected: string;
     questionChanged: string;
+    dropdownPrevious: string;
+    dropdownNext: string;
+    dropdownUse: string;
+    dropdownNote: string;
     sendingFailed: string;
     noTerminalToReattach: string;
     statusDisconnected: string;
@@ -306,6 +310,7 @@ export interface TerminalLabels {
     showMore: string;
     showLess: string;
     pillShell: string;
+    pillMonitor: string;
     pillSubagent: string;
     pillRunning: string;
     pillWorking: string;

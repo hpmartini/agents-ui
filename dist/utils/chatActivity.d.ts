@@ -28,9 +28,9 @@ export interface ChatSubagent {
 export declare function chatSubagents(messages: ChatMessage[], ended?: string[]): ChatSubagent[];
 /** What a pill shows: its kind, its name and where it stands */
 export interface ChatPill {
-    /** Shell id (the one the CLI reports) or sub-agent tool id: what the detail card opens */
+    /** Shell or monitor task id (the one the CLI reports) or sub-agent tool id: what the detail card opens */
     id: string;
-    kind: 'shell' | 'subagent';
+    kind: 'shell' | 'subagent' | 'monitor';
     /** What the pill shows: the description, or the command of a shell without one */
     name: string;
     /** The whole text behind the name: the pill's title attribute */
@@ -43,7 +43,7 @@ export interface ChatPill {
     startedAt: number;
     /** Steps so far: the tool and thinking blocks of a sub-agent */
     steps: number;
-    /** The shell command */
+    /** The shell or monitor command */
     command: string;
     /** The sub-agent type */
     agentType: string;

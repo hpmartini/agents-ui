@@ -1,4 +1,4 @@
-export type DialogRole = 'option' | 'other' | 'text' | 'submit' | 'deny';
+export type DialogRole = 'option' | 'other' | 'text' | 'dropdown' | 'submit' | 'deny';
 export interface DialogOption {
     label: string;
     description?: string;
@@ -11,6 +11,15 @@ export interface DialogOption {
     number: number | null;
     /** omp box with several questions: index into `groups` */
     group?: number;
+    /**
+     * omp form dropdown: the screen shows the value it is on and its place (`‹ Berlin ›  1/7`), not
+     * the other options; `label` is the question
+     */
+    dropdown?: {
+        value: string;
+        at: number;
+        of: number;
+    };
 }
 export interface AgentDialog {
     kind: 'question' | 'permission' | 'review' | 'choice';
@@ -43,6 +52,12 @@ export type DialogAnswer = {
     row: number;
     text: string;
 }
+/** omp form dropdown: one value back or forward (it does not wrap) */
+ | {
+    type: 'dropdown';
+    row: number;
+    by: -1 | 1;
+}
 /** Claude: go to question tab `tab` (`tabs.length` is the review) */
  | {
     type: 'tab';
@@ -58,5 +73,9 @@ export type DialogAnswer = {
  * `activeTab`: the tab label the TUI highlights (colour only, not in the text), see `paneActiveTab`.
  */
 export declare function parseAgentDialog(screen: string, activeTab?: string | null): AgentDialog | null;
-/** Keys that give `answer` to `dialog`, from where its cursor is */
-export declare function dialogKeys(dialog: AgentDialog, answer: DialogAnswer): string;
+/**
+ * What to send to the terminal to give `answer` to `dialog`, from where its cursor is: key
+ * sequences (cursor moves, Tab, Enter) and literal text in separate chunks, in order. Text is
+ * stripped of terminal control characters and never shares a chunk with keys.
+ */
+export declare function dialogKeys(dialog: AgentDialog, answer: DialogAnswer): string[];

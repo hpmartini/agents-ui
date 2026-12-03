@@ -59,4 +59,32 @@ export declare function composerStartCwd(kind: 'task' | 'agent' | 'chat', dirs: 
     targetCwd: string | null;
     homeDir: string | null;
 }): string | null;
+/** What `railTargetCwd` reads */
+export interface RailTarget {
+    /** The group (its directory) or session the rail has selected */
+    selected: {
+        type: 'group';
+        group: {
+            cwd?: string | null;
+        };
+    } | {
+        type: 'session';
+        session: {
+            cwd: string;
+        };
+    } | {
+        type: 'more';
+    } | null;
+    /** The directory was chosen explicitly while this item was selected */
+    pickedForSelection: boolean;
+    /** The explicit choice (null: none) */
+    dispatchCwd: string | null;
+    /** The state grouping has no directory in its headers: the first agent names the start */
+    firstSessionCwd: string | null;
+    stateGrouping: boolean;
+    scopeCwd?: string | null;
+    defaultCwd: string | null;
+}
+/** Where a new task or agent starts from the rail: the explicit pick, the selection, the defaults */
+export declare function railTargetCwd(i: RailTarget): string | null;
 export {};

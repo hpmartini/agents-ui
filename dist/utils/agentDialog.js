@@ -215,8 +215,16 @@ const RIGHT = '\x1b[C';
 const TAB_KEY = '\t';
 const SHIFT_TAB = '\x1b[Z';
 const move = (from, to) => (to > from ? DOWN : UP).repeat(Math.abs(to - from));
-/** Text typed into a one-line field: a newline would submit early */
-const oneLine = (text) => text.replace(/\s*\r?\n\s*/g, ' ').trim();
+/**
+ * Text typed into a one-line field, as literal text: a newline would submit early, and any other
+ * control character (C0, DEL, C1: Ctrl+C, Esc sequences, …) would be a key of the TUI, not text.
+ * The keys the answer needs (cursor moves, Tab, Enter) are sent apart from it.
+ */
+const oneLine = (text) => text
+    .replace(/\s*[\r\n]+\s*/g, ' ')
+    .replace(/\t/g, ' ')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
+    .trim();
 /**
  * omp's v19 form (omp 19.3.0): the ask box holds one form with several questions and opens one
  * question at a time. The open question shows its rows (a radio `○`, a checkbox `☐`, an
@@ -230,6 +238,8 @@ const OMP_FORM_LABEL_RE = /^❯ (.*)$/;
 const OMP_FORM_OPTION_RE = /^(❯ | {2})([○◉☐☑]) (.*)$/;
 // an empty field is the bar alone: the box border took the space behind it
 const OMP_FORM_EDITOR_RE = /^ {2}│(?: (.*))?$/;
+// a dropdown shows its value and place: `‹ Berlin ›  1/7`
+const OMP_FORM_DROPDOWN_RE = /^‹ (.*) ›\s+(\d+)\/(\d+)$/;
 const OMP_FORM_SUBMIT_RE = /^(?:❯ )?Submit\b/;
 function parseOmpForm(lines) {
     let start = -1;
@@ -311,8 +321,18 @@ function parseOmpForm(lines) {
                 open = tabs.length;
                 tabs.push({ label: question, done: false });
             }
-            // a dropdown shows its value in the same row; it is not typed into
-            if (!text && !editor[1]?.includes('‹')) {
+            const dropdown = OMP_FORM_DROPDOWN_RE.exec(editor[1]?.trim() ?? '');
+            if (dropdown) {
+                // the other values are not on the screen: ←/→ step through them
+                options.push({
+                    label: question,
+                    role: 'dropdown',
+                    number: null,
+                    dropdown: { value: dropdown[1].trim(), at: Number(dropdown[2]), of: Number(dropdown[3]) },
+                });
+                cursor = options.length - 1;
+            }
+            else if (!text && !editor[1]?.includes('‹')) {
                 text = true;
                 options.push({ label: question, role: 'text', number: null });
                 cursor = options.length - 1;
@@ -360,50 +380,62 @@ function formTabKeys(dialog, to) {
     const steps = to - from;
     return steps > 0 ? TAB_KEY.repeat(steps) : SHIFT_TAB.repeat(-steps);
 }
-/** Keys that give `answer` to `dialog`, from where its cursor is */
+/**
+ * What to send to the terminal to give `answer` to `dialog`, from where its cursor is: key
+ * sequences (cursor moves, Tab, Enter) and literal text in separate chunks, in order. Text is
+ * stripped of terminal control characters and never shares a chunk with keys.
+ */
 export function dialogKeys(dialog, answer) {
+    const chunks = (...parts) => parts.filter(Boolean);
     const form = dialog.harness === 'omp' && dialog.tabs.length > 0;
     if (answer.type === 'tab' || answer.type === 'step') {
         if (form)
-            return formTabKeys(dialog, answer.type === 'step' ? dialog.tab + answer.by : answer.tab);
+            return chunks(formTabKeys(dialog, answer.type === 'step' ? dialog.tab + answer.by : answer.tab));
         if (dialog.harness !== 'claude' || dialog.tabs.length === 0)
-            return '';
+            return [];
         // ←/→ from the first row: on the free-text row they would move the text cursor instead
         const home = move(dialog.cursor, 0);
         if (answer.type === 'step')
-            return home + (answer.by < 0 ? LEFT : RIGHT);
+            return chunks(home + (answer.by < 0 ? LEFT : RIGHT));
         if (answer.tab < 0 || answer.tab > dialog.tabs.length || answer.tab === dialog.tab)
-            return '';
+            return [];
         // Unknown step: back to the first tab (← stops there), then forward
         const from = dialog.tab >= 0 ? dialog.tab : 0;
         const reset = dialog.tab >= 0 ? '' : LEFT.repeat(dialog.tabs.length);
-        return home + reset + (answer.tab < from ? LEFT : RIGHT).repeat(Math.abs(answer.tab - from));
+        return chunks(home + reset + (answer.tab < from ? LEFT : RIGHT).repeat(Math.abs(answer.tab - from)));
     }
     const option = dialog.options[answer.row];
     if (!option)
-        return '';
+        return [];
+    if (answer.type === 'dropdown')
+        return option.role === 'dropdown' ? [answer.by < 0 ? LEFT : RIGHT] : [];
     const to = move(dialog.cursor, answer.row);
     if (answer.type === 'text') {
         const text = oneLine(answer.text);
         if (option.role === 'deny')
-            return `${to}\t${text}\r`;
+            return chunks(`${to}\t`, text, '\r');
         // the form's text field holds the focus: the text goes right into it
         if (option.role === 'text')
-            return `${text}\r`;
+            return chunks(text, '\r');
         // Claude's multi select checks the typed row itself and waits for Next/Submit
-        return dialog.harness === 'claude' && dialog.multi ? `${to}${text}` : `${to}${text}\r`;
+        return dialog.harness === 'claude' && dialog.multi
+            ? chunks(to, text)
+            : chunks(to, text, '\r');
     }
+    // the dropdown's value on screen is the pick
+    if (option.role === 'dropdown')
+        return ['\r'];
     if (option.role === 'submit') {
         if (form) {
             // Submit sits behind the last question: Tab there, then Enter
             if (dialog.tab < 0)
-                return '\r';
-            return TAB_KEY.repeat(dialog.tabs.length - dialog.tab) + '\r';
+                return ['\r'];
+            return chunks(TAB_KEY.repeat(dialog.tabs.length - dialog.tab), '\r');
         }
-        return `${to}\r`;
+        return chunks(to, '\r');
     }
     if (dialog.harness === 'claude' && option.number !== null)
-        return String(option.number);
+        return [String(option.number)];
     // omp: Space toggles a checkbox, Enter picks a radio and moves to the next question
-    return option.checked !== undefined ? `${to} ` : `${to}\r`;
+    return chunks(to, option.checked !== undefined ? ' ' : '\r');
 }

@@ -133,10 +133,17 @@ const sameAgent = (linked, sender) => {
     return other === key || (sender.length >= MIN_ID && other.startsWith(key));
 };
 /**
- * Does the answer show anything? A turn of tool steps alone shows no text: it would be an empty
- * bubble (the host writes no entry for it either). A turn that is still writing shows its mark.
+ * Does the answer carry anything to show? Its text, a tool step (the pills and steps read it), a
+ * failure, or the mark of a turn that is still writing. Only a turn with none of these is dropped:
+ * it would be an empty bubble (the host writes no entry for it either).
  */
-const answerShowsText = (a, tags) => a.parts.some((p) => p.streaming) || stripTag(answerText(a), tags).trim() !== '';
+const answerHasContent = (a, tags) => a.parts.some((p) => p.streaming || p.blocks.some((b) => b?.type === 'tool')) ||
+    stripTag(answerText(a), tags).trim() !== '' ||
+    (a.result !== null && !a.result.ok);
+/** A reply the user reads: text, a failure, or a turn still writing; tool steps alone are none */
+const isReply = (a) => a.parts.some((p) => p.streaming) ||
+    answerText(a).trim() !== '' ||
+    (a.result !== null && !a.result.ok);
 /** Thread of one chat item, null when it stays in the main chat */
 export function threadOf(item, threads) {
     const byTag = (text) => {
@@ -267,9 +274,10 @@ overrides) {
                             : target(threadOf(item, threads));
         prev = id;
         threadOfItem.set(item, id);
-        // an answer without visible text shows no bubble: it belongs to no chat (the host writes no
-        // entry for it either). The turn still moves on: the answer after it keeps the thread
-        if (item.kind === 'answer' && !answerShowsText(item, tags))
+        // an answer with nothing to show belongs to no chat (the host writes no entry for it either).
+        // The turn still moves on: the answer after it keeps the thread. Tool steps and failures stay:
+        // the pills and the failure mark read them (the card draws no bubble for a turn without text)
+        if (item.kind === 'answer' && !answerHasContent(item, tags))
             continue;
         if (id) {
             byThread.set(id, [...(byThread.get(id) ?? []), item]);
@@ -289,7 +297,7 @@ overrides) {
     return { main, byThread, threadOfItem };
 }
 /** Answers and worker messages of a thread after `readAt`; own prompts never count */
-export const unreadCount = (items, readAt) => items.filter((i) => (i.kind === 'answer' || (i.kind === 'user' && agentMessage(i.text))) &&
+export const unreadCount = (items, readAt) => items.filter((i) => ((i.kind === 'answer' && isReply(i)) || (i.kind === 'user' && agentMessage(i.text))) &&
     (itemTime(i) ?? 0) > readAt).length;
 /**
  * The time of the newest own message of a thread that no answer follows: the orchestrator asked
@@ -301,7 +309,7 @@ export function noAnswerSince(items) {
     let askedAt = null;
     let answered = -1;
     items.forEach((item, i) => {
-        if (item.kind === 'answer')
+        if (item.kind === 'answer' && isReply(item))
             answered = i;
         else if (item.kind === 'user' && !agentMessage(item.text) && item.ts !== undefined) {
             asked = i;
@@ -327,31 +335,37 @@ export function threadNeed(input) {
     const readAt = input.readAt;
     if (readAt === undefined || readAt === null)
         return null;
-    const unread = input.items.some((item) => item.kind === 'answer' && (itemTime(item) ?? 0) > readAt);
+    const unread = input.items.some((item) => item.kind === 'answer' && isReply(item) && (itemTime(item) ?? 0) > readAt);
     return unread ? 'unread' : null;
 }
 /**
  * The threads the tabs show: the open ones, minus the ones the host named and nobody used (no
- * message, no request, no agent). The order of the list stays.
+ * message, no request, no agent, not opened from an answer, no held message, not the open tab).
+ * The order of the list stays.
  */
-export function visibleThreadTabs(threads, byThread) {
+export function visibleThreadTabs(threads, byThread, keep) {
     return threads.filter((t) => !t.closed &&
         !(t.autoName === true &&
             !byThread.get(t.id)?.length &&
             !t.origin?.text &&
-            !t.agents.length));
+            !t.agents.length &&
+            !t.parentKey &&
+            keep?.active !== t.id &&
+            !keep?.held?.get(t.id)?.length));
 }
 /**
- * The held messages of every tab: a message whose first line names a thread goes to that thread,
- * the others to the main chat
+ * The held messages of every tab, resolved like the delivered message: the sender header
+ * (`[from agent … via orkumo send]`) comes first and the thread tag after it; a bound sender's
+ * message without a tag goes to its thread; merged threads route to the one that survives. The
+ * rest goes to the main chat.
  */
-export function heldByThread(held, threads) {
-    const byTag = new Map(threads.map((t) => [t.tag, t.id]));
+export function heldByThread(held, threads, overrides) {
     const map = new Map();
-    for (const message of held) {
-        const first = message.text.split('\n', 1)[0].trim();
-        const id = byTag.get(first) ?? 'main';
+    held.forEach((message, i) => {
+        const at = message.createdAt ? Date.parse(message.createdAt) : NaN;
+        const found = threadOf({ kind: 'user', key: `held-${i}`, text: message.text, ...(Number.isNaN(at) ? {} : { ts: at }) }, threads);
+        const id = found ? threadTarget(found, threads, overrides) : 'main';
         map.set(id, [...(map.get(id) ?? []), message]);
-    }
+    });
     return map;
 }

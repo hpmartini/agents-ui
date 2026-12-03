@@ -66,3 +66,19 @@ export function composerStartCwd(kind, dirs) {
         return dirs.opened || dirs.homeDir;
     return dirs.opened || dirs.targetCwd;
 }
+/** Where a new task or agent starts from the rail: the explicit pick, the selection, the defaults */
+export function railTargetCwd(i) {
+    const { selected } = i;
+    // an explicit choice stands until the selection changes, whatever the grouping would name
+    if (i.pickedForSelection && i.dispatchCwd)
+        return i.dispatchCwd;
+    if (selected && !i.pickedForSelection) {
+        if (selected.type === 'group' && selected.group.cwd)
+            return selected.group.cwd;
+        if (selected.type === 'session')
+            return selected.session.cwd;
+    }
+    if (i.stateGrouping && i.firstSessionCwd)
+        return i.firstSessionCwd;
+    return i.dispatchCwd || i.scopeCwd || i.defaultCwd;
+}

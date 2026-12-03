@@ -858,16 +858,31 @@ export function statusLineText(session, labels = shellEn) {
     return text;
 }
 /**
+ * The groups behind the rail's items, in order: also a headerless group (the flat list) and the
+ * rows of collapsed groups, which have no session item of their own
+ */
+export function groupsOf(items) {
+    return [...new Set(items.map((item) => item.group))];
+}
+/** Every agent of the rail's groups (also behind "… N more"), in display order */
+const railSessions = (items) => groupsOf(items).flatMap((group) => [...group.sessions, ...group.hidden]);
+/** What the rail header shows: its agents and those that need you */
+export function railTotals(items) {
+    const sessions = railSessions(items);
+    return { total: sessions.length, needsYou: sessions.filter(isNeedsYou).length };
+}
+/**
  * The next agent that needs you after `currentId`, wrapping around (#rd-rail): the N key opens it
- * like a click on its row.
+ * like a click on its row. It looks through the groups, not the rows on screen: a collapsed
+ * group, the flat list and a pinned or orchestrator row count as well.
  */
 export function nextNeedsYouSession(items, currentId) {
-    const current = items.findIndex((item) => item.type === 'session' && item.session.id === currentId);
-    const candidates = items.filter((item) => item.type === 'session' && isNeedsYou(item.session));
+    const sessions = railSessions(items);
+    const candidates = sessions.filter(isNeedsYou);
     if (candidates.length === 0)
         return null;
-    const next = candidates.find((item) => items.indexOf(item) > current) || candidates[0];
-    return next.session;
+    const current = sessions.findIndex((session) => session.id === currentId);
+    return candidates.find((session) => sessions.indexOf(session) > current) || candidates[0];
 }
 /** Card elements in display order within a slot; settings names are `ShellLabels.cardElements` (#159) */
 export const CARD_ELEMENTS = [
