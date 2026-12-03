@@ -237,9 +237,6 @@ export interface TerminalLabels {
   sendingFailed: string;
   noTerminalToReattach: string;
   statusDisconnected: string;
-  statusNeedsInput: string;
-  statusWorking: string;
-  statusReady: string;
   reattachTitle: string;
   hideStepsTitle: string;
   showStepsTitle: string;
@@ -333,6 +330,8 @@ export interface TerminalLabels {
   openThreadAction: string;
   fromAnswerText: string;
   noAnswerYet: (minutes: number) => string;
+  copyPathTitle: string;
+  copyModelTitle: string;
   showMore: string;
   showLess: string;
 
@@ -606,9 +605,6 @@ export const terminalEn: TerminalLabels = {
   sendingFailed: 'Sending failed',
   noTerminalToReattach: 'No terminal to reattach: reopen the agent',
   statusDisconnected: 'terminal disconnected',
-  statusNeedsInput: 'needs input',
-  statusWorking: 'working…',
-  statusReady: 'ready',
   reattachTitle: 'Reattach the terminal behind this view (the session keeps running)',
   hideStepsTitle: 'Hide thinking and tool calls',
   showStepsTitle: 'Show thinking and tool calls in the chat',
@@ -703,6 +699,8 @@ export const terminalEn: TerminalLabels = {
   openThreadAction: 'Open',
   fromAnswerText: 'from the answer text',
   noAnswerYet: (minutes) => `No answer yet · sent ${minutes}m ago`,
+  copyPathTitle: 'Copy working directory',
+  copyModelTitle: 'Copy model',
   showMore: 'Show more',
   showLess: 'Show less',
 
@@ -993,9 +991,6 @@ export const terminalDe: TerminalLabels = {
   sendingFailed: 'Senden fehlgeschlagen',
   noTerminalToReattach: 'Kein Terminal zum Verbinden: Agent erneut öffnen',
   statusDisconnected: 'Terminal getrennt',
-  statusNeedsInput: 'wartet auf Eingabe',
-  statusWorking: 'arbeitet…',
-  statusReady: 'bereit',
   reattachTitle: 'Terminal hinter dieser Ansicht neu verbinden (die Session läuft weiter)',
   hideStepsTitle: 'Denken und Tool-Aufrufe ausblenden',
   showStepsTitle: 'Denken und Tool-Aufrufe im Chat zeigen',
@@ -1091,6 +1086,8 @@ export const terminalDe: TerminalLabels = {
   openThreadAction: 'Öffnen',
   fromAnswerText: 'aus dem Antworttext',
   noAnswerYet: (minutes) => `Noch keine Antwort · vor ${minutes} Min. gesendet`,
+  copyPathTitle: 'Arbeitsverzeichnis kopieren',
+  copyModelTitle: 'Modell kopieren',
   showMore: 'Mehr anzeigen',
   showLess: 'Weniger anzeigen',
 

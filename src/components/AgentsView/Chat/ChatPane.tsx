@@ -10,6 +10,8 @@ import React, {
 import {
   ArrowLeft,
   ChevronRight,
+  Cpu,
+  FolderOpen,
   History,
   Layers,
   ListTree,
@@ -22,7 +24,11 @@ import {
   SquareTerminal,
   X,
 } from 'lucide-react';
-import { DEFAULT_AGENT_VIEW_SETTINGS, type AgentSession } from '../../../types';
+import {
+  DEFAULT_AGENT_VIEW_SETTINGS,
+  type AgentDisplayState,
+  type AgentSession,
+} from '../../../types';
 import {
   groupAnswers,
   initialChatState,
@@ -103,7 +109,7 @@ import { splitImages } from '../../../utils/chatComposer';
 import { chatAgentState } from '../../../utils/chatActivity';
 import { extractNumberedChoices, screenPrompt } from '../../../utils/agentInput';
 import { dialogKeys, parseAgentDialog, type DialogAnswer } from '../../../utils/agentDialog';
-import { harnessLabel, sessionHarness } from '../../../utils/agentSessions';
+import { harnessLabel, sessionHarness, stateGlyph } from '../../../utils/agentSessions';
 import {
   paneActiveTab,
   paneScreen,
@@ -229,9 +235,6 @@ const mainInputMax = (el: HTMLTextAreaElement) => {
   const overflow = Math.max(0, pane.scrollHeight - pane.clientHeight);
   return Math.min(byPane, el.offsetHeight + log.clientHeight - MAIN_LOG_ROOM - overflow);
 };
-/** Header shows model and path only where they stay readable beside the title */
-const SHOW_MODEL_PANE = 800;
-const SHOW_PATH_PANE = 1000;
 /** Below this pane width the header drops path, model and harness and puts its buttons on a second row, so the name stays readable */
 const NARROW_PANE = 640;
 
@@ -330,7 +333,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 }) => {
   const [state, dispatch] = useReducer(reducer, initialChatState);
   const { chat, uploads } = useTransport();
-  const t = useLabels().terminal;
+  const labels = useLabels();
+  const t = labels.terminal;
   const [chatId, setChatId] = useState<string | null>(null);
   // Bumped when the server forgot the view (restart, orphan timeout): opens it again
   const [generation, setGeneration] = useState(0);
@@ -910,13 +914,32 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     setError(pressKeys(pane.id, '\x1b') ? null : notConnected);
   };
 
-  const status = !connected
-    ? t.statusDisconnected
-    : prompting
-      ? t.statusNeedsInput
-      : busy
-        ? t.statusWorking
-        : t.statusReady;
+  // The state word is the shared vocabulary; a dialog or question that waits beats the listed state
+  const headerState: AgentDisplayState =
+    prompting || agent?.question ? 'needs-input' : (agent?.displayState ?? 'idle');
+  const glyph = stateGlyph(headerState, labels.shell.displayStates);
+  // The working directory and model are not in the header: they sit in the pane menu (copy)
+  const copy = (value: string) => void navigator.clipboard?.writeText(value);
+  const projectTag = pane.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? null;
+  const detailItems = [
+    {
+      label: pane.cwd,
+      title: t.copyPathTitle,
+      icon: <FolderOpen size={12} />,
+      run: () => copy(pane.cwd),
+    },
+    ...(state.model
+      ? [
+          {
+            label: state.model,
+            title: t.copyModelTitle,
+            icon: <Cpu size={12} />,
+            run: () => copy(state.model ?? ''),
+          },
+        ]
+      : []),
+    ...(handoff.supported ? [handoff.menuItem] : []),
+  ];
 
   const paneDrop =
     uploads &&
@@ -968,24 +991,30 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             {harnessName}
           </span>
         )}
-        {(!rowWidth || rowWidth >= SHOW_PATH_PANE) && (
+        {projectTag && !narrowPane && (
           <span
-            className="text-gray-500 font-mono truncate min-w-0 hidden lg:inline"
+            className="shrink-0 max-w-[10rem] truncate px-1 rounded border border-gray-700 text-[10px] text-gray-400"
             title={pane.cwd}
+            data-project-tag
           >
-            {pane.cwd}
+            {projectTag}
           </span>
         )}
-        {state.model && (!rowWidth || rowWidth >= SHOW_MODEL_PANE) && (
-          <span className="text-gray-500 truncate min-w-0 hidden sm:inline" title={state.model}>
-            {state.model}
+        {connected ? (
+          <span
+            className={`shrink-0 flex items-center gap-1 ${glyph.className}`}
+            data-pane-state={headerState}
+          >
+            <glyph.Icon
+              size={12}
+              aria-hidden
+              className={glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}
+            />
+            {glyph.label}
           </span>
+        ) : (
+          <span className="shrink-0 text-amber-300">{t.statusDisconnected}</span>
         )}
-        <span
-          className={`shrink-0 ${prompting || !connected ? 'text-amber-300' : busy ? 'text-blue-300' : 'text-gray-500'}`}
-        >
-          {status}
-        </span>
         {!connected && (
           <button
             type="button"
@@ -1053,14 +1082,12 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         >
           <SquareTerminal size={14} />
         </button>
-        {handoff.supported && (
-          <PaneMenu
-            items={[handoff.menuItem]}
-            buttonClassName={iconBtn}
-            onButtonMouseDown={keepFocus}
-            iconSize={13}
-          />
-        )}
+        <PaneMenu
+          items={detailItems}
+          buttonClassName={iconBtn}
+          onButtonMouseDown={keepFocus}
+          iconSize={13}
+        />
         {onMaximize && (
           <button
             type="button"

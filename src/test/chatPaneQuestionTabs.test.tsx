@@ -300,3 +300,35 @@ describe('the pills belong to the tab of their turn', () => {
     expect(await screen.findByText('Find the form')).toBeTruthy();
   });
 });
+
+describe('the pane header', () => {
+  const stateOf = () => document.querySelector<HTMLElement>('[data-pane-state]');
+
+  it('names the state in the shared words, with the project as a tag', async () => {
+    renderPane({ screen: '', agent: { displayState: 'working' } });
+    await waitFor(() => expect(stateOf()?.textContent).toBe('Working'));
+    expect(document.querySelector('[data-project-tag]')?.textContent).toBe('demo');
+    expect(screen.queryByText('working…')).toBeNull();
+  });
+
+  it('says Waiting for you while a question waits, and Waiting on tasks without one', async () => {
+    renderPane({ screen: '' });
+    await waitFor(() => expect(stateOf()?.textContent).toBe('Waiting on tasks'));
+    renderPane();
+    await waitFor(() =>
+      expect(
+        [...document.querySelectorAll('[data-pane-state]')].some(
+          (n) => n.textContent === 'Waiting for you'
+        )
+      ).toBe(true)
+    );
+  });
+
+  it('keeps path and model reachable in the pane menu', async () => {
+    renderPane({ screen: '', agent: { displayState: 'idle' } });
+    await waitFor(() => expect(stateOf()).toBeTruthy());
+    expect(screen.queryByText('/work/demo')).toBeNull();
+    fireEvent.click(screen.getAllByLabelText('Pane actions')[0]);
+    expect(await screen.findByText('/work/demo')).toBeTruthy();
+  });
+});
