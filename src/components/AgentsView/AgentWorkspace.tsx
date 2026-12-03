@@ -44,6 +44,7 @@ import {
 } from '../../utils/agentWorkspace';
 import { AgentTerminal } from './AgentTerminal';
 import { ChatPane } from './Chat/ChatPane';
+import type { AgentRowAction } from './AgentList';
 import type { ChatSubmitKey } from '../../utils/chatEvents';
 import type { FocusZone } from '../../hooks/useAgentFocusZone';
 
@@ -99,6 +100,8 @@ interface AgentWorkspaceProps {
    * pane never gets a terminal, so no process starts for it.
    */
   renderCustomPane?: (session: AgentSession, pane: CustomPaneProps) => React.ReactNode | null;
+  /** Context-menu actions of a row: a failed agent's pane offers its respawn and terminal */
+  rowActions?: (session: AgentSession) => AgentRowAction[];
   /** Shown while no tab is open */
   emptyState?: React.ReactNode;
   /** What a tab of three or more panes counts ("3 chats"); agents by default */
@@ -304,6 +307,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   renderCustomPane,
   emptyState,
   paneNoun,
+  rowActions,
   hidden = false,
 }) => {
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -579,6 +583,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
               hostActions={hostActions}
               paneView={paneView}
               onClosePaneView={closePaneView && (() => closePaneView(session))}
+              rowActions={rowActions?.(row ?? session)}
               revealSeq={reveal?.paneId === session.id ? reveal.seq : 0}
               renderStatus={
                 renderPaneView &&

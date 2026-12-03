@@ -65,7 +65,7 @@ describe('isOrchestrator / marking keys', () => {
 });
 
 describe('withOrchestratorSessions', () => {
-  it.each<AgentGrouping>(['state', 'project', 'directory', 'none'])(
+  it.each<AgentGrouping>(['project', 'directory', 'none'])(
     'pins orchestrators in a leading group with the %s grouping',
     (grouping) => {
       const groups = withOrchestratorSessions(groupSessions(all, grouping), marked);

@@ -254,6 +254,8 @@ export interface TerminalLabels {
   stopTurn: string;
   terminalViewTitle: string;
   terminalView: string;
+  /** Failure card: the terminal view holds the log of what ran */
+  showLog: string;
   startPrompts: (count: number) => string;
   startPromptsHint: string;
   chatLog: (name: string) => string;
@@ -615,8 +617,7 @@ export const terminalEn: TerminalLabels = {
   dropdownPrevious: 'Previous value',
   dropdownNext: 'Next value',
   dropdownUse: 'Use this value',
-  dropdownNote:
-    'The list is only in the terminal: step through the values here, or answer there.',
+  dropdownNote: 'The list is only in the terminal: step through the values here, or answer there.',
   sendingFailed: 'Sending failed',
   noTerminalToReattach: 'No terminal to reattach: reopen the agent',
   statusDisconnected: 'terminal disconnected',
@@ -631,6 +632,7 @@ export const terminalEn: TerminalLabels = {
   stopTurn: 'Stop this turn',
   terminalViewTitle: 'Terminal view (same process, it keeps running)',
   terminalView: 'Terminal view',
+  showLog: 'Show log',
   startPrompts: (count) => (count === 1 ? 'Start prompt' : `${count} start prompts`),
   startPromptsHint: '(session start, after compaction or /clear)',
   chatLog: (name) => `Chat ${name}`,
@@ -1026,6 +1028,7 @@ export const terminalDe: TerminalLabels = {
   stopTurn: 'Diesen Turn stoppen',
   terminalViewTitle: 'Terminal-Ansicht (gleicher Prozess, er läuft weiter)',
   terminalView: 'Terminal-Ansicht',
+  showLog: 'Log zeigen',
   startPrompts: (count) => (count === 1 ? 'Start-Prompt' : `${count} Start-Prompts`),
   startPromptsHint: '(Session-Start, nach Kompaktierung oder /clear)',
   chatLog: (name) => `Chat ${name}`,

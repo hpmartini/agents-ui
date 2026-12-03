@@ -668,40 +668,43 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     () => (filterActive ? new Set<string>() : rail.collapsed),
     [rail.collapsed, filterActive]
   );
-  const groups = useMemo(
-    () =>
-      // Orchestrators stay pinned above everything, favorites included
-      withOrchestratorSessions(
-        arrange(
-          groupSessions(shownSessions, settings.grouping, {
-            // Filtering for Completed means the user wants all of them, not "… N more"
-            expandedCompleted: expandedCompleted || quickFilters.has('completed'),
-            sort,
-            lookup,
-            apps,
-            // A filter asks for agents: empty fixed projects would only be in the way
-            fixedProjects: filterActive ? [] : rail.fixedProjects,
-          }),
-          sort.key === 'manual'
-        ),
-        settings.orchestrators
-        // Built-in groups carry their `en` title: the locale's replaces it
-      ).map((g) => (t.groupTitles[g.key] ? { ...g, title: t.groupTitles[g.key] } : g)),
-    [
-      shownSessions,
-      filterActive,
-      settings.grouping,
-      settings.orchestrators,
-      expandedCompleted,
-      quickFilters,
-      sort,
-      lookup,
-      apps,
-      arrange,
-      rail.fixedProjects,
-      t,
-    ]
-  );
+  const groups = useMemo(() => {
+    const arranged = arrange(
+      groupSessions(shownSessions, settings.grouping, {
+        // Filtering for Completed means the user wants all of them, not "… N more"
+        expandedCompleted: expandedCompleted || quickFilters.has('completed'),
+        sort,
+        lookup,
+        apps,
+        // A filter asks for agents: empty fixed projects would only be in the way
+        fixedProjects: filterActive ? [] : rail.fixedProjects,
+      }),
+      sort.key === 'manual'
+    );
+    // The triage rail keeps orchestrators as ordinary rows with a tag; the other groupings pin
+    // them above everything, favorites included
+    const withOrchestrators =
+      settings.grouping === 'state'
+        ? arranged
+        : withOrchestratorSessions(arranged, settings.orchestrators);
+    // Built-in groups carry their `en` title: the locale's replaces it
+    return withOrchestrators.map((g) =>
+      t.groupTitles[g.key] ? { ...g, title: t.groupTitles[g.key] } : g
+    );
+  }, [
+    shownSessions,
+    filterActive,
+    settings.grouping,
+    settings.orchestrators,
+    expandedCompleted,
+    quickFilters,
+    sort,
+    lookup,
+    apps,
+    arrange,
+    rail.fixedProjects,
+    t,
+  ]);
   // Session of the active workspace tab: marked and revealed in the rail
   const activeSessionId = useMemo(() => {
     const id = workspace.tabs.find((t) => t.id === workspace.activeTabId)?.activeSessionId;
@@ -3303,6 +3306,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                     <div key={id} className={live ? 'h-full' : 'hidden'}>
                       <AgentWorkspace
                         hidden={!live}
+                        rowActions={rowActions}
                         // A session open in the live workspace attaches there only, not twice
                         sessions={
                           live ? allSessions : allSessions.filter((x) => !openIdSet.has(x.id))

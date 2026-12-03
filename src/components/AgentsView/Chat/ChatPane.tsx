@@ -23,6 +23,7 @@ import {
   Square,
   SquareTerminal,
   X,
+  TriangleAlert,
 } from 'lucide-react';
 import {
   DEFAULT_AGENT_VIEW_SETTINGS,
@@ -48,6 +49,7 @@ import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
 import type { ChatHistoryPage } from '../../../transport';
 import { PaneMenu } from '../PaneMenu';
+import type { AgentRowAction } from '../AgentList';
 import {
   canHandoffReset,
   HandoffResetButton,
@@ -289,7 +291,15 @@ interface ChatPaneProps {
   renderStatus?: (task: StatusTask, onClose: () => void) => React.ReactNode;
   /** Linked PRs, issues and running servers (same items as a terminal pane's header) */
   meta?: React.ReactNode;
+  /**
+   * The row's context-menu actions: a failed agent's card offers the ones that help after a failure
+   * (respawn, open a terminal in its folder). Absent: only the log
+   */
+  rowActions?: AgentRowAction[];
 }
+
+/** Row actions that answer a failure: restart the agent, look around in its folder */
+const FAILURE_ACTIONS = ['respawn', 'terminal'];
 
 /** Over the bottom of a log scrolled up while new content came in: back to the end, following again */
 const NewMessages: React.FC<{ onClick: () => void }> = ({ onClick }) => {
@@ -333,6 +343,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens,
   paneView = null,
   onClosePaneView,
+  rowActions,
   revealSeq = 0,
   renderStatus,
   meta,
@@ -559,8 +570,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   // A dialog the parser knows becomes a card; any other prompt stays the screen excerpt below.
   // omp's box-drawn ask forms are no `screenPrompt`, the parser alone knows them.
   const dialog = useMemo(
-    () =>
-      prompt || harness === 'omp' ? parseAgentDialog(screen ?? '', panePrompt?.tab) : null,
+    () => (prompt || harness === 'omp' ? parseAgentDialog(screen ?? '', panePrompt?.tab) : null),
     [prompt, harness, screen, panePrompt?.tab]
   );
   const prompting = asking || prompt !== null || dialog !== null;
@@ -592,10 +602,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   // must not approve a different command
   const answerDialog = (answer: DialogAnswer): boolean => {
     const now = parseAgentDialog(paneScreen(pane.id, PROMPT_LINES), paneActiveTab(pane.id));
-    if (!now || JSON.stringify(now) !== dialogId) return setError(t.questionChanged), false;
+    if (!now || JSON.stringify(now) !== dialogId) return (setError(t.questionChanged), false);
     // keys and literal text go as separate writes, in order
     if (!dialogKeys(now, answer).every((chunk) => pressKeys(pane.id, chunk)))
-      return setError(notConnected), false;
+      return (setError(notConnected), false);
     setError(null);
     // moving between tabs or values answers nothing: the card stays usable on the step it lands on
     if (
@@ -718,7 +728,9 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const pickedFor = useRef<string | null>(null);
   // The key of a tab's draft: a thread merged into another has the draft of its target
   const draftKeyOf = (id: string | null) =>
-    id === null || id === DRAFT_THREAD ? (id ?? 'main') : threadTarget(id, threadList, threads.overrides);
+    id === null || id === DRAFT_THREAD
+      ? (id ?? 'main')
+      : threadTarget(id, threadList, threads.overrides);
   // After a send: what the draft of `key` still holds that was sent goes (text, attachments and
   // quote each when unchanged since); an edit made meanwhile stays
   const clearSent = (key: string, sent: Draft) => {
@@ -842,10 +854,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             }
           : threads.enabled
             ? {
-              enter: t.messagePlaceholderEnter(pane.name),
-              modEnter: t.messagePlaceholderModEnter(pane.name),
-            }
-          : undefined,
+                enter: t.messagePlaceholderEnter(pane.name),
+                modEnter: t.messagePlaceholderModEnter(pane.name),
+              }
+            : undefined,
     [openThread, activeTab, threads.enabled, pane.name, t]
   );
   // The running turn: its answer (or the working card) shows where its last item went
@@ -1054,6 +1066,21 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const headerState: AgentDisplayState =
     prompting || agent?.question ? 'needs-input' : (agent?.displayState ?? 'idle');
   const glyph = stateGlyph(headerState, labels.shell.displayStates);
+  // Failed: why, from the row, else the last tool result that was an error
+  const failure = useMemo(() => {
+    if (headerState !== 'failed') return null;
+    const fromRow = agent?.result?.trim() || agent?.detail?.trim();
+    if (fromRow) return fromRow;
+    for (let i = state.messages.length - 1; i >= 0; i--) {
+      const m = state.messages[i];
+      if (m.kind !== 'assistant') continue;
+      for (let j = m.blocks.length - 1; j >= 0; j--) {
+        const b = m.blocks[j];
+        if (b.type === 'tool' && b.isError && b.result?.trim()) return b.result.trim();
+      }
+    }
+    return '';
+  }, [headerState, agent?.result, agent?.detail, state.messages]);
   // The working directory and model are not in the header: they sit in the pane menu (copy)
   const copy = (value: string) => void navigator.clipboard?.writeText(value);
   const projectTag = pane.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? null;
@@ -1500,6 +1527,46 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         )}
 
         <div className="shrink-0 border-t border-gray-800 p-2">
+          {failure !== null && (
+            <section
+              role="alert"
+              aria-label={glyph.label}
+              data-failure-card
+              className="mb-2 flex gap-2 rounded-md border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm"
+            >
+              <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0 text-red-300" />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-medium text-red-200">{glyph.label}</div>
+                {failure && (
+                  <p className="mt-0.5 max-h-32 max-w-[60ch] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-gray-200">
+                    {failure}
+                  </p>
+                )}
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {FAILURE_ACTIONS.flatMap((id) => rowActions?.find((a) => a.id === id) ?? []).map(
+                    (a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        disabled={a.disabled}
+                        onClick={a.onSelect}
+                        className="rounded border border-red-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-red-500/20 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50"
+                      >
+                        {a.label}
+                      </button>
+                    )
+                  )}
+                  <button
+                    type="button"
+                    onClick={onShowTerminal}
+                    className="rounded border border-red-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-red-500/20 focus-visible:outline-2 focus-visible:outline-blue-400"
+                  >
+                    {t.showLog}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
           {recap && (
             <section
               aria-label={t.recap}

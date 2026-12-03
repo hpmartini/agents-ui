@@ -372,6 +372,8 @@ export const AgentList: React.FC<AgentListProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a selection change counts
   }, [selectedId]);
   const comfortable = cardDensity === 'comfortable';
+  // The triage rail shows the orchestrator tag on the state line, not beside the name
+  const triage = grouping === 'state';
   // The rail header counts the agents of the rail and those that need you (#rd-rail): from the
   // groups, so the flat list and collapsed groups count as well
   const { total: railCount, needsYou: needsYouCount } = railTotals(items);
@@ -1141,7 +1143,7 @@ export const AgentList: React.FC<AgentListProps> = ({
                           >
                             {displayName}
                           </span>
-                          {isOrchestrator(session, orchestratorIds) && (
+                          {!triage && isOrchestrator(session, orchestratorIds) && (
                             <span
                               className="shrink-0 flex items-center gap-0.5 leading-4 px-1 rounded border text-[10px] font-medium text-indigo-200 border-indigo-400/60 bg-indigo-400/10"
                               title={t.orchestratorBadgeTitle}
@@ -1197,12 +1199,24 @@ export const AgentList: React.FC<AgentListProps> = ({
                           >
                             <glyph.Icon
                               size={11}
-                              className={glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}
+                              className={
+                                glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''
+                              }
                               aria-hidden="true"
                             />
                             {glyph.label}
                           </span>
                           {slot.left}
+                          {triage && isOrchestrator(session, orchestratorIds) && (
+                            <span
+                              className="shrink-0 flex items-center gap-0.5 leading-4 px-1 rounded border text-[10px] font-medium text-indigo-200 border-indigo-400/60 bg-indigo-400/10"
+                              title={t.orchestratorBadgeTitle}
+                              data-testid="orchestrator-badge"
+                            >
+                              <Network size={9} aria-hidden />
+                              {orchestratorRole(session, orchestratorRoles) ?? t.orchestrator}
+                            </span>
+                          )}
                           {row2}
                           {session.held && session.held.length > 0 && (
                             <span
