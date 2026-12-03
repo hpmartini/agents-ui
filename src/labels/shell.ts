@@ -491,7 +491,7 @@ export const shellEn: ShellLabels = {
     harness: 'Harness (Claude Code, Codex, …)',
   },
   cardSlots: {
-    left: 'Left, under the status icon',
+    left: 'Status line, after the state word',
     title: 'After the name',
     row2: 'Row 2',
     row3: 'Row 3 (joins row 2 when compact)',
@@ -636,7 +636,12 @@ export const shellEn: ShellLabels = {
   newKinds: { task: 'Task', agent: 'Agent', chat: 'Chat', issue: 'Issue' },
   imagesNote: 'Stays local, handed to the agent by path',
   // ProjectsRail
-  groupModes: { project: 'Project', state: 'Status', directory: 'Directory', none: 'None' },
+  groupModes: {
+    project: 'Project',
+    state: 'Needs you / Running / Finished',
+    directory: 'Directory',
+    none: 'None',
+  },
   groupAgentsByTitle: 'Group agents by (Ctrl+S)',
   groupAgentsBy: 'Group agents by',
   expandAllGroups: 'Expand all groups',
@@ -650,8 +655,8 @@ export const shellEn: ShellLabels = {
   loadAgentsFailed: 'Failed to load agents',
   saveSettingsFailed: 'Failed to save agent view settings',
   notifyNeedsInput: (name) => `${name} is waiting for you`,
-  notifyFinished: (name) => `${name} finished`,
-  notifyFailed: (name) => `${name} failed`,
+  notifyFinished: (name) => `${name} · Done`,
+  notifyFailed: (name) => `${name} · Failed`,
   notificationTitle: 'Claude agents',
   // agentDelete
   confirmDeleteSession: (name) =>
@@ -806,7 +811,8 @@ export const shellEn: ShellLabels = {
     panels: 'Panels',
   },
   addFixedProject: 'Add fixed project…',
-  groupByCommand: (mode) => `Group agents by ${mode === 'state' ? 'status' : mode}`,
+  groupByCommand: (mode) =>
+    `Group agents by ${mode === 'state' ? 'needs you / running / finished' : mode}`,
   sortByCommand: (label) => `Sort agents by ${label.toLowerCase()}`,
   filterCommand: (on, label) => `${on ? 'Remove' : 'Add'} filter: ${label}`,
   splitLayout: (layout) => `Split layout: ${layout}`,
@@ -987,7 +993,7 @@ export const shellDe: ShellLabels = {
     harness: 'Harness (Claude Code, Codex, …)',
   },
   cardSlots: {
-    left: 'Links, unter dem Status-Icon',
+    left: 'Statuszeile, nach dem Statuswort',
     title: 'Nach dem Namen',
     row2: 'Zeile 2',
     row3: 'Zeile 3 (rückt in kompakter Ansicht in Zeile 2)',
@@ -1137,7 +1143,12 @@ export const shellDe: ShellLabels = {
   newKinds: { task: 'Aufgabe', agent: 'Agent', chat: 'Chat', issue: 'Issue' },
   imagesNote: 'Bleibt lokal, der Agent bekommt den Pfad',
   // ProjectsRail
-  groupModes: { project: 'Projekt', state: 'Status', directory: 'Verzeichnis', none: 'Keine' },
+  groupModes: {
+    project: 'Projekt',
+    state: 'Braucht dich / Läuft / Fertig',
+    directory: 'Verzeichnis',
+    none: 'Keine',
+  },
   groupAgentsByTitle: 'Agents gruppieren nach (Ctrl+S)',
   groupAgentsBy: 'Agents gruppieren nach',
   expandAllGroups: 'Alle Gruppen aufklappen',
@@ -1151,8 +1162,8 @@ export const shellDe: ShellLabels = {
   loadAgentsFailed: 'Agents konnten nicht geladen werden',
   saveSettingsFailed: 'Einstellungen der Agent-Ansicht konnten nicht gespeichert werden',
   notifyNeedsInput: (name) => `${name} wartet auf dich`,
-  notifyFinished: (name) => `${name} ist fertig`,
-  notifyFailed: (name) => `${name} ist fehlgeschlagen`,
+  notifyFinished: (name) => `${name} · Fertig`,
+  notifyFailed: (name) => `${name} · Fehlgeschlagen`,
   notificationTitle: 'Claude Agents',
   // agentDelete
   confirmDeleteSession: (name) =>
@@ -1311,7 +1322,7 @@ export const shellDe: ShellLabels = {
   },
   addFixedProject: 'Festes Projekt hinzufügen…',
   groupByCommand: (mode) =>
-    `Agents gruppieren nach ${{ project: 'Projekt', state: 'Status', directory: 'Verzeichnis', none: 'nichts' }[mode]}`,
+    `Agents gruppieren nach ${{ project: 'Projekt', state: 'Braucht dich / Läuft / Fertig', directory: 'Verzeichnis', none: 'nichts' }[mode]}`,
   sortByCommand: (label) => `Agents sortieren nach: ${label}`,
   filterCommand: (on, label) => `Filter ${on ? 'entfernen' : 'hinzufügen'}: ${label}`,
   splitLayout: (layout) =>

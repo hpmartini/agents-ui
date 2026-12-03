@@ -208,6 +208,25 @@ export function withFavoriteSessions(
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 
+/** Group keys of the old state mode: renamed ones map over, removed ones drop out */
+const RENAMED_GROUP_KEYS: Record<string, string | null> = {
+  'needs-input': 'needs-you',
+  working: 'running',
+  completed: 'finished',
+  review: null,
+  app: null,
+  interactive: null,
+};
+
+function migrateGroupKeys(keys: string[]): string[] {
+  const out: string[] = [];
+  for (const key of keys) {
+    const next = key in RENAMED_GROUP_KEYS ? RENAMED_GROUP_KEYS[key] : key;
+    if (next && !out.includes(next)) out.push(next);
+  }
+  return out;
+}
+
 function load(): RailPrefs {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -219,7 +238,7 @@ function load(): RailPrefs {
     }
     return {
       modes,
-      favoriteGroups: strings(raw.favoriteGroups),
+      favoriteGroups: migrateGroupKeys(strings(raw.favoriteGroups)),
       favoriteSessions: strings(raw.favoriteSessions),
       expandedSessions: strings(raw.expandedSessions),
       fixedProjects: strings(raw.fixedProjects),
