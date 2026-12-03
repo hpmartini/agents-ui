@@ -239,7 +239,7 @@ describe('AgentList card details chevron', () => {
         {
           type: 'session',
           session: s,
-          group: { key: 'g', title: 'Group', sessions: [s], hidden: 0 },
+          group: { key: 'g', title: 'Group', sessions: [s], hidden: [] },
         } as unknown as NavItem,
       ],
       selectedIndex: -1,
@@ -286,7 +286,7 @@ describe('AgentList card details chevron', () => {
 describe('AgentList card highlights (#210)', () => {
   // a = shown in the workspace, b = attached in a tab, c = neither
   const sessions = ['a', 'b', 'c'].map((id) => session({ id, name: `agent ${id}` }));
-  const group = { key: 'g', title: 'Group', sessions, hidden: 0 } as unknown as SessionGroup;
+  const group = { key: 'g', title: 'Group', sessions, hidden: [] } as unknown as SessionGroup;
   const items = sessions.map((s) => ({ type: 'session', session: s, group }) as NavItem);
 
   function List({
