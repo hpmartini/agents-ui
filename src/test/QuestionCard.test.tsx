@@ -173,3 +173,30 @@ describe('QuestionCard', () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 });
+
+describe('QuestionCard: omp dropdown with the options known (M5)', () => {
+  const CITIES = ['Berlin', 'Hamburg', 'Muenchen', 'Koeln', 'Frankfurt', 'Stuttgart', 'Dresden'];
+
+  it('seven options: a search field, a pick steps to it', () => {
+    const onAnswer = vi.fn();
+    render(
+      <QuestionCard
+        dialog={dialog('omp-ask-v19-dropdown-mid')}
+        onAnswer={onAnswer}
+        dropdownOptions={[{ label: 'Ort?', options: CITIES }]}
+      />
+    );
+    fireEvent.click(document.querySelector('[aria-haspopup]') as HTMLElement);
+    fireEvent.change(screen.getByRole('combobox', { name: /Search/ }), { target: { value: 'dres' } });
+    fireEvent.click(screen.getByRole('option', { hidden: true }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ type: 'dropdownTo', row: 0, to: 7 });
+  });
+
+  it('an answer the pane rejected stays in the text field', () => {
+    const onAnswer = vi.fn(() => false);
+    render(<QuestionCard dialog={dialog('omp-ask-v19-text')} onAnswer={onAnswer} />);
+    fireEvent.change(screen.getByLabelText('Notiz?'), { target: { value: 'bald' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect((screen.getByLabelText('Notiz?') as HTMLInputElement).value).toBe('bald');
+  });
+});

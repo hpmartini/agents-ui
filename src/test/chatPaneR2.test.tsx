@@ -11,14 +11,17 @@ import type { ChatHandlers, ChatThreadList } from '../transport';
 import type { AgentSession } from '../types';
 import { renderWithAgents, testTransport } from './agents';
 
-const pty = vi.hoisted(() => ({ screen: '' }));
+const pty = vi.hoisted(() => ({ screen: '', pressed: [] as string[] }));
 vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../components/AgentsView/AgentTerminal')>()),
   paneScreen: () => pty.screen,
   paneActiveTab: () => null,
   paneSuggestion: () => null,
   usePaneConnected: () => true,
-  pressKeys: () => true,
+  pressKeys: (_id: string, keys: string) => {
+    pty.pressed.push(keys);
+    return true;
+  },
   typeIntoPane: () => true,
 }));
 
@@ -70,7 +73,7 @@ const prose = (text: string) => ({ text, source: 'prose' as const });
 
 const props = (agent: AgentSession, extra: Partial<React.ComponentProps<typeof ChatPane>> = {}) => (
   <ChatPane
-    pane={PANE}
+    pane={{ ...PANE, harness: agent.harness }}
     agent={agent}
     sessionId="uuid-1"
     active
@@ -98,6 +101,7 @@ function mount(
   } = {}
 ) {
   pty.screen = opts.screen ?? '';
+  pty.pressed = [];
   const createThread = vi.fn(opts.createThread ?? (async () => T1));
   const fetchThreads = vi.fn(
     opts.fetchThreads ??
@@ -351,5 +355,34 @@ describe('M4: the New thread menu is sized by the space below it', () => {
       rect.mockRestore();
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('M5: the options of an omp dropdown come from the ask call', () => {
+  it('a seven-option dropdown is searchable; the pick steps to the option on the live screen', async () => {
+    const html = `<form><label>Ort? <select name="ort">${['Berlin', 'Hamburg', 'Muenchen', 'Koeln', 'Frankfurt', 'Stuttgart', 'Dresden']
+      .map((c) => `<option>${c}</option>`)
+      .join('')}</select></label></form>`;
+    mount({
+      agent: { harness: 'omp' },
+      screen: fs.readFileSync(
+        path.join(__dirname, 'fixtures', 'agentDialogs', 'omp-ask-v19-dropdown-mid.txt'),
+        'utf8'
+      ),
+      events: [
+        ...inThread.slice(0, 1),
+        {
+          type: 'assistant',
+          message: { id: 'a', content: [{ type: 'tool_use', id: 'ask1', name: 'ask', input: { html } }] },
+        },
+      ],
+    });
+    await waitFor(() => expect(selected()).toBe('t1'));
+    const panel = within(panelOf('t1'));
+    fireEvent.click(await waitFor(() => panel.getByRole('button', { name: /Ort\?/, expanded: false })));
+    fireEvent.change(screen.getByRole('combobox', { name: /Search/ }), { target: { value: 'dres' } });
+    fireEvent.click(screen.getByRole('option', { hidden: true }));
+    // value 3 of 7 on the screen: four steps to the right
+    await waitFor(() => expect(pty.pressed).toEqual(['\x1b[C\x1b[C\x1b[C\x1b[C']));
   });
 });

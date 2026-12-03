@@ -107,6 +107,7 @@ import { ModelEffortPicker } from '../ModelEffortPicker';
 import { switchCommands } from '../../../utils/modelMatrix';
 import { splitImages } from '../../../utils/chatComposer';
 import { composerMaxHeight } from './composerMax';
+import { openAskSelects } from '../../../utils/ompAskForm';
 import { chatAgentState, endedIds } from '../../../utils/chatActivity';
 import { extractNumberedChoices, screenPrompt } from '../../../utils/agentInput';
 import { dialogKeys, parseAgentDialog, type DialogAnswer } from '../../../utils/agentDialog';
@@ -583,17 +584,28 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 
   // Keys go to what is on the screen now: the card may be a poll old, and a click on "Yes"
   // must not approve a different command
-  const answerDialog = (answer: DialogAnswer) => {
+  const answerDialog = (answer: DialogAnswer): boolean => {
     const now = parseAgentDialog(paneScreen(pane.id, PROMPT_LINES), paneActiveTab(pane.id));
-    if (!now || JSON.stringify(now) !== dialogId) return setError(t.questionChanged);
+    if (!now || JSON.stringify(now) !== dialogId) return setError(t.questionChanged), false;
     // keys and literal text go as separate writes, in order
     if (!dialogKeys(now, answer).every((chunk) => pressKeys(pane.id, chunk)))
-      return setError(notConnected);
+      return setError(notConnected), false;
     setError(null);
     // moving between tabs or values answers nothing: the card stays usable on the step it lands on
-    if (answer.type !== 'tab' && answer.type !== 'step' && answer.type !== 'dropdown')
+    if (
+      answer.type !== 'tab' &&
+      answer.type !== 'step' &&
+      answer.type !== 'dropdown' &&
+      answer.type !== 'dropdownTo'
+    )
       setSentFor(dialogId);
+    return true;
   };
+  // omp: the options of the form's dropdowns, from its ask call
+  const askSelects = useMemo(
+    () => (harness === 'omp' && dialog ? openAskSelects(state.messages) : []),
+    [harness, dialog, state.messages]
+  );
 
   // `head`: thread tag line and reply quote, in front of what the user typed
   const sendPrompt = async (head: string, body: string, files: File[]): Promise<boolean> => {
@@ -860,6 +872,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             sent={sentFor === dialogId}
             disabled={!connected}
             onAnswer={answerDialog}
+            dropdownOptions={askSelects}
           />
         </div>
       ) : null;
