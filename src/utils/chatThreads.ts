@@ -336,7 +336,13 @@ export function routeThreads(
   olderTs?: number,
   /** The orchestrator's tidy-up layer: decides before every other rule */
   overrides?: ChatThreadOverrides
-): { main: (ChatItem | ChatThreadMarker)[]; byThread: Map<string, ChatItem[]> } {
+): {
+  main: (ChatItem | ChatThreadMarker)[];
+  byThread: Map<string, ChatItem[]>;
+  /** The thread every item belongs to (null = main), also an answer that shows no bubble */
+  threadOfItem: Map<ChatItem, string | null>;
+} {
+  const threadOfItem = new Map<ChatItem, string | null>();
   const byThread = new Map<string, ChatItem[]>();
   const main: (ChatItem | ChatThreadMarker)[] = [];
   const markers = new Map<string, ChatThreadMarker>();
@@ -378,6 +384,7 @@ export function routeThreads(
                 ? (target(threadOf(item, threads)) ?? turn)
                 : target(threadOf(item, threads));
     prev = id;
+    threadOfItem.set(item, id);
     // an answer without visible text shows no bubble: it belongs to no chat (the host writes no
     // entry for it either). The turn still moves on: the answer after it keeps the thread
     if (item.kind === 'answer' && !answerShowsText(item, tags)) continue;
@@ -394,7 +401,7 @@ export function routeThreads(
       main.push(marker(opened));
   }
   for (const [id, m] of markers) m.count = byThread.get(id)?.length ?? 0;
-  return { main, byThread };
+  return { main, byThread, threadOfItem };
 }
 
 /** Answers and worker messages of a thread after `readAt`; own prompts never count */

@@ -327,6 +327,7 @@ export interface TerminalLabels {
   replyPlaceholderEnter: (thread: string) => string;
   replyPlaceholderModEnter: (thread: string) => string;
   waitingInThread: (thread: string) => string;
+  waitingInMain: string;
   openThreadAction: string;
   fromAnswerText: string;
   noAnswerYet: (minutes: number) => string;
@@ -696,6 +697,7 @@ export const terminalEn: TerminalLabels = {
   replyPlaceholderEnter: (thread) => `Reply in thread “${thread}” · Enter sends`,
   replyPlaceholderModEnter: (thread) => `Reply in thread “${thread}” · Cmd/Ctrl+Enter sends`,
   waitingInThread: (thread) => `Waiting for you in thread “${thread}”`,
+  waitingInMain: 'Waiting for you in the main chat',
   openThreadAction: 'Open',
   fromAnswerText: 'from the answer text',
   noAnswerYet: (minutes) => `No answer yet · sent ${minutes}m ago`,
@@ -1083,6 +1085,7 @@ export const terminalDe: TerminalLabels = {
   replyPlaceholderEnter: (thread) => `Antwort im Thread “${thread}” · Enter sendet`,
   replyPlaceholderModEnter: (thread) => `Antwort im Thread “${thread}” · Cmd/Ctrl+Enter sendet`,
   waitingInThread: (thread) => `Wartet auf dich im Thread „${thread}“`,
+  waitingInMain: 'Wartet auf dich im Hauptchat',
   openThreadAction: 'Öffnen',
   fromAnswerText: 'aus dem Antworttext',
   noAnswerYet: (minutes) => `Noch keine Antwort · vor ${minutes} Min. gesendet`,

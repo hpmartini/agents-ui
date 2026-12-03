@@ -768,16 +768,15 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   );
   // The running turn: its answer (or the working card) shows where its last item went
   const lastItem = items.at(-1);
-  const lastThread = lastItem
-    ? ([...routed.byThread].find(([, xs]) => xs.at(-1) === lastItem)?.[0] ?? null)
-    : null;
+  // (an answer of tool steps only, like omp's ask call, shows no bubble but still has its thread)
+  const lastThread = (lastItem && routed.threadOfItem.get(lastItem)) || null;
   const isLive = (item: ChatItem) => busy && item.kind === 'answer' && item === lastItem;
   const workingCard = busy && pending.length === 0 && lastItem?.kind === 'user';
   // The question waits where the turn runs: the card in that tab, a hint with Open in the others
   const turnTab = lastThread ?? null;
   const turnName = lastThread
     ? threadTitle(listed.find((x) => x.id === lastThread)?.name ?? { project: '', task: '' })
-    : t.tabMain;
+    : null;
   const questionSlot = (tab: string | null) => {
     if (!dialog) return null;
     if (tab === turnTab)
@@ -797,7 +796,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         role="status"
         className="mx-2 mb-1 flex shrink-0 items-center gap-2 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-200"
       >
-        <span className="min-w-0 truncate">{t.waitingInThread(turnName)}</span>
+        <span className="min-w-0 truncate">{turnName === null ? t.waitingInMain : t.waitingInThread(turnName)}</span>
         <span aria-hidden>·</span>
         <button
           type="button"
@@ -825,9 +824,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   // the last answer; a dialog has its card
   const question = !dialog && agent?.question ? agent.question : null;
   const lastAnswer = question ? items.filter((x) => x.kind === 'answer').at(-1) : undefined;
-  const questionTab = lastAnswer
-    ? ([...routed.byThread].find(([, xs]) => xs.includes(lastAnswer))?.[0] ?? null)
-    : null;
+  const questionTab = (lastAnswer && routed.threadOfItem.get(lastAnswer)) || null;
   const viewTab = openId === DRAFT_THREAD ? null : (openId ?? null);
   // The pills above the composer belong to the tab: the messages of its items only
   const tabMessages = useMemo((): ChatMessage[] => {
