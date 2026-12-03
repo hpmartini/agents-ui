@@ -110,7 +110,7 @@ function renderPane(
       updateThread: vi.fn(async () => THREAD),
     },
   });
-  return renderWithAgents(
+  const element = (revealSeq?: number) => (
     <ChatPane
       pane={{ ...PANE, harness: agent.harness }}
       agent={agent}
@@ -123,9 +123,12 @@ function renderPane(
       onFocus={vi.fn()}
       onClose={vi.fn()}
       onShowTerminal={vi.fn()}
-    />,
-    { transport }
+      revealSeq={revealSeq}
+    />
   );
+  const result = renderWithAgents(element(), { transport });
+  // the host asks again for the question: an explicit click on the agent's row or the N key
+  return { ...result, reveal: (seq: number) => result.rerender(element(seq)) };
 }
 
 const panelOf = (id: string) =>
@@ -205,6 +208,29 @@ describe('the tab of a waiting question opens once', () => {
     // the same question polled again does not pull the user back
     await act(() => new Promise((r) => setTimeout(r, 1200)));
     expect(selected('main')).toBe(true);
+  });
+
+  it('an explicit reveal returns to the tab of the question, also after a manual pick', async () => {
+    const { reveal } = renderPane();
+    await waitFor(() => expect(selected('t1')).toBe(true));
+    fireEvent.click(tabOf('main'));
+    await waitFor(() => expect(selected('main')).toBe(true));
+    reveal(1);
+    await waitFor(() => expect(selected('t1')).toBe(true));
+    fireEvent.click(tabOf('main'));
+    reveal(2);
+    await waitFor(() => expect(selected('t1')).toBe(true));
+  });
+
+  it('a prose question of Main is revealed in Main from a thread tab', async () => {
+    const { reveal } = renderPane({
+      events: [{ type: 'devorbit_user', text: 'a plain question', ts: 2 }],
+    });
+    await waitFor(() => expect(tabOf('main')).toBeTruthy());
+    fireEvent.click(tabOf('t1'));
+    await waitFor(() => expect(selected('t1')).toBe(true));
+    reveal(1);
+    await waitFor(() => expect(selected('main')).toBe(true));
   });
 
   it('stays on Main when the question belongs to the turn of Main', async () => {

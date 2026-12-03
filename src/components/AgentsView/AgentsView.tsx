@@ -1197,9 +1197,13 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   );
 
   // Single click on an already attached agent: switch to its tab/pane and put the cursor in the terminal
+  const [reveal, setReveal] = useState<{ paneId: string; seq: number } | null>(null);
   const focusOpen = useCallback(
     (id: string) => {
-      attach(paneOfRow.get(id) ?? id);
+      const paneId = paneOfRow.get(id) ?? id;
+      attach(paneId);
+      // the pane may sit on another tab than its question: this click is the user's ask to see it
+      setReveal((r) => ({ paneId, seq: (r?.seq ?? 0) + 1 }));
       setSelectedKey(id);
       requestAnimationFrame(() => moveFocus('terminal'));
     },
@@ -3340,6 +3344,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                           host.renderPaneActions &&
                           ((pane) => host.renderPaneActions?.(paneInfo(pane)))
                         }
+                        reveal={reveal}
                         closePaneView={
                           host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane)))
                         }

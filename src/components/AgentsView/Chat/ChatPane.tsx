@@ -278,6 +278,11 @@ interface ChatPaneProps {
   /** Closes that host view through the host (`host.closePaneView`), so its toggle follows */
   onClosePaneView?: () => void;
   /**
+   * Counts the user's explicit asks to see this pane's question (a click on its Needs-you row, the
+   * N key): each one opens the tab that owns the question, also after a manual choice of tab
+   */
+  revealSeq?: number;
+  /**
    * Details of one report task from the host (`host.renderPaneView` with `statusTask`), shown in
    * the maximised threads panel; null when the host has no Status view
    */
@@ -328,6 +333,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens,
   paneView = null,
   onClosePaneView,
+  revealSeq = 0,
   renderStatus,
   meta,
 }) => {
@@ -927,6 +933,26 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     // openThreadIn reads the current draft through a ref; the effect keys on the question only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, questionKey, questionOwner, listed, threads.settled, items.length]);
+  // An explicit ask to see the question beats an earlier manual choice of tab; the draft stays
+  // stored and comes back with its tab
+  const revealed = useRef(revealSeq);
+  useEffect(() => {
+    if (revealed.current === revealSeq) return;
+    // no question to show (or none yet): the passive rule above covers a later one
+    if (questionOwner === undefined) {
+      revealed.current = revealSeq;
+      return;
+    }
+    if (questionOwner && !listed.some((x) => x.id === questionOwner && !x.closed)) return;
+    revealed.current = revealSeq;
+    if (latest.current.activeTab !== questionOwner) openThreadIn(questionOwner);
+    else {
+      setStatusTask(null);
+      if (hostViewShown.current) onClosePaneView?.();
+    }
+    // same reasons as the effect above
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealSeq, questionOwner, listed]);
   const viewTab = openId === DRAFT_THREAD ? null : (openId ?? null);
   // A stop in another tab ends the task of this one: the ends come from the whole transcript,
   // the launches and details from the tab's own messages
