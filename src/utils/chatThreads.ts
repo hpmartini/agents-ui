@@ -425,11 +425,11 @@ export function noAnswerSince(items: ChatItem[]): number | null {
 }
 
 /** What a thread needs from the user: the first that applies */
-export type ThreadNeed = 'question' | 'queued' | 'no-answer' | 'working' | 'unread';
+export type ThreadNeed = 'question' | 'queued' | 'working' | 'no-answer' | 'unread';
 
 /**
- * What a thread needs from the user: a question first, then the queued messages, then an own
- * message no answer follows, then the working turn, then an answer that was not read yet
+ * What a thread needs from the user: a question first, then the queued messages, then the working
+ * turn, then an own message no answer follows, then an answer that was not read yet
  */
 export function threadNeed(input: {
   /** The thread asks a question (a card with choices) */
@@ -445,8 +445,9 @@ export function threadNeed(input: {
 }): ThreadNeed | null {
   if (input.questionHere) return 'question';
   if (input.queued > 0) return 'queued';
-  if (noAnswerSince(input.items) !== null) return 'no-answer';
+  // a running turn of the thread means the own message is being answered
   if (input.workingHere) return 'working';
+  if (noAnswerSince(input.items) !== null) return 'no-answer';
   const readAt = input.readAt;
   if (readAt === undefined || readAt === null) return null;
   const unread = input.items.some(

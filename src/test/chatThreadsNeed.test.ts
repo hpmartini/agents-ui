@@ -35,12 +35,17 @@ describe('what a thread needs', () => {
     expect(threadNeed({ ...base, workingHere: true, queued: 2, items })).toBe('queued');
   });
 
-  it('then the own message no answer follows', () => {
+  it('then the working turn, even for an own message no answer follows yet', () => {
     const items = groupAnswers([user('how far?', min(1))]);
-    expect(threadNeed({ ...base, workingHere: true, items })).toBe('no-answer');
+    expect(threadNeed({ ...base, workingHere: true, items })).toBe('working');
   });
 
-  it('then the working turn', () => {
+  it('then the own message no answer follows, when no turn runs', () => {
+    const items = groupAnswers([user('how far?', min(1))]);
+    expect(threadNeed({ ...base, items })).toBe('no-answer');
+  });
+
+  it('the working turn also while an earlier answer exists', () => {
     const items = groupAnswers([user('how far?', min(1)), answer('Form is done.', min(2))]);
     expect(threadNeed({ ...base, workingHere: true, items })).toBe('working');
   });
