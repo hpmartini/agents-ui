@@ -23,9 +23,11 @@ import { useLabels } from '../../../labels';
 import type { ChatThreadList, ChatThreadTask } from '../../../transport';
 import type { ChatItem } from '../../../utils/chatEvents';
 import {
+  entryKey,
   hhmm,
   itemTime,
   noAnswerSince,
+  stripTag,
   threadNeed,
   threadTitle,
   unreadCount,
@@ -1139,6 +1141,17 @@ export const ThreadLog: React.FC<ThreadLogProps> = ({
 }) => {
   const t = useLabels().terminal;
   const [expanded, setExpanded] = useState(false);
+  const tags = React.useContext(ChatTagsContext);
+  // the message that carries the origin request is the card above: by the host's key, else the
+  // first message when it says the same
+  const first = items[0];
+  const duplicate = !origin
+    ? undefined
+    : origin.entryKey
+      ? items.find((x) => x.kind !== 'thread' && entryKey(x) === origin.entryKey)
+      : first?.kind === 'user' && stripTag(first.text, tags).trim() === origin.text.trim()
+        ? first
+        : undefined;
   const noAnswerItem =
     noAnswerAt === null
       ? undefined
@@ -1183,13 +1196,15 @@ export const ThreadLog: React.FC<ThreadLogProps> = ({
             data-chat-key={item.key}
             className="[content-visibility:auto] [contain-intrinsic-size:auto_60px]"
           >
-            <ChatItemView
-              item={item}
-              showSteps={showSteps}
-              live={live?.(item) ?? false}
-              harness={harness}
-              model={model}
-            />
+            {item !== duplicate && (
+              <ChatItemView
+                item={item}
+                showSteps={showSteps}
+                live={live?.(item) ?? false}
+                harness={harness}
+                model={model}
+              />
+            )}
             {noAnswerAt !== null && item.kind === 'user' && item === noAnswerItem && (
               <NoAnswerNote at={noAnswerAt} />
             )}

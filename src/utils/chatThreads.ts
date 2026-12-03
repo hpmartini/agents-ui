@@ -44,6 +44,11 @@ export interface ChatThread {
     at: number;
     agentId?: string | null;
     from: 'user' | 'agent';
+    /**
+     * Routing key (`entryKey`) of the transcript message that carries the request, when the host
+     * found it there: the origin card stands in for that message
+     */
+    entryKey?: string;
   } | null;
   /** The host named the thread itself (the user did not): it names it again after a rename */
   autoName?: boolean;
