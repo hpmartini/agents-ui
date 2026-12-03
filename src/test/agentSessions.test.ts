@@ -188,15 +188,29 @@ describe('flattenGroups', () => {
 });
 
 describe('summaries and formatting', () => {
-  it('counts awaiting input / working / completed / failed', () => {
+  it('counts the rows of the rail by their shown state, orchestrators and terminals too', () => {
     const counts = summarizeSessions([
       session({ state: 'blocked' }),
       session({ state: 'working' }),
       session({ state: 'done' }),
       session({ state: 'failed' }),
-      session({ kind: 'interactive', state: null }),
+      // an orchestrator and a terminal agent: rows of the rail like any other
+      session({ kind: 'interactive', state: null, displayState: 'working' }),
+      session({ kind: 'interactive', state: null, displayState: 'needs-input' }),
+      session({ kind: 'interactive', state: null, displayState: 'waiting' }),
+      session({ kind: 'interactive', state: null, displayState: 'waiting' }),
+      session({ kind: 'interactive', state: null, displayState: 'idle' }),
     ]);
-    expect(counts).toEqual({ awaitingInput: 1, working: 1, completed: 1, failed: 1 });
+    expect(counts).toEqual({ awaitingInput: 2, working: 2, waiting: 2, completed: 1, failed: 1 });
+  });
+
+  it('the quick filters of the summary bar match what the rail shows', () => {
+    const waiting = session({ kind: 'interactive', state: null, displayState: 'waiting' });
+    const asks = session({ kind: 'interactive', state: null, displayState: 'needs-input' });
+    expect(matchesQuickFilter('waiting', waiting)).toBe(true);
+    expect(matchesQuickFilter('waiting', asks)).toBe(false);
+    // a prose question has no blocked state, the rail still lists it under Needs you
+    expect(matchesQuickFilter('needs-input', asks)).toBe(true);
   });
 
   it('freezes the age of finished sessions', () => {

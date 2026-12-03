@@ -45,18 +45,21 @@ const ctx = (branch: string, items: unknown[]) =>
   ({ repo: { branch }, pulls: { open: items.length, url: '', items } }) as never;
 
 describe('completed filter, merged servers and PR list', () => {
-  it('completed matches done/stopped but not failed or running', () => {
-    const all = ['done', 'stopped', 'failed', 'working', 'blocked'].map((state) =>
-      session({ id: state, state: state as never })
+  it('completed matches what the rail calls Done, not failed, running or idle', () => {
+    const shown = {
+      done: 'completed',
+      stopped: 'stopped',
+      failed: 'failed',
+      working: 'working',
+      blocked: 'needs-input',
+    } as const;
+    const all = Object.entries(shown).map(([state, displayState]) =>
+      session({ id: state, state: state as never, displayState })
     );
-    expect(applyQuickFilters(all, new Set(['completed'])).map((s) => s.id)).toEqual([
-      'done',
-      'stopped',
-    ]);
+    expect(applyQuickFilters(all, new Set(['completed'])).map((s) => s.id)).toEqual(['done']);
     // state chips are alternatives
     expect(applyQuickFilters(all, new Set(['completed', 'failed'])).map((s) => s.id)).toEqual([
       'done',
-      'stopped',
       'failed',
     ]);
   });

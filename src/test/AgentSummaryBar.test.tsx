@@ -8,7 +8,14 @@ import {
 } from '../components/AgentsView/AgentSummaryBar';
 import { QUICK_FILTERS, type AgentQuickFilter } from '../utils/agentSessions';
 
-const counts = { awaitingInput: 0, working: 2, completed: 1, failed: 0, cacheExpiring: 3 };
+const counts = {
+  awaitingInput: 0,
+  working: 2,
+  waiting: 0,
+  completed: 1,
+  failed: 0,
+  cacheExpiring: 3,
+};
 
 function summary(active: Set<AgentQuickFilter>, onToggle = vi.fn()) {
   return render(
@@ -26,6 +33,34 @@ function summary(active: Set<AgentQuickFilter>, onToggle = vi.fn()) {
     />
   );
 }
+
+describe('waiting on tasks', () => {
+  it('has its own counter that filters, and no counter shows a zero', () => {
+    const onToggle = vi.fn();
+    const { unmount } = render(
+      <AgentSummaryBar
+        counts={{ ...counts, waiting: 4 }}
+        openPrs={0}
+        runningServers={0}
+        daemon={null}
+        justCompleted={0}
+        active={new Set()}
+        onToggle={onToggle}
+        onOpenPrs={() => {}}
+        onOpenServers={() => {}}
+        panel={null}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: '4 waiting on tasks' }));
+    expect(onToggle).toHaveBeenCalledWith('waiting');
+    unmount();
+    summary(new Set());
+    expect(
+      screen.queryByRole('button', { name: /^0 (waiting|working|done|failed|cache)/ })
+    ).toBeNull();
+    expect(screen.queryByText(/waiting on tasks/)).toBeNull();
+  });
+});
 
 describe('cache-expiring quick filter', () => {
   it('shows the count right after "done" and toggles the filter', () => {

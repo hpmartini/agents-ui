@@ -28,6 +28,7 @@ interface AgentSummaryBarProps {
   counts: {
     awaitingInput: number;
     working: number;
+    waiting: number;
     completed: number;
     failed: number;
     cacheExpiring: number;
@@ -105,6 +106,7 @@ export const AgentSummaryBar: React.FC<AgentSummaryBarProps> = ({
         </button>
       )}
       {counts.working > 0 && toggle('working', counts.working, t.workingCount, 'text-sky-300')}
+      {counts.waiting > 0 && toggle('waiting', counts.waiting, t.waitingCount, 'text-sky-300')}
       {counts.completed > 0 &&
         toggle('completed', counts.completed, t.completedCount, 'text-emerald-300')}
       {counts.cacheExpiring > 0 &&

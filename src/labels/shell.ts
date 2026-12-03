@@ -18,6 +18,7 @@ export interface ShellLabels {
   awaitingInputFilterTitle: string;
   awaitingInput: string;
   workingCount: string;
+  waitingCount: string;
   completedCount: string;
   cacheExpiringCount: string;
   failedCount: string;
@@ -400,6 +401,7 @@ export const shellEn: ShellLabels = {
   awaitingInputFilterTitle: 'Filter: agents waiting for your input',
   awaitingInput: 'waiting for you',
   workingCount: 'working',
+  waitingCount: 'waiting on tasks',
   completedCount: 'done',
   cacheExpiringCount: 'cache expiring',
   failedCount: 'failed',
@@ -440,6 +442,7 @@ export const shellEn: ShellLabels = {
   quickFilters: {
     'needs-input': { label: 'Waiting for you', title: 'Agents waiting for you' },
     working: { label: 'Working', title: 'Agents currently working' },
+    waiting: { label: 'Waiting on tasks', title: 'Agents waiting for their tasks' },
     completed: { label: 'Done', title: 'Agents that finished without failing' },
     failed: { label: 'Failed', title: 'Agents that failed' },
     pr: { label: 'Open PR', title: 'Agents with an open pull request' },
@@ -899,6 +902,7 @@ export const shellDe: ShellLabels = {
   awaitingInputFilterTitle: 'Filter: Agents, die auf deine Eingabe warten',
   awaitingInput: 'warten auf dich',
   workingCount: 'arbeiten',
+  waitingCount: 'wartet auf Aufgaben',
   completedCount: 'fertig',
   cacheExpiringCount: 'Cache läuft ab',
   failedCount: 'fehlgeschlagen',
@@ -939,6 +943,7 @@ export const shellDe: ShellLabels = {
   quickFilters: {
     'needs-input': { label: 'Wartet auf dich', title: 'Agents, die auf dich warten' },
     working: { label: 'Arbeitet', title: 'Agents, die gerade arbeiten' },
+    waiting: { label: 'Wartet auf Aufgaben', title: 'Agents, die auf ihre Aufgaben warten' },
     completed: { label: 'Fertig', title: 'Agents, die ohne Fehler fertig sind' },
     failed: { label: 'Fehlgeschlagen', title: 'Agents, die fehlgeschlagen sind' },
     pr: { label: 'Offener PR', title: 'Agents mit offenem Pull Request' },
