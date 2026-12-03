@@ -839,17 +839,19 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           : [item]
     );
   }, [threads.enabled, state.messages, activeTab, viewTab, routed]);
-  // The threads that get a tab: open, used, and not merged into another one
+  // The messages the agent holds, routed like the delivered ones (header, tag, bound sender,
+  // merges): they wait in the queue of the tab the delivery will land in
+  const heldByTab = useMemo(
+    () => heldByThread(agent?.held ?? [], threadList, threads.overrides),
+    [agent?.held, threadList, threads.overrides]
+  );
+  // The threads that get a tab: open, used (or open now, opened from an answer, holding a
+  // message), and not merged into another one
   const tabThreads = useMemo(
-    () => visibleThreadTabs(listed, routed.byThread),
-    [listed, routed.byThread]
+    () => visibleThreadTabs(listed, routed.byThread, { active: openId, held: heldByTab }),
+    [listed, routed.byThread, openId, heldByTab]
   );
   const closedThreads = useMemo(() => listed.filter((x) => x.closed), [listed]);
-  // The messages the agent holds (they wait in the queue of the thread their tag names)
-  const heldByTab = useMemo(
-    () => heldByThread(agent?.held ?? [], threadList),
-    [agent?.held, threadList]
-  );
   // What each tab needs from the user: a question, the queue, a missing answer, the work, a new one
   const tabStates = useMemo(
     () =>

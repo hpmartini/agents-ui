@@ -57,10 +57,10 @@ describe('an answer without visible text is no answer (no empty bubble)', () => 
     expect(r.main.filter((i) => i.kind === 'answer')).toHaveLength(0);
   });
 
-  it('a turn of tool steps alone shows nowhere either', () => {
+  it('a turn of tool steps alone is kept (its pills and steps), without a thread', () => {
     const r = route([steps(min(1)), user('status?', min(2))]);
     expect(r.byThread.size).toBe(0);
-    expect(r.main.filter((i) => i.kind === 'answer')).toHaveLength(0);
+    expect(r.main.filter((i) => i.kind === 'answer')).toHaveLength(1);
   });
 
   it('the turn of the item before it still holds: the answer after it goes to the thread', () => {

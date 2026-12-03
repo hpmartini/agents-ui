@@ -148,7 +148,7 @@ describe('a renamed thread keeps its messages (routing by tag, agents and turn, 
   });
 });
 
-describe('an answer of tool steps only shows nowhere (no empty bubble)', () => {
+describe('an answer of tool steps only keeps its turn and its steps', () => {
   it('the turn it belongs to still moves on (prompt or worker message)', () => {
     const afterPrompt = route([
       user('[Thread: Shop · Checkout]\nask the worker', min(1)),
@@ -164,10 +164,10 @@ describe('an answer of tool steps only shows nowhere (no empty bubble)', () => {
     expect(afterWorker.byThread.get('t1')?.map((i) => i.kind)).toEqual(['user', 'answer']);
   });
 
-  it('shows in no thread and in no main chat', () => {
+  it('stays in the main chat (its pills and steps), in no thread', () => {
     const r = route([steps(min(1)), user('status?', min(2)), steps(min(3))]);
     expect(r.byThread.size).toBe(0);
-    expect(r.main.filter((i) => i.kind === 'answer')).toHaveLength(0);
+    expect(r.main.filter((i) => i.kind === 'answer')).toHaveLength(2);
   });
 });
 

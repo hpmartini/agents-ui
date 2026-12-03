@@ -399,6 +399,9 @@ const AnswerCard: React.FC<AnswerCardProps> = ({ answer, showSteps, live, harnes
     const inside = sel && !sel.isCollapsed && card.current?.contains(sel.anchorNode);
     setSelected(inside ? sel.toString().trim() : '');
   };
+  // a turn without text, steps to show or a failure is an empty bubble: it draws nothing (its
+  // steps still feed the pills above the composer)
+  if (!hasBody && !working && !text && !(result && !result.ok)) return null;
   return (
     <article
       ref={card}
