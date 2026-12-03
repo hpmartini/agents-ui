@@ -248,3 +248,32 @@ describe('m1: a merged open thread selects the surviving tab', () => {
     expect(selected()).toBe('t1');
   });
 });
+
+describe('m2: a task stopped from another tab ends in its own tab', () => {
+  const tool = (id: string, name: string, input: Record<string, unknown>) => ({
+    type: 'assistant',
+    message: { id: `m-${id}`, content: [{ type: 'tool_use', id, name, input }] },
+  });
+  const result = (id: string, content: string) => ({
+    type: 'user',
+    message: { content: [{ type: 'tool_result', tool_use_id: id, content }] },
+  });
+  it('the shell started in a thread is not running after Main stopped it', async () => {
+    mount({
+      events: [
+        { type: 'devorbit_user', text: `${T1.tag}\nserve it`, ts: 2 },
+        tool('b', 'Bash', { command: 'npm run dev', run_in_background: true }),
+        result('b', 'Command running in background with ID: b1'),
+        done,
+        { type: 'devorbit_user', text: 'stop the server', ts: 3 },
+        tool('stop', 'TaskStop', { task_id: 'b1' }),
+        result('stop', '{"message":"Successfully stopped task: b1"}'),
+        done,
+      ],
+    });
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
+    fireEvent.click(tabOf('t1'));
+    await waitFor(() => expect(selected()).toBe('t1'));
+    expect(screen.queryByText('running')).toBeNull();
+  });
+});

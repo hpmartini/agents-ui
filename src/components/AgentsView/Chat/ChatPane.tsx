@@ -107,7 +107,7 @@ import { ModelEffortPicker } from '../ModelEffortPicker';
 import { switchCommands } from '../../../utils/modelMatrix';
 import { splitImages } from '../../../utils/chatComposer';
 import { composerMaxHeight } from './composerMax';
-import { chatAgentState } from '../../../utils/chatActivity';
+import { chatAgentState, endedIds } from '../../../utils/chatActivity';
 import { extractNumberedChoices, screenPrompt } from '../../../utils/agentInput';
 import { dialogKeys, parseAgentDialog, type DialogAnswer } from '../../../utils/agentDialog';
 import { harnessLabel, sessionHarness, stateGlyph } from '../../../utils/agentSessions';
@@ -881,6 +881,12 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, questionKey, questionOwner, listed, threads.settled, items.length]);
   const viewTab = openId === DRAFT_THREAD ? null : (openId ?? null);
+  // A stop in another tab ends the task of this one: the ends come from the whole transcript,
+  // the launches and details from the tab's own messages
+  const endedTasks = useMemo(
+    () => [...endedIds(state.messages, state.endedTasks)],
+    [state.messages, state.endedTasks]
+  );
   // The pills above the composer belong to the tab: the messages of its items only
   const tabMessages = useMemo((): ChatMessage[] => {
     if (!threads.enabled) return state.messages;
@@ -1480,7 +1486,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               messages={tabMessages}
               sub={state.sub}
               busy={busy}
-              endedTasks={state.endedTasks}
+              endedTasks={endedTasks}
             />
           )}
           {openError && (

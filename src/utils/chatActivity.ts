@@ -57,7 +57,7 @@ export function chatPlan(messages: ChatMessage[]): PlanItem[] {
 }
 
 /** Reported ends plus tasks the agent stopped itself (TaskStop / KillShell send no notification) */
-function endedIds(messages: ChatMessage[], ended: string[]): Set<string> {
+export function endedIds(messages: ChatMessage[], ended: string[]): Set<string> {
   const ids = new Set(ended);
   for (const b of toolBlocks(messages))
     if ((b.name === 'TaskStop' || b.name === 'KillShell') && b.result !== undefined && !b.isError)
