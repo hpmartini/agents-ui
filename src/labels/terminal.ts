@@ -332,6 +332,7 @@ export interface TerminalLabels {
   waitingInThread: (thread: string) => string;
   openThreadAction: string;
   fromAnswerText: string;
+  noAnswerYet: (minutes: number) => string;
   showMore: string;
   showLess: string;
 
@@ -701,6 +702,7 @@ export const terminalEn: TerminalLabels = {
   waitingInThread: (thread) => `Waiting for you in thread “${thread}”`,
   openThreadAction: 'Open',
   fromAnswerText: 'from the answer text',
+  noAnswerYet: (minutes) => `No answer yet · sent ${minutes}m ago`,
   showMore: 'Show more',
   showLess: 'Show less',
 
@@ -1088,6 +1090,7 @@ export const terminalDe: TerminalLabels = {
   waitingInThread: (thread) => `Wartet auf dich im Thread „${thread}“`,
   openThreadAction: 'Öffnen',
   fromAnswerText: 'aus dem Antworttext',
+  noAnswerYet: (minutes) => `Noch keine Antwort · vor ${minutes} Min. gesendet`,
   showMore: 'Mehr anzeigen',
   showLess: 'Weniger anzeigen',
 

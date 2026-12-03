@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronRight,
+  Clock,
   FolderGit2,
   Layers,
   Loader2,
@@ -30,7 +31,7 @@ import {
   type ThreadNeed,
 } from '../../../utils/chatThreads';
 import { clampMenuPosition } from '../../../utils/menuPosition';
-import { ChatItemView, type ChatQuote } from './ChatMessages';
+import { ChatItemView, UserMessage, type ChatQuote } from './ChatMessages';
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-blue-400';
 const smallBtn = `inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-gray-400 hover:bg-gray-800 hover:text-white ${focusRing}`;
@@ -262,6 +263,33 @@ export function sortThreadTabs(tabs: ThreadTabState[]): ThreadTabState[] {
 
 const minutesSince = (at: number) => Math.max(0, Math.floor((Date.now() - at) / 60_000));
 
+/** Whole minutes since `at` (ms), counted on; 0 without a time */
+function useMinutesSince(at: number | null): number {
+  const [minutes, setMinutes] = useState(() => (at === null ? 0 : minutesSince(at)));
+  useEffect(() => {
+    if (at === null) return;
+    const tick = () => setMinutes(minutesSince(at));
+    tick();
+    const id = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(id);
+  }, [at]);
+  return minutes;
+}
+
+/** Under the newest own message of a thread that no answer follows */
+const NoAnswerNote: React.FC<{ at: number }> = ({ at }) => {
+  const t = useLabels().terminal;
+  const minutes = useMinutesSince(at);
+  return (
+    <div
+      data-no-answer
+      className="-mt-2 mb-3 flex items-center justify-end gap-1 text-[11px] text-amber-300"
+    >
+      <Clock size={11} aria-hidden /> {t.noAnswerYet(minutes)}
+    </div>
+  );
+};
+
 /**
  * The state of a tab: its word, its spinner, its dot. The minutes of a waiting answer tick in
  * this tab alone, so the pane does not redraw every minute.
@@ -276,16 +304,7 @@ const TabState = React.memo(function TabState({
   unread: number;
 }) {
   const t = useLabels().terminal;
-  const [minutes, setMinutes] = useState(() =>
-    noAnswerAt === null ? 0 : minutesSince(noAnswerAt)
-  );
-  useEffect(() => {
-    if (noAnswerAt === null) return;
-    const tick = () => setMinutes(minutesSince(noAnswerAt));
-    tick();
-    const id = window.setInterval(tick, 60_000);
-    return () => window.clearInterval(id);
-  }, [noAnswerAt]);
+  const minutes = useMinutesSince(noAnswerAt);
   if (need === 'question')
     return <span className="shrink-0 text-[11px] text-amber-300">{t.tabWaitingForYou}</span>;
   if (need === 'queued')
@@ -926,6 +945,10 @@ export interface ThreadLogProps {
   live?: (item: ChatItem) => boolean;
   /** the request that opened the thread, above its messages */
   origin?: ChatThread['origin'];
+  /** ms of the own message no answer follows: a note under it */
+  noAnswerAt?: number | null;
+  /** the messages the agent holds for this tab: queued bubbles at the end */
+  held?: { id: string; text: string }[];
 }
 
 /**
@@ -942,9 +965,15 @@ export const ThreadLog: React.FC<ThreadLogProps> = ({
   model,
   live,
   origin,
+  noAnswerAt = null,
+  held,
 }) => {
   const t = useLabels().terminal;
   const [expanded, setExpanded] = useState(false);
+  const noAnswerItem =
+    noAnswerAt === null
+      ? undefined
+      : items.filter((x) => x.kind === 'user' && x.ts === noAnswerAt).at(-1);
   return (
     <>
       {origin && (
@@ -992,9 +1021,15 @@ export const ThreadLog: React.FC<ThreadLogProps> = ({
               harness={harness}
               model={model}
             />
+            {noAnswerAt !== null && item.kind === 'user' && item === noAnswerItem && (
+              <NoAnswerNote at={noAnswerAt} />
+            )}
           </div>
         );
       })}
+      {held?.map((message) => (
+        <UserMessage key={message.id} text={message.text} queued />
+      ))}
     </>
   );
 };

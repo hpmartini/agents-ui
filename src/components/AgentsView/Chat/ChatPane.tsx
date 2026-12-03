@@ -79,6 +79,7 @@ import {
   answerText,
   entryKey,
   heldByThread,
+  noAnswerSince,
   threadTarget,
   visibleThreads,
   visibleThreadTabs,
@@ -1227,6 +1228,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                     harness={harnessName}
                     model={state.model}
                     live={isLive}
+                    held={heldByTab.get('main')}
                   />
                 </ChatRepliesContext.Provider>
                 {workingCard && !promptsOnly && !lastThread && (
@@ -1285,6 +1287,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                       model={state.model}
                       live={isLive}
                       origin={openThread?.origin}
+                      noAnswerAt={noAnswerSince(threadItems)}
+                      held={openId ? heldByTab.get(openId) : undefined}
                     />
                     {workingCard && openThread && lastThread === openThread.id && (
                       <ChatItemView

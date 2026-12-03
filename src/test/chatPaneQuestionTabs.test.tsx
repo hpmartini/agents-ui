@@ -100,7 +100,11 @@ function renderPane(
       fetchChatHistory: vi.fn(async () => ({ events: [], before: 0, more: false })),
     },
     threads: {
-      fetchThreads: vi.fn(async () => ({ orchestrator: 'o1', threads: opts.threads ?? [THREAD], tasks: [] })),
+      fetchThreads: vi.fn(async () => ({
+        orchestrator: 'o1',
+        threads: opts.threads ?? [THREAD],
+        tasks: [],
+      })),
       createThread: vi.fn(async () => THREAD),
       updateThread: vi.fn(async () => THREAD),
     },
@@ -130,7 +134,6 @@ const tabOf = (id: string) =>
   document.querySelector<HTMLElement>(`[data-thread-tab="${id}"]`) as HTMLElement;
 
 afterEach(() => localStorage.clear());
-
 
 describe('the question of a thread waits in the tab of that thread', () => {
   it('the card sits in the tab of the thread whose turn runs, and Main only hints', async () => {
@@ -211,5 +214,57 @@ describe('a question from the answer text waits above the composer of its thread
     });
     await screen.findByText('Welche Branch?');
     expect(screen.queryByText('from the answer text')).toBeNull();
+  });
+});
+
+describe('no answer, and messages the agent holds', () => {
+  const sentAt = Date.now() - 4 * 60_000;
+  const asked = [{ type: 'devorbit_user', text: `${TAG}\nare you there?`, ts: sentAt }];
+
+  it('says "No answer yet" under the own message, and the tab counts the same minutes', async () => {
+    renderPane({ screen: '', events: asked });
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
+    expect(within(tabOf('t1')).getByText('No answer · 4m')).toBeTruthy();
+    fireEvent.click(tabOf('t1'));
+    expect(await within(panelOf('t1')).findByText('No answer yet · sent 4m ago')).toBeTruthy();
+  });
+
+  it('no note once an answer follows', async () => {
+    renderPane({ screen: '' });
+    fireEvent.click(await waitFor(() => tabOf('t1') ?? Promise.reject()));
+    await waitFor(() => expect(panelOf('t1')).toBeTruthy());
+    expect(within(panelOf('t1')).queryByText(/No answer yet/)).toBeNull();
+  });
+
+  it('held messages queue at the end of their thread and the tab says Queued', async () => {
+    renderPane({
+      screen: '',
+      events: asked,
+      agent: {
+        held: [
+          {
+            id: 'h1',
+            text: `${TAG}\nplease hurry`,
+            source: 'user',
+            createdAt: '2026-01-01T00:00:00Z',
+          },
+          {
+            id: 'h2',
+            text: 'for the main chat',
+            source: 'user',
+            createdAt: '2026-01-01T00:00:01Z',
+          },
+        ],
+      },
+    });
+    await waitFor(() => expect(within(tabOf('t1')).getByText('Queued')).toBeTruthy());
+    fireEvent.click(tabOf('t1'));
+    const bubble = await within(panelOf('t1')).findByText('please hurry');
+    expect(bubble.closest('[data-queued]')).toBeTruthy();
+    expect(within(panelOf('t1')).queryByText('for the main chat')).toBeNull();
+    fireEvent.click(tabOf('main'));
+    expect(
+      within(panelOf('main')).getByText('for the main chat').closest('[data-queued]')
+    ).toBeTruthy();
   });
 });
