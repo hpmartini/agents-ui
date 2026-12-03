@@ -7,6 +7,7 @@ import {
   CircleCheck,
   CircleDot,
   CircleX,
+  Eye,
   ListChecks,
   Loader2,
   SquareTerminal,
@@ -127,6 +128,18 @@ function pillStatusIcon(p: ChatPill) {
   return <CircleDot size={10} aria-hidden className="shrink-0 text-blue-300" />;
 }
 
+/** The icon and the word of a pill's kind */
+const pillKindIcon = (kind: ChatPill['kind'], size: number, className: string) =>
+  kind === 'shell' ? (
+    <SquareTerminal size={size} aria-hidden className={className} />
+  ) : kind === 'monitor' ? (
+    <Eye size={size} aria-hidden className={className} />
+  ) : (
+    <Bot size={size} aria-hidden className={className} />
+  );
+const pillKindLabel = (kind: ChatPill['kind'], t: TerminalLabels) =>
+  kind === 'shell' ? t.pillShell : kind === 'monitor' ? t.pillMonitor : t.pillSubagent;
+
 const pillStatusColor: Record<ChatPill['status'], string> = {
   done: 'text-emerald-400',
   failed: 'text-red-400',
@@ -188,7 +201,9 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
   const justFinished = pills.filter((p) => finished(p) && p.current);
   const filed = pills.filter((p) => finished(p) && !p.current);
   const chipCount = rowPills.length + justFinished.length;
-  const chipKey = pills.map(pillKey).join();
+  // the row refits when a pill is added or removed and when a label changes its width ("running"
+  // → "running · 1m", a step more): the labels are part of the key
+  const chipKey = pills.map((p) => `${pillKey(p)}:${pillStatusText(p, t, now)}:${p.name}`).join('|');
   const planDone = plan.filter((item) => item.status === 'completed').length;
 
   // One row: pills past its right edge hide (keeping their place) behind "+N more"
@@ -225,12 +240,8 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
         title={p.title}
         className={`${pillBase} ${inRow ? rowChip : ''} ${hide ? 'invisible' : ''} ${isOpen ? 'border-blue-400 text-white bg-blue-500/15' : 'border-gray-700 text-gray-300 hover:border-gray-500'}`}
       >
-        {p.kind === 'shell' ? (
-          <SquareTerminal size={11} aria-hidden className="shrink-0 text-gray-500" />
-        ) : (
-          <Bot size={11} aria-hidden className="shrink-0 text-gray-500" />
-        )}
-        <span className={pillKind}>{p.kind === 'shell' ? t.pillShell : t.pillSubagent}</span>
+        {pillKindIcon(p.kind, 11, 'shrink-0 text-gray-500')}
+        <span className={pillKind}>{pillKindLabel(p.kind, t)}</span>
         <span className={pillName}>{p.name}</span>
         <span className={`${pillStatus} flex items-center gap-1 ${pillStatusColor[p.status]}`}>
           {pillStatusIcon(p)}
@@ -313,13 +324,9 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
           className="max-w-[60ch] rounded-md border border-gray-700 bg-gray-900/90 p-2"
         >
           <div className="mb-1 flex items-center gap-1.5 text-xs text-gray-300">
-            {open.kind === 'shell' ? (
-              <SquareTerminal size={12} aria-hidden className="shrink-0 text-gray-500" />
-            ) : (
-              <Bot size={12} aria-hidden className="shrink-0 text-gray-500" />
-            )}
+            {pillKindIcon(open.kind, 12, 'shrink-0 text-gray-500')}
             <span className="min-w-0 truncate font-medium text-gray-100">
-              {open.kind === 'shell' ? t.pillShell : t.pillSubagent}{' '}
+              {pillKindLabel(open.kind, t)}{' '}
               <span className="text-gray-300">· {open.name}</span>
             </span>
             <span
@@ -338,7 +345,7 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
             </button>
           </div>
           <div className="max-h-[40vh] overflow-y-auto">
-            {open.kind === 'shell' ? (
+            {open.kind !== 'subagent' ? (
               <>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs">
                   <dt className="text-gray-500">{t.pillCommand}</dt>
@@ -356,7 +363,7 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
                     </>
                   )}
                 </dl>
-                {canPeekShell && (
+                {canPeekShell && open.kind === 'shell' && (
                   <>
                     <div className="mt-1.5 text-[10px] text-gray-500">{t.pillOutput}</div>
                     <ShellView chatId={chatId} shellId={open.id} />

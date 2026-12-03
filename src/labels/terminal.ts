@@ -344,6 +344,7 @@ export interface TerminalLabels {
 
   // rd-pills: activity pills + detail card
   pillShell: string;
+  pillMonitor: string;
   pillSubagent: string;
   pillRunning: string;
   pillWorking: string;
@@ -720,6 +721,7 @@ export const terminalEn: TerminalLabels = {
 
   // rd-pills: activity pills + detail card
   pillShell: 'Shell',
+  pillMonitor: 'Watch',
   pillSubagent: 'Subagent',
   pillRunning: 'running',
   pillWorking: 'working',
@@ -1114,6 +1116,7 @@ export const terminalDe: TerminalLabels = {
 
   // rd-pills: activity pills + detail card
   pillShell: 'Shell',
+  pillMonitor: 'Überwachung',
   pillSubagent: 'Sub-Agent',
   pillRunning: 'läuft',
   pillWorking: 'arbeitet',

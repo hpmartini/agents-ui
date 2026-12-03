@@ -127,6 +127,37 @@ function agentCalls(messages: ChatMessage[]): AgentCall[] {
   return calls;
 }
 
+/** A monitor (the Monitor tool): a background watch that reports events until its source ends */
+interface MonitorCall {
+  /** The task id of its receipt ("Monitor started (task b1x, …)"), else the tool id */
+  id: string;
+  command: string;
+  description: string;
+  index: number;
+  ts: number;
+  block: ToolBlock;
+}
+
+/** Every monitor of a chat, ended or not */
+function monitorCalls(messages: ChatMessage[]): MonitorCall[] {
+  const calls: MonitorCall[] = [];
+  messages.forEach((m, i) => {
+    if (m.kind !== 'assistant') return;
+    for (const b of m.blocks) {
+      if (b?.type !== 'tool' || b.name !== 'Monitor') continue;
+      calls.push({
+        id: b.result?.match(/Monitor started \(task (\w+)/)?.[1] ?? b.id,
+        command: String(b.input.command ?? ''),
+        description: String(b.input.description ?? ''),
+        index: i,
+        ts: m.ts ?? 0,
+        block: b,
+      });
+    }
+  });
+  return calls;
+}
+
 export interface ChatShell {
   id: string;
   command: string;
@@ -174,9 +205,9 @@ export function chatSubagents(messages: ChatMessage[], ended: string[] = []): Ch
 
 /** What a pill shows: its kind, its name and where it stands */
 export interface ChatPill {
-  /** Shell id (the one the CLI reports) or sub-agent tool id: what the detail card opens */
+  /** Shell or monitor task id (the one the CLI reports) or sub-agent tool id: what the detail card opens */
   id: string;
-  kind: 'shell' | 'subagent';
+  kind: 'shell' | 'subagent' | 'monitor';
   /** What the pill shows: the description, or the command of a shell without one */
   name: string;
   /** The whole text behind the name: the pill's title attribute */
@@ -189,7 +220,7 @@ export interface ChatPill {
   startedAt: number;
   /** Steps so far: the tool and thinking blocks of a sub-agent */
   steps: number;
-  /** The shell command */
+  /** The shell or monitor command */
   command: string;
   /** The sub-agent type */
   agentType: string;
@@ -262,6 +293,23 @@ export function chatPills(
       current: from >= 0 && c.index >= from,
     });
   }
+  for (const c of monitorCalls(messages)) {
+    pills.push({
+      id: c.id,
+      kind: 'monitor',
+      name: c.description || shortCommand(c.command),
+      title: c.description || c.command,
+      description: c.description,
+      status: c.block.isError === true ? 'failed' : over.has(c.id) ? 'done' : 'running',
+      startedAt: c.ts,
+      steps: 0,
+      command: c.command,
+      agentType: '',
+      blocks: [],
+      result: '',
+      current: from >= 0 && c.index >= from,
+    });
+  }
   for (const c of agentCalls(messages)) {
     const blocks = sub[c.block.id] ?? [];
     const steps = blocks.filter((x) => x?.type === 'tool' || x?.type === 'thinking').length;
@@ -285,8 +333,9 @@ export function chatPills(
       current: from >= 0 && c.index >= from,
     });
   }
-  // shells first, then sub-agents: the order of the row
-  return pills.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'shell' ? -1 : 1));
+  // shells first, then monitors, then sub-agents: the order of the row
+  const rank = { shell: 0, monitor: 1, subagent: 2 } as const;
+  return pills.sort((a, b) => rank[a.kind] - rank[b.kind]);
 }
 
 /**
