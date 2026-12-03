@@ -145,6 +145,8 @@ olderTs?: number,
 overrides?: ChatThreadOverrides): {
     main: (ChatItem | ChatThreadMarker)[];
     byThread: Map<string, ChatItem[]>;
+    /** The thread every item belongs to (null = main), also an answer that shows no bubble */
+    threadOfItem: Map<ChatItem, string | null>;
 };
 /** Answers and worker messages of a thread after `readAt`; own prompts never count */
 export declare const unreadCount: (items: ChatItem[], readAt: number) => number;

@@ -287,6 +287,7 @@ export interface TerminalLabels {
     tabWaitingForYou: string;
     tabQueued: string;
     tabNoAnswer: (minutes: number) => string;
+    tabNoAnswerShort: (minutes: number) => string;
     tabWorking: string;
     tabUnread: string;
     allThreads: (count: number) => string;
@@ -296,6 +297,7 @@ export interface TerminalLabels {
     replyPlaceholderEnter: (thread: string) => string;
     replyPlaceholderModEnter: (thread: string) => string;
     waitingInThread: (thread: string) => string;
+    waitingInMain: string;
     openThreadAction: string;
     fromAnswerText: string;
     noAnswerYet: (minutes: number) => string;

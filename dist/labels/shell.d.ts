@@ -9,6 +9,7 @@ export interface ShellLabels {
     awaitingInputFilterTitle: string;
     awaitingInput: string;
     workingCount: string;
+    waitingCount: string;
     completedCount: string;
     cacheExpiringCount: string;
     failedCount: string;

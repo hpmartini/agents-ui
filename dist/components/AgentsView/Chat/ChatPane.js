@@ -540,22 +540,21 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
             : undefined, [openThread, threads.enabled, pane.name, t]);
     // The running turn: its answer (or the working card) shows where its last item went
     const lastItem = items.at(-1);
-    const lastThread = lastItem
-        ? ([...routed.byThread].find(([, xs]) => xs.at(-1) === lastItem)?.[0] ?? null)
-        : null;
+    // (an answer of tool steps only, like omp's ask call, shows no bubble but still has its thread)
+    const lastThread = (lastItem && routed.threadOfItem.get(lastItem)) || null;
     const isLive = (item) => busy && item.kind === 'answer' && item === lastItem;
     const workingCard = busy && pending.length === 0 && lastItem?.kind === 'user';
     // The question waits where the turn runs: the card in that tab, a hint with Open in the others
     const turnTab = lastThread ?? null;
     const turnName = lastThread
         ? threadTitle(listed.find((x) => x.id === lastThread)?.name ?? { project: '', task: '' })
-        : t.tabMain;
+        : null;
     const questionSlot = (tab) => {
         if (!dialog)
             return null;
         if (tab === turnTab)
             return (_jsx("div", { className: "shrink-0 px-2 pt-1", children: _jsx(QuestionCard, { dialog: dialog, sent: sentFor === dialogId, disabled: !connected, onAnswer: answerDialog }) }));
-        return (_jsxs("div", { "data-question-hint": true, role: "status", className: "mx-2 mb-1 flex shrink-0 items-center gap-2 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-200", children: [_jsx("span", { className: "min-w-0 truncate", children: t.waitingInThread(turnName) }), _jsx("span", { "aria-hidden": true, children: "\u00B7" }), _jsx("button", { type: "button", onClick: () => openThreadIn(turnTab), className: "shrink-0 font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-blue-400", children: t.openThreadAction })] }));
+        return (_jsxs("div", { "data-question-hint": true, role: "status", className: "mx-2 mb-1 flex shrink-0 items-center gap-2 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-200", children: [_jsx("span", { className: "min-w-0 truncate", children: turnName === null ? t.waitingInMain : t.waitingInThread(turnName) }), _jsx("span", { "aria-hidden": true, children: "\u00B7" }), _jsx("button", { type: "button", onClick: () => openThreadIn(turnTab), className: "shrink-0 font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-blue-400", children: t.openThreadAction })] }));
     };
     // The tab of the question opens once per question, when the pane is on screen; a later manual
     // choice of tab stays
@@ -575,9 +574,7 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     // the last answer; a dialog has its card
     const question = !dialog && agent?.question ? agent.question : null;
     const lastAnswer = question ? items.filter((x) => x.kind === 'answer').at(-1) : undefined;
-    const questionTab = lastAnswer
-        ? ([...routed.byThread].find(([, xs]) => xs.includes(lastAnswer))?.[0] ?? null)
-        : null;
+    const questionTab = (lastAnswer && routed.threadOfItem.get(lastAnswer)) || null;
     const viewTab = openId === DRAFT_THREAD ? null : (openId ?? null);
     // The pills above the composer belong to the tab: the messages of its items only
     const tabMessages = useMemo(() => {

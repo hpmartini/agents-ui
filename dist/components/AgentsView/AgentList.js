@@ -3,7 +3,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clampMenuPosition } from '../../utils/menuPosition';
 import { AppWindow, ArrowDown, ArrowUp, Bookmark, ChevronDown, ChevronRight, ChevronsDownUp, CircleDot, CircleStop, Code2, Copy, ExternalLink, Eye, FolderOpen, GitBranch, GitBranchPlus, Kanban, MessageSquarePlus, MoreHorizontal, Network, Pencil, Pin, RotateCcw, Send, Settings, Smartphone, SquareTerminal, Star, Timer, Trash2, } from 'lucide-react';
 import { DEFAULT_AGENT_CARD_FIELDS } from '../../types';
-import { stateGlyph, statusLineText, sessionAgeMs, formatAge, dirName, displayRepo, cardSlots, parseWorkflowName, workflowIssue, sessionHarness, harnessLabel, appOriginLabel, isOrchestrator, orchestratorRole, ORCHESTRATORS_GROUP_KEY, } from '../../utils/agentSessions';
+import { stateGlyph, statusLineText, sessionAgeMs, formatAge, dirName, displayRepo, cardSlots, parseWorkflowName, workflowIssue, sessionHarness, harnessLabel, appOriginLabel, isOrchestrator, orchestratorRole, ORCHESTRATORS_GROUP_KEY, isNeedsYou, } from '../../utils/agentSessions';
 import { FAVORITES_GROUP_KEY, groupNeighbour } from '../../hooks/useRailPreferences';
 import { IssuePill, PrPill, ServerLinks, SubagentsBadge } from './SessionLinks';
 import { CacheBadge } from './CacheBadge';
@@ -517,7 +517,10 @@ export const AgentList = ({ items, selectedIndex, onSelectIndex, onActivate, onT
                                         return (_jsxs("div", { "data-nav-index": index, "data-session-id": session.id, role: "option", "aria-selected": selected, "aria-current": isActive || undefined, onClick: () => {
                                                 setClickedId(session.id);
                                                 onSelectIndex(index);
-                                                if (isOpen)
+                                                // an agent that waits for you: one click gets you to the question
+                                                if (isNeedsYou(session))
+                                                    onActivate(item);
+                                                else if (isOpen)
                                                     onFocusOpen?.(session.id);
                                             }, onDoubleClick: () => onActivate(item), onContextMenu: (e) => openMenu(index, e), draggable: onMoveSession && item.group.sessions.length > 1 ? true : undefined, onDragStart: (e) => {
                                                 if (!onMoveSession)

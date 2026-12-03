@@ -105,9 +105,7 @@ export function groupSessions(sessions, grouping, options = {}) {
         buckets.get(stateGroupOf(session)).push(session);
     }
     const groups = STATE_GROUP_ORDER.map((key) => {
-        const list = key === 'needs-you'
-            ? needsYouOrder(buckets.get(key) || [])
-            : order(buckets.get(key) || []);
+        const list = key === 'needs-you' ? needsYouOrder(buckets.get(key) || []) : order(buckets.get(key) || []);
         if (key === 'finished' && !options.expandedCompleted && list.length > COMPLETED_VISIBLE_LIMIT) {
             return {
                 key,
@@ -450,6 +448,7 @@ export function sortSessionsBy(sessions, sort, lookup) {
 export const QUICK_FILTERS = [
     { key: 'needs-input' },
     { key: 'working' },
+    { key: 'waiting' },
     { key: 'completed' },
     { key: 'failed' },
     { key: 'pr' },
@@ -459,18 +458,26 @@ export const QUICK_FILTERS = [
     { key: 'workflow' },
     { key: 'cache-expiring' },
 ];
-const STATE_FILTERS = ['needs-input', 'working', 'completed', 'failed'];
+const STATE_FILTERS = [
+    'needs-input',
+    'working',
+    'waiting',
+    'completed',
+    'failed',
+];
 const ORIGIN_FILTERS = ['local', 'workflow'];
 export function matchesQuickFilter(key, session, lookup) {
     switch (key) {
         case 'needs-input':
-            return session.state === 'blocked';
+            return session.displayState === 'needs-input';
         case 'working':
             return session.displayState === 'working';
+        case 'waiting':
+            return session.displayState === 'waiting';
         case 'completed':
-            return session.state === 'done' || session.state === 'stopped';
+            return session.displayState === 'completed';
         case 'failed':
-            return session.state === 'failed';
+            return session.displayState === 'failed';
         case 'pr':
             return hasOpenPr(session);
         case 'server':
@@ -712,24 +719,29 @@ export function flattenGroups(groups, collapsed, hideEmpty = false) {
 export function railItems(groups, collapsed, grouping) {
     return flattenGroups(groups, collapsed, grouping === 'directory' || grouping === 'project');
 }
+/** The rows of the rail by the state they show (orchestrators and terminal agents included) */
 export function summarizeSessions(sessions) {
-    let awaitingInput = 0;
-    let working = 0;
-    let completed = 0;
-    let failed = 0;
+    const counts = { awaitingInput: 0, working: 0, waiting: 0, completed: 0, failed: 0 };
     for (const session of sessions) {
-        if (session.kind !== 'background')
-            continue;
-        if (session.state === 'blocked')
-            awaitingInput += 1;
-        else if (session.displayState === 'working')
-            working += 1;
-        else if (session.state === 'failed')
-            failed += 1;
-        else if (isFinished(session))
-            completed += 1;
+        switch (session.displayState) {
+            case 'needs-input':
+                counts.awaitingInput += 1;
+                break;
+            case 'working':
+                counts.working += 1;
+                break;
+            case 'waiting':
+                counts.waiting += 1;
+                break;
+            case 'failed':
+                counts.failed += 1;
+                break;
+            case 'completed':
+                counts.completed += 1;
+                break;
+        }
     }
-    return { awaitingInput, working, completed, failed };
+    return counts;
 }
 /**
  * Age since creation. Frozen at the last update once the session finished.
@@ -780,7 +792,12 @@ export function stateGlyph(state, labels = shellEn.displayStates) {
         case 'idle':
             return { Icon: Moon, className: 'text-gray-500', animate: false, label: labels.idle };
         case 'completed':
-            return { Icon: Check, className: 'text-emerald-300', animate: false, label: labels.completed };
+            return {
+                Icon: Check,
+                className: 'text-emerald-300',
+                animate: false,
+                label: labels.completed,
+            };
         case 'failed':
             return {
                 Icon: TriangleAlert,

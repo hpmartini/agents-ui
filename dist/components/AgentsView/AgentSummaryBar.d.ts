@@ -5,6 +5,7 @@ interface AgentSummaryBarProps {
     counts: {
         awaitingInput: number;
         working: number;
+        waiting: number;
         completed: number;
         failed: number;
         cacheExpiring: number;

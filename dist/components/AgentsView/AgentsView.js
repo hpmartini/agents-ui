@@ -1490,9 +1490,8 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         if (!next)
             return;
         setSelectedKey(next.id);
-        if (railOpenIds.has(next.id))
-            focusOpen(next.id);
-    }, [items, selectedSession, setSelectedKey, railOpenIds, focusOpen]);
+        openSession(next);
+    }, [items, selectedSession, setSelectedKey, openSession]);
     useEffect(() => {
         if (!active)
             return;

@@ -24,6 +24,7 @@ export declare function useAgentSessions({ active }?: UseAgentSessionsOptions): 
     counts: {
         awaitingInput: number;
         working: number;
+        waiting: number;
         completed: number;
         failed: number;
     };

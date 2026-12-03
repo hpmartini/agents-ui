@@ -1,6 +1,7 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Clock, FolderGit2, Layers, Loader2, MessageSquare, MessagesSquare, MoreHorizontal, Pencil, Plus, Quote, RotateCcw, Undo2, X, } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ChevronRight, Clock, FolderGit2, Inbox, Layers, Loader2, MessageCircleQuestion, MessageSquare, MessagesSquare, MoreHorizontal, Pencil, Plus, Quote, RotateCcw, Undo2, X, } from 'lucide-react';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
 import { hhmm, itemTime, noAnswerSince, threadNeed, threadTitle, unreadCount, } from '../../../utils/chatThreads';
@@ -206,9 +207,17 @@ const NoAnswerNote = ({ at }) => {
  * The state of a tab: its word, its spinner, its dot. The minutes of a waiting answer tick in
  * this tab alone, so the pane does not redraw every minute.
  */
-const TabState = React.memo(function TabState({ need, noAnswerAt, unread, }) {
+const TabState = React.memo(function TabState({ need, noAnswerAt, unread, compact = false, }) {
     const t = useLabels().terminal;
     const minutes = useMinutesSince(noAnswerAt);
+    if (compact && need === 'question')
+        return _jsx(MessageCircleQuestion, { size: 13, "aria-hidden": true, className: "shrink-0 text-amber-300" });
+    if (compact && need === 'queued')
+        return _jsx(Inbox, { size: 12, "aria-hidden": true, className: "shrink-0 text-gray-400" });
+    if (compact && need === 'no-answer')
+        return (_jsxs("span", { className: "flex shrink-0 items-center gap-0.5 text-[11px] text-amber-300", children: [_jsx(Clock, { size: 11, "aria-hidden": true }), t.tabNoAnswerShort(minutes)] }));
+    if (compact && need === 'working')
+        return (_jsx(Loader2, { size: 12, "aria-hidden": true, className: "shrink-0 animate-spin text-blue-300 motion-reduce:animate-none" }));
     if (need === 'question')
         return _jsx("span", { className: "shrink-0 text-[11px] text-amber-300", children: t.tabWaitingForYou });
     if (need === 'queued')
@@ -314,9 +323,33 @@ const NewThreadMenu = ({ tasks, onTask, onFree, onDismiss }) => {
                 return (_jsxs("div", { children: [_jsxs("div", { className: "flex items-center gap-1.5 px-3 pt-1.5 text-[11px] font-medium text-gray-400", children: [_jsx(FolderGit2, { size: 11, "aria-hidden": true, className: "shrink-0" }), _jsx("span", { className: "shrink-0 whitespace-nowrap", children: of[0].projectName }), of[0].repo && (_jsx("span", { className: "truncate font-normal text-gray-500", children: of[0].repo }))] }), of.map((task) => (_jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => onTask({ project: task.project, task: task.task }), className: item, children: [task.title, task.state && (_jsx("span", { className: "block truncate text-[11px] text-gray-500", children: task.state }))] }, task.task)))] }, id));
             }), _jsx("div", { className: "mt-1 border-t border-gray-800 pt-1", children: _jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: onFree, className: item, children: [t.threadWithoutTask, _jsx("span", { className: "block text-[11px] text-gray-500", children: t.threadWithoutTaskHint })] }) })] }));
 };
+/** The words of a tab's state, for its title when the strip shows a symbol */
+function stateWords(state, t) {
+    switch (state.need) {
+        case 'question':
+            return t.tabWaitingForYou;
+        case 'queued':
+            return t.tabQueued;
+        case 'no-answer':
+            return t.tabNoAnswer(state.noAnswerAt === null ? 0 : minutesSince(state.noAnswerAt));
+        case 'working':
+            return t.tabWorking;
+        case 'unread':
+            return t.tabUnread;
+        default:
+            return state.unread > 0 ? t.tabUnread : null;
+    }
+}
 export const DRAFT_THREAD = 'draft';
 /** Tabs above the log: more threads than this do not fit into the strip */
 const MAX_TABS = 8;
+// What a tab takes in the strip (px): with the state in words, with a symbol, Main, and the
+// overflow and + buttons with the padding
+const FULL_TAB_PX = 190;
+const COMPACT_TAB_PX = 170;
+const MAIN_TAB_PX = 64;
+const STRIP_CHROME_PX = 170;
+const OVERFLOW_W = 288;
 /**
  * The tabs of an orchestrator chat: the main chat first, then one tab per thread with its state.
  * Threads that do not fit, the closed ones, the report tasks and the undo wait in the overflow
@@ -325,7 +358,50 @@ const MAX_TABS = 8;
 export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSelect, onRetry, onNewTask, onNewFree, onClose, onRename, canUndo, onUndo, onShowStatus, }) => {
     const t = useLabels().terminal;
     const [newOpen, setNewOpen] = useState(false);
-    const [overflow, setOverflow] = useState(false);
+    // where the "All threads" popup stands: fixed to the window, sized by it (the strip is one line)
+    const [overflowAt, setOverflowAt] = useState(null);
+    const overflow = overflowAt !== null;
+    const overflowButton = useRef(null);
+    const overflowMenu = useRef(null);
+    const closeOverflow = useCallback((refocus = false) => {
+        setOverflowAt(null);
+        if (refocus)
+            overflowButton.current?.focus();
+    }, []);
+    useEffect(() => {
+        if (!overflow)
+            return;
+        overflowMenu.current?.querySelector('[role="menuitem"]')?.focus();
+        const away = (e) => {
+            const target = e.target;
+            if (!overflowMenu.current?.contains(target) && !overflowButton.current?.contains(target))
+                closeOverflow();
+        };
+        const esc = (e) => {
+            if (e.key !== 'Escape')
+                return;
+            e.preventDefault();
+            closeOverflow(true);
+        };
+        document.addEventListener('mousedown', away);
+        document.addEventListener('keydown', esc);
+        return () => {
+            document.removeEventListener('mousedown', away);
+            document.removeEventListener('keydown', esc);
+        };
+    }, [overflow, closeOverflow]);
+    // the strip's width decides how many tabs fit and whether their state is words or a symbol
+    const stripRef = useRef(null);
+    const [stripWidth, setStripWidth] = useState(0);
+    useEffect(() => {
+        const el = stripRef.current;
+        if (!el)
+            return;
+        const observer = new ResizeObserver(() => setStripWidth(el.clientWidth));
+        observer.observe(el);
+        setStripWidth(el.clientWidth);
+        return () => observer.disconnect();
+    }, []);
     const [renaming, setRenaming] = useState(null);
     const [menuAt, setMenuAt] = useState(null);
     const rename = (id) => (name) => {
@@ -333,8 +409,16 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
         if (name)
             onRename(id, name);
     };
-    const shown = tabs.slice(0, MAX_TABS);
-    const rest = tabs.slice(MAX_TABS);
+    // The strip's room: all tabs with the state in words, else symbols and only as many as fit; the
+    // open tab always stays. Unknown width (0): all tabs, in words
+    const room = Math.max(0, stripWidth - STRIP_CHROME_PX - MAIN_TAB_PX - (draft ? COMPACT_TAB_PX : 0));
+    const compact = stripWidth > 0 && tabs.length * FULL_TAB_PX > room;
+    const limit = compact
+        ? Math.min(MAX_TABS, Math.max(1, Math.floor(room / COMPACT_TAB_PX)))
+        : MAX_TABS;
+    const openAt = tabs.findIndex((x) => x.thread.id === activeId);
+    const shown = openAt >= limit ? [...tabs.slice(0, limit - 1), tabs[openAt]] : tabs.slice(0, limit);
+    const rest = tabs.filter((x) => !shown.includes(x));
     const statusAvailable = !!onShowStatus && tasks.length > 0;
     const overflowNeeded = rest.length > 0 || closed.length > 0 || statusAvailable || !!(canUndo && onUndo);
     const all = shown.length + rest.length + closed.length;
@@ -346,57 +430,84 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
         const next = (from + step + count) % count;
         tabRefs.current[next]?.focus();
     };
-    const tab = (id, label, state, index, selected, thread) => (_jsxs("div", { className: "group relative flex shrink-0 items-center", children: [renaming === id ? (_jsx("div", { className: "flex items-center gap-1 px-1", children: _jsx(RenameField, { thread: thread, onDone: rename(id) }) })) : (_jsxs("button", { type: "button", role: "tab", "aria-selected": selected, tabIndex: selected ? 0 : -1, "data-thread-tab": id, ref: (el) => {
-                    tabRefs.current[index] = el;
-                }, onClick: () => onSelect(id === 'main' ? null : id), onDoubleClick: () => thread && setRenaming(id), onContextMenu: (e) => {
-                    if (!thread)
-                        return;
-                    e.preventDefault();
-                    setMenuAt({
-                        thread,
-                        at: clampMenuPosition(e.clientX, e.clientY, MENU_W, 40, innerWidth, innerHeight),
-                    });
-                }, onKeyDown: (e) => {
-                    if (e.key === 'ArrowRight') {
+    const tab = (id, label, state, index, selected, thread) => {
+        // a narrow strip shows the state as a symbol: the words go to the name and the title
+        const words = compact && state ? stateWords(state, t) : null;
+        const named = words ? `${label} – ${words}` : undefined;
+        return (_jsxs("div", { className: "group relative flex shrink-0 items-center", children: [renaming === id ? (_jsx("div", { className: "flex items-center gap-1 px-1", children: _jsx(RenameField, { thread: thread, onDone: rename(id) }) })) : (_jsxs("button", { type: "button", role: "tab", "aria-selected": selected, tabIndex: selected ? 0 : -1, "data-thread-tab": id, ref: (el) => {
+                        tabRefs.current[index] = el;
+                    }, title: named, "aria-label": named, onClick: () => onSelect(id === 'main' ? null : id), onDoubleClick: () => thread && setRenaming(id), onContextMenu: (e) => {
+                        if (!thread)
+                            return;
                         e.preventDefault();
-                        move(index, 1);
-                    }
-                    else if (e.key === 'ArrowLeft') {
-                        e.preventDefault();
-                        move(index, -1);
-                    }
-                }, className: `flex max-w-[16rem] items-center gap-1.5 rounded-t-md px-2 py-1 text-xs ${focusRing} ${selected
-                    ? 'border-b-2 border-blue-400 bg-gray-800/70 text-gray-100'
-                    : 'text-gray-400 hover:bg-gray-800/60 hover:text-gray-200'}`, children: [_jsx(MessageSquare, { size: 12, "aria-hidden": true, className: "shrink-0 text-blue-300" }), _jsx("span", { className: "min-w-0 truncate", children: label }), state && (_jsx(TabState, { need: state.need, noAnswerAt: state.noAnswerAt, unread: state.unread }))] })), renaming !== id && thread && (_jsx(ThreadMenu, { items: {
-                    onRename: () => setRenaming(id),
-                    onClose: () => onClose(id, true),
-                    onShowStatus: thread.binding && onShowStatus ? () => onShowStatus(thread.binding) : undefined,
-                }, className: "absolute right-0 top-0.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100", at: menuAt?.thread.id === id ? menuAt.at : null, onAt: (at) => {
-                    setMenuAt(at ? { thread, at } : null);
-                } }))] }, id));
-    return (_jsxs("div", { className: "relative shrink-0 border-b border-gray-800 bg-gray-900/40", children: [status === 'loading' && (_jsxs("div", { role: "status", "data-threads-status": true, className: "flex items-center gap-2 border-b border-gray-800 px-3 py-1.5 text-xs text-gray-500", children: [_jsx(Loader2, { size: 13, "aria-hidden": true, className: "animate-spin motion-reduce:animate-none" }), t.loadingThreads] })), status === 'error' && (_jsxs("div", { role: "alert", "data-threads-status": true, className: "m-2 rounded-md border border-red-500/30 bg-red-500/10 p-2.5 text-xs", children: [_jsx("div", { className: "font-medium text-red-200", children: t.threadsFailed }), _jsx("div", { className: "mt-0.5 text-red-200/70", children: t.threadsFailedHint }), _jsxs("button", { type: "button", onClick: onRetry, className: `${smallBtn} mt-1.5 -ml-1.5 text-red-200`, children: [_jsx(RotateCcw, { size: 11, "aria-hidden": true }), t.tryAgain] })] })), _jsxs("div", { role: "tablist", "aria-label": t.threads, "data-thread-tabs": true, className: "flex items-center gap-1 overflow-x-auto px-2 pt-1", children: [tab('main', t.tabMain, null, 0, activeId === null, null), shown.map((s, i) => tab(s.thread.id, threadName(s.thread), s, i + 1, activeId === s.thread.id, s.thread)), draft &&
-                        tab(DRAFT_THREAD, t.newThread, null, shown.length + 1, activeId === DRAFT_THREAD, null), _jsx("span", { className: "flex-1" }), overflowNeeded && (_jsxs("button", { type: "button", onClick: () => setOverflow((o) => !o), "aria-haspopup": "menu", "aria-expanded": overflow, "data-thread-overflow": true, className: `${smallBtn} px-1`, children: [_jsx(ChevronRight, { size: 12, "aria-hidden": true, className: "rotate-90" }), _jsx("span", { className: "whitespace-nowrap", children: t.allThreads(all) })] })), _jsx("button", { type: "button", onClick: () => setNewOpen((o) => !o), "aria-haspopup": "menu", "aria-expanded": newOpen, "aria-label": t.newThread, title: t.newThread, "data-thread-new": true, className: `${smallBtn} px-1`, children: _jsx(Plus, { size: 12, "aria-hidden": true }) })] }), newOpen && (_jsx(NewThreadMenu, { tasks: tasks, onDismiss: () => setNewOpen(false), onTask: (task) => {
+                        setMenuAt({
+                            thread,
+                            at: clampMenuPosition(e.clientX, e.clientY, MENU_W, 40, innerWidth, innerHeight),
+                        });
+                    }, onKeyDown: (e) => {
+                        if (e.key === 'ArrowRight') {
+                            e.preventDefault();
+                            move(index, 1);
+                        }
+                        else if (e.key === 'ArrowLeft') {
+                            e.preventDefault();
+                            move(index, -1);
+                        }
+                    }, className: `flex ${compact ? 'max-w-[11rem]' : 'max-w-[16rem]'} items-center gap-1.5 rounded-t-md px-2 py-1 text-xs ${focusRing} ${selected
+                        ? 'border-b-2 border-blue-400 bg-gray-800/70 text-gray-100'
+                        : 'text-gray-400 hover:bg-gray-800/60 hover:text-gray-200'}`, children: [_jsx(MessageSquare, { size: 12, "aria-hidden": true, className: "shrink-0 text-blue-300" }), _jsx("span", { className: "min-w-0 truncate", children: label }), state && (_jsx(TabState, { need: state.need, noAnswerAt: state.noAnswerAt, unread: state.unread, compact: compact }))] })), renaming !== id && thread && (_jsx(ThreadMenu, { items: {
+                        onRename: () => setRenaming(id),
+                        onClose: () => onClose(id, true),
+                        onShowStatus: thread.binding && onShowStatus ? () => onShowStatus(thread.binding) : undefined,
+                    }, className: "absolute right-0 top-0.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100", at: menuAt?.thread.id === id ? menuAt.at : null, onAt: (at) => {
+                        setMenuAt(at ? { thread, at } : null);
+                    } }))] }, id));
+    };
+    return (_jsxs("div", { ref: stripRef, className: "relative shrink-0 border-b border-gray-800 bg-gray-900/40", children: [status === 'loading' && (_jsxs("div", { role: "status", "data-threads-status": true, className: "flex items-center gap-2 border-b border-gray-800 px-3 py-1.5 text-xs text-gray-500", children: [_jsx(Loader2, { size: 13, "aria-hidden": true, className: "animate-spin motion-reduce:animate-none" }), t.loadingThreads] })), status === 'error' && (_jsxs("div", { role: "alert", "data-threads-status": true, className: "m-2 rounded-md border border-red-500/30 bg-red-500/10 p-2.5 text-xs", children: [_jsx("div", { className: "font-medium text-red-200", children: t.threadsFailed }), _jsx("div", { className: "mt-0.5 text-red-200/70", children: t.threadsFailedHint }), _jsxs("button", { type: "button", onClick: onRetry, className: `${smallBtn} mt-1.5 -ml-1.5 text-red-200`, children: [_jsx(RotateCcw, { size: 11, "aria-hidden": true }), t.tryAgain] })] })), _jsxs("div", { role: "tablist", "aria-label": t.threads, "data-thread-tabs": true, className: "flex items-center gap-1 overflow-x-auto px-2 pt-1", children: [tab('main', t.tabMain, null, 0, activeId === null, null), shown.map((s, i) => tab(s.thread.id, threadName(s.thread), s, i + 1, activeId === s.thread.id, s.thread)), draft &&
+                        tab(DRAFT_THREAD, t.newThread, null, shown.length + 1, activeId === DRAFT_THREAD, null), _jsx("span", { className: "flex-1" }), overflowNeeded && (_jsxs("button", { type: "button", ref: overflowButton, onClick: (e) => {
+                            if (overflow)
+                                return closeOverflow();
+                            const r = e.currentTarget.getBoundingClientRect();
+                            const at = clampMenuPosition(r.right - OVERFLOW_W, r.bottom + 4, OVERFLOW_W, 40, innerWidth, innerHeight);
+                            setOverflowAt({ ...at, maxHeight: Math.max(120, innerHeight - at.top - 8) });
+                        }, "aria-haspopup": "menu", "aria-expanded": overflow, "data-thread-overflow": true, className: `${smallBtn} px-1`, children: [_jsx(ChevronRight, { size: 12, "aria-hidden": true, className: "rotate-90" }), _jsx("span", { className: "whitespace-nowrap", children: t.allThreads(all) })] })), _jsx("button", { type: "button", onClick: () => setNewOpen((o) => !o), "aria-haspopup": "menu", "aria-expanded": newOpen, "aria-label": t.newThread, title: t.newThread, "data-thread-new": true, className: `${smallBtn} px-1`, children: _jsx(Plus, { size: 12, "aria-hidden": true }) })] }), newOpen && (_jsx(NewThreadMenu, { tasks: tasks, onDismiss: () => setNewOpen(false), onTask: (task) => {
                     setNewOpen(false);
                     onNewTask(task);
                 }, onFree: () => {
                     setNewOpen(false);
                     onNewFree();
-                } })), overflow && (_jsxs("div", { role: "menu", "aria-label": t.allThreads(all), "data-thread-overflow-menu": true, className: "absolute left-2 top-full z-30 max-h-[60%] w-72 overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40", children: [[...rest.map((s) => s.thread), ...closed].map((thread) => (_jsxs("div", { className: "flex items-center gap-1 px-2", children: [_jsx("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
-                                    setOverflow(false);
-                                    if (thread.closed)
-                                        onClose(thread.id, false);
-                                    else
-                                        onSelect(thread.id);
-                                }, className: "min-w-0 flex-1 truncate px-1.5 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none", children: threadName(thread) }), thread.closed && (_jsx("button", { type: "button", onClick: () => {
-                                    setOverflow(false);
-                                    onClose(thread.id, false);
-                                }, className: smallBtn, children: t.reopenThread }))] }, thread.id))), statusAvailable && (_jsxs("div", { className: "border-t border-gray-800 py-1 text-xs", children: [_jsxs("div", { className: "flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-gray-400", children: [_jsx(Layers, { size: 11, "aria-hidden": true, className: "shrink-0" }), t.statusList] }), tasks.map((x) => (_jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
-                                    setOverflow(false);
-                                    onShowStatus?.({ project: x.project, task: x.task });
-                                }, className: "block w-full px-3 py-1.5 text-left hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none", children: [_jsx("span", { className: "block truncate text-sm text-gray-200", children: x.title }), _jsxs("span", { className: "mt-0.5 block truncate text-[11px] text-gray-500", children: [x.projectName, x.state && ` · ${t.taskState(x.state)}`] })] }, `${x.project}/${x.task}`)))] })), canUndo && onUndo && (_jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
-                            setOverflow(false);
-                            onUndo();
-                        }, title: t.undoTidyTitle, className: "flex w-full items-center gap-2 border-t border-gray-800 px-3 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none", children: [_jsx(Undo2, { size: 12, "aria-hidden": true }), t.undoTidy] }))] }))] }));
+                } })), overflowAt &&
+                createPortal(_jsx("div", { className: "agents-ui", children: _jsxs("div", { ref: overflowMenu, role: "menu", "aria-label": t.allThreads(all), "data-thread-overflow-menu": true, onKeyDown: (e) => {
+                            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')
+                                return;
+                            e.preventDefault();
+                            const items = [
+                                ...(overflowMenu.current?.querySelectorAll('[role="menuitem"]') ??
+                                    []),
+                            ];
+                            const i = items.indexOf(document.activeElement);
+                            items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+                        }, style: {
+                            left: overflowAt.left,
+                            top: overflowAt.top,
+                            width: OVERFLOW_W,
+                            maxHeight: overflowAt.maxHeight,
+                        }, className: "fixed z-50 overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40", children: [[...rest.map((s) => s.thread), ...closed].map((thread) => (_jsxs("div", { className: "flex items-center gap-1 px-2", children: [_jsx("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
+                                            setOverflowAt(null);
+                                            if (thread.closed)
+                                                onClose(thread.id, false);
+                                            else
+                                                onSelect(thread.id);
+                                        }, className: "min-w-0 flex-1 truncate px-1.5 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none", children: threadName(thread) }), thread.closed && (_jsx("button", { type: "button", onClick: () => {
+                                            setOverflowAt(null);
+                                            onClose(thread.id, false);
+                                        }, className: smallBtn, children: t.reopenThread }))] }, thread.id))), statusAvailable && (_jsxs("div", { className: "border-t border-gray-800 py-1 text-xs", children: [_jsxs("div", { className: "flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-gray-400", children: [_jsx(Layers, { size: 11, "aria-hidden": true, className: "shrink-0" }), t.statusList] }), tasks.map((x) => (_jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
+                                            setOverflowAt(null);
+                                            onShowStatus?.({ project: x.project, task: x.task });
+                                        }, className: "block w-full px-3 py-1.5 text-left hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none", children: [_jsx("span", { className: "block truncate text-sm text-gray-200", children: x.title }), _jsxs("span", { className: "mt-0.5 block truncate text-[11px] text-gray-500", children: [x.projectName, x.state && ` · ${t.taskState(x.state)}`] })] }, `${x.project}/${x.task}`)))] })), canUndo && onUndo && (_jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
+                                    setOverflowAt(null);
+                                    onUndo();
+                                }, title: t.undoTidyTitle, className: "flex w-full items-center gap-2 border-t border-gray-800 px-3 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none", children: [_jsx(Undo2, { size: 12, "aria-hidden": true }), t.undoTidy] }))] }) }), document.body)] }));
 };
 /**
  * The log of one tab: the main chat with its thread markers, or the messages of a thread below

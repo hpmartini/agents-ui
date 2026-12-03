@@ -227,6 +227,7 @@ complete = false,
 olderTs, 
 /** The orchestrator's tidy-up layer: decides before every other rule */
 overrides) {
+    const threadOfItem = new Map();
     const byThread = new Map();
     const main = [];
     const markers = new Map();
@@ -265,6 +266,7 @@ overrides) {
                             ? (target(threadOf(item, threads)) ?? turn)
                             : target(threadOf(item, threads));
         prev = id;
+        threadOfItem.set(item, id);
         // an answer without visible text shows no bubble: it belongs to no chat (the host writes no
         // entry for it either). The turn still moves on: the answer after it keeps the thread
         if (item.kind === 'answer' && !answerShowsText(item, tags))
@@ -284,7 +286,7 @@ overrides) {
     }
     for (const [id, m] of markers)
         m.count = byThread.get(id)?.length ?? 0;
-    return { main, byThread };
+    return { main, byThread, threadOfItem };
 }
 /** Answers and worker messages of a thread after `readAt`; own prompts never count */
 export const unreadCount = (items, readAt) => items.filter((i) => (i.kind === 'answer' || (i.kind === 'user' && agentMessage(i.text))) &&

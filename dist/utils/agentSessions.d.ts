@@ -181,7 +181,7 @@ export declare function displayRepo(session: AgentSession, ctx?: AgentContext): 
  */
 export declare function formatModelName(id: string | null | undefined): string | null;
 export declare function sortSessionsBy(sessions: AgentSession[], sort: AgentSort, lookup?: SessionLookup): AgentSession[];
-export type AgentQuickFilter = 'needs-input' | 'working' | 'completed' | 'failed' | 'pr' | 'server' | 'subagents' | 'local' | 'workflow' | 'cache-expiring';
+export type AgentQuickFilter = 'needs-input' | 'working' | 'waiting' | 'completed' | 'failed' | 'pr' | 'server' | 'subagents' | 'local' | 'workflow' | 'cache-expiring';
 /** Quick filters in chip order; their texts are `ShellLabels.quickFilters` */
 export declare const QUICK_FILTERS: {
     key: AgentQuickFilter;
@@ -259,9 +259,11 @@ export type NavItem = {
 export declare function flattenGroups(groups: SessionGroup[], collapsed: Set<string>, hideEmpty?: boolean): NavItem[];
 /** Rail rows for a grouping: empty project and directory groups are left out */
 export declare function railItems(groups: SessionGroup[], collapsed: Set<string>, grouping: AgentGrouping): NavItem[];
+/** The rows of the rail by the state they show (orchestrators and terminal agents included) */
 export declare function summarizeSessions(sessions: AgentSession[]): {
     awaitingInput: number;
     working: number;
+    waiting: number;
     completed: number;
     failed: number;
 };
