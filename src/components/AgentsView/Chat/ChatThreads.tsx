@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronRight,
   Clock,
   FolderGit2,
+  Inbox,
   Layers,
   Loader2,
+  MessageCircleQuestion,
   MessageSquare,
   MessagesSquare,
   MoreHorizontal,
@@ -298,13 +301,35 @@ const TabState = React.memo(function TabState({
   need,
   noAnswerAt,
   unread,
+  compact = false,
 }: {
   need: ThreadNeed | null;
   noAnswerAt: number | null;
   unread: number;
+  /** A narrow strip: a symbol (the minutes of a missing answer) instead of the words */
+  compact?: boolean;
 }) {
   const t = useLabels().terminal;
   const minutes = useMinutesSince(noAnswerAt);
+  if (compact && need === 'question')
+    return <MessageCircleQuestion size={13} aria-hidden className="shrink-0 text-amber-300" />;
+  if (compact && need === 'queued')
+    return <Inbox size={12} aria-hidden className="shrink-0 text-gray-400" />;
+  if (compact && need === 'no-answer')
+    return (
+      <span className="flex shrink-0 items-center gap-0.5 text-[11px] text-amber-300">
+        <Clock size={11} aria-hidden />
+        {t.tabNoAnswerShort(minutes)}
+      </span>
+    );
+  if (compact && need === 'working')
+    return (
+      <Loader2
+        size={12}
+        aria-hidden
+        className="shrink-0 animate-spin text-blue-300 motion-reduce:animate-none"
+      />
+    );
   if (need === 'question')
     return <span className="shrink-0 text-[11px] text-amber-300">{t.tabWaitingForYou}</span>;
   if (need === 'queued')
@@ -608,12 +633,37 @@ const NewThreadMenu: React.FC<{
   );
 };
 
+/** The words of a tab's state, for its title when the strip shows a symbol */
+function stateWords(state: ThreadTabState, t: ReturnType<typeof useLabels>['terminal']) {
+  switch (state.need) {
+    case 'question':
+      return t.tabWaitingForYou;
+    case 'queued':
+      return t.tabQueued;
+    case 'no-answer':
+      return t.tabNoAnswer(state.noAnswerAt === null ? 0 : minutesSince(state.noAnswerAt));
+    case 'working':
+      return t.tabWorking;
+    case 'unread':
+      return t.tabUnread;
+    default:
+      return state.unread > 0 ? t.tabUnread : null;
+  }
+}
+
 export type StatusTask = { project: string; task: string };
 
 export const DRAFT_THREAD = 'draft';
 
 /** Tabs above the log: more threads than this do not fit into the strip */
 const MAX_TABS = 8;
+// What a tab takes in the strip (px): with the state in words, with a symbol, Main, and the
+// overflow and + buttons with the padding
+const FULL_TAB_PX = 190;
+const COMPACT_TAB_PX = 170;
+const MAIN_TAB_PX = 64;
+const STRIP_CHROME_PX = 170;
+const OVERFLOW_W = 288;
 
 export interface ThreadTabsProps {
   status: ThreadsStatus;
@@ -665,7 +715,50 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
 }) => {
   const t = useLabels().terminal;
   const [newOpen, setNewOpen] = useState(false);
-  const [overflow, setOverflow] = useState(false);
+  // where the "All threads" popup stands: fixed to the window, sized by it (the strip is one line)
+  const [overflowAt, setOverflowAt] = useState<{
+    left: number;
+    top: number;
+    maxHeight: number;
+  } | null>(null);
+  const overflow = overflowAt !== null;
+  const overflowButton = useRef<HTMLButtonElement>(null);
+  const overflowMenu = useRef<HTMLDivElement>(null);
+  const closeOverflow = useCallback((refocus = false) => {
+    setOverflowAt(null);
+    if (refocus) overflowButton.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (!overflow) return;
+    overflowMenu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const away = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (!overflowMenu.current?.contains(target) && !overflowButton.current?.contains(target))
+        closeOverflow();
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      closeOverflow(true);
+    };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [overflow, closeOverflow]);
+  // the strip's width decides how many tabs fit and whether their state is words or a symbol
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [stripWidth, setStripWidth] = useState(0);
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setStripWidth(el.clientWidth));
+    observer.observe(el);
+    setStripWidth(el.clientWidth);
+    return () => observer.disconnect();
+  }, []);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menuAt, setMenuAt] = useState<{
     thread: ChatThread;
@@ -675,8 +768,20 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
     setRenaming(null);
     if (name) onRename(id, name);
   };
-  const shown = tabs.slice(0, MAX_TABS);
-  const rest = tabs.slice(MAX_TABS);
+  // The strip's room: all tabs with the state in words, else symbols and only as many as fit; the
+  // open tab always stays. Unknown width (0): all tabs, in words
+  const room = Math.max(
+    0,
+    stripWidth - STRIP_CHROME_PX - MAIN_TAB_PX - (draft ? COMPACT_TAB_PX : 0)
+  );
+  const compact = stripWidth > 0 && tabs.length * FULL_TAB_PX > room;
+  const limit = compact
+    ? Math.min(MAX_TABS, Math.max(1, Math.floor(room / COMPACT_TAB_PX)))
+    : MAX_TABS;
+  const openAt = tabs.findIndex((x) => x.thread.id === activeId);
+  const shown =
+    openAt >= limit ? [...tabs.slice(0, limit - 1), tabs[openAt]] : tabs.slice(0, limit);
+  const rest = tabs.filter((x) => !shown.includes(x));
   const statusAvailable = !!onShowStatus && tasks.length > 0;
   const overflowNeeded =
     rest.length > 0 || closed.length > 0 || statusAvailable || !!(canUndo && onUndo);
@@ -695,74 +800,86 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
     index: number,
     selected: boolean,
     thread: ChatThread | null
-  ) => (
-    <div key={id} className="group relative flex shrink-0 items-center">
-      {renaming === id ? (
-        <div className="flex items-center gap-1 px-1">
-          <RenameField thread={thread!} onDone={rename(id)} />
-        </div>
-      ) : (
-        <button
-          type="button"
-          role="tab"
-          aria-selected={selected}
-          tabIndex={selected ? 0 : -1}
-          data-thread-tab={id}
-          ref={(el) => {
-            tabRefs.current[index] = el;
-          }}
-          onClick={() => onSelect(id === 'main' ? null : id)}
-          onDoubleClick={() => thread && setRenaming(id)}
-          onContextMenu={(e) => {
-            if (!thread) return;
-            e.preventDefault();
-            setMenuAt({
-              thread,
-              at: clampMenuPosition(e.clientX, e.clientY, MENU_W, 40, innerWidth, innerHeight),
-            });
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowRight') {
+  ) => {
+    // a narrow strip shows the state as a symbol: the words go to the name and the title
+    const words = compact && state ? stateWords(state, t) : null;
+    const named = words ? `${label} – ${words}` : undefined;
+    return (
+      <div key={id} className="group relative flex shrink-0 items-center">
+        {renaming === id ? (
+          <div className="flex items-center gap-1 px-1">
+            <RenameField thread={thread!} onDone={rename(id)} />
+          </div>
+        ) : (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            tabIndex={selected ? 0 : -1}
+            data-thread-tab={id}
+            ref={(el) => {
+              tabRefs.current[index] = el;
+            }}
+            title={named}
+            aria-label={named}
+            onClick={() => onSelect(id === 'main' ? null : id)}
+            onDoubleClick={() => thread && setRenaming(id)}
+            onContextMenu={(e) => {
+              if (!thread) return;
               e.preventDefault();
-              move(index, 1);
-            } else if (e.key === 'ArrowLeft') {
-              e.preventDefault();
-              move(index, -1);
-            }
-          }}
-          className={`flex max-w-[16rem] items-center gap-1.5 rounded-t-md px-2 py-1 text-xs ${focusRing} ${
-            selected
-              ? 'border-b-2 border-blue-400 bg-gray-800/70 text-gray-100'
-              : 'text-gray-400 hover:bg-gray-800/60 hover:text-gray-200'
-          }`}
-        >
-          <MessageSquare size={12} aria-hidden className="shrink-0 text-blue-300" />
-          <span className="min-w-0 truncate">{label}</span>
-          {state && (
-            <TabState need={state.need} noAnswerAt={state.noAnswerAt} unread={state.unread} />
-          )}
-        </button>
-      )}
-      {renaming !== id && thread && (
-        <ThreadMenu
-          items={{
-            onRename: () => setRenaming(id),
-            onClose: () => onClose(id, true),
-            onShowStatus:
-              thread.binding && onShowStatus ? () => onShowStatus(thread.binding!) : undefined,
-          }}
-          className="absolute right-0 top-0.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100"
-          at={menuAt?.thread.id === id ? menuAt.at : null}
-          onAt={(at) => {
-            setMenuAt(at ? { thread, at } : null);
-          }}
-        />
-      )}
-    </div>
-  );
+              setMenuAt({
+                thread,
+                at: clampMenuPosition(e.clientX, e.clientY, MENU_W, 40, innerWidth, innerHeight),
+              });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                move(index, 1);
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                move(index, -1);
+              }
+            }}
+            className={`flex ${compact ? 'max-w-[11rem]' : 'max-w-[16rem]'} items-center gap-1.5 rounded-t-md px-2 py-1 text-xs ${focusRing} ${
+              selected
+                ? 'border-b-2 border-blue-400 bg-gray-800/70 text-gray-100'
+                : 'text-gray-400 hover:bg-gray-800/60 hover:text-gray-200'
+            }`}
+          >
+            <MessageSquare size={12} aria-hidden className="shrink-0 text-blue-300" />
+            <span className="min-w-0 truncate">{label}</span>
+            {state && (
+              <TabState
+                need={state.need}
+                noAnswerAt={state.noAnswerAt}
+                unread={state.unread}
+                compact={compact}
+              />
+            )}
+          </button>
+        )}
+        {renaming !== id && thread && (
+          <ThreadMenu
+            items={{
+              onRename: () => setRenaming(id),
+              onClose: () => onClose(id, true),
+              onShowStatus:
+                thread.binding && onShowStatus ? () => onShowStatus(thread.binding!) : undefined,
+            }}
+            className="absolute right-0 top-0.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100"
+            at={menuAt?.thread.id === id ? menuAt.at : null}
+            onAt={(at) => {
+              setMenuAt(at ? { thread, at } : null);
+            }}
+          />
+        )}
+      </div>
+    );
+  };
 
   return (
-    <div className="relative shrink-0 border-b border-gray-800 bg-gray-900/40">
+    <div ref={stripRef} className="relative shrink-0 border-b border-gray-800 bg-gray-900/40">
       {status === 'loading' && (
         <div
           role="status"
@@ -807,7 +924,20 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
         {overflowNeeded && (
           <button
             type="button"
-            onClick={() => setOverflow((o) => !o)}
+            ref={overflowButton}
+            onClick={(e) => {
+              if (overflow) return closeOverflow();
+              const r = e.currentTarget.getBoundingClientRect();
+              const at = clampMenuPosition(
+                r.right - OVERFLOW_W,
+                r.bottom + 4,
+                OVERFLOW_W,
+                40,
+                innerWidth,
+                innerHeight
+              );
+              setOverflowAt({ ...at, maxHeight: Math.max(120, innerHeight - at.top - 8) });
+            }}
             aria-haspopup="menu"
             aria-expanded={overflow}
             data-thread-overflow
@@ -844,87 +974,110 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
           }}
         />
       )}
-      {overflow && (
-        <div
-          role="menu"
-          aria-label={t.allThreads(all)}
-          data-thread-overflow-menu
-          className="absolute left-2 top-full z-30 max-h-[60%] w-72 overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40"
-        >
-          {[...rest.map((s) => s.thread), ...closed].map((thread) => (
-            <div key={thread.id} className="flex items-center gap-1 px-2">
-              <button
-                role="menuitem"
-                type="button"
-                tabIndex={-1}
-                onClick={() => {
-                  setOverflow(false);
-                  if (thread.closed) onClose(thread.id, false);
-                  else onSelect(thread.id);
-                }}
-                className="min-w-0 flex-1 truncate px-1.5 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
-              >
-                {threadName(thread)}
-              </button>
-              {thread.closed && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOverflow(false);
-                    onClose(thread.id, false);
-                  }}
-                  className={smallBtn}
-                >
-                  {t.reopenThread}
-                </button>
+      {overflowAt &&
+        createPortal(
+          <div className="agents-ui">
+            <div
+              ref={overflowMenu}
+              role="menu"
+              aria-label={t.allThreads(all)}
+              data-thread-overflow-menu
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+                e.preventDefault();
+                const items = [
+                  ...(overflowMenu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
+                    []),
+                ];
+                const i = items.indexOf(document.activeElement as HTMLElement);
+                items[
+                  (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+                ]?.focus();
+              }}
+              style={{
+                left: overflowAt.left,
+                top: overflowAt.top,
+                width: OVERFLOW_W,
+                maxHeight: overflowAt.maxHeight,
+              }}
+              className="fixed z-50 overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40"
+            >
+              {[...rest.map((s) => s.thread), ...closed].map((thread) => (
+                <div key={thread.id} className="flex items-center gap-1 px-2">
+                  <button
+                    role="menuitem"
+                    type="button"
+                    tabIndex={-1}
+                    onClick={() => {
+                      setOverflowAt(null);
+                      if (thread.closed) onClose(thread.id, false);
+                      else onSelect(thread.id);
+                    }}
+                    className="min-w-0 flex-1 truncate px-1.5 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
+                  >
+                    {threadName(thread)}
+                  </button>
+                  {thread.closed && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOverflowAt(null);
+                        onClose(thread.id, false);
+                      }}
+                      className={smallBtn}
+                    >
+                      {t.reopenThread}
+                    </button>
+                  )}
+                </div>
+              ))}
+              {statusAvailable && (
+                <div className="border-t border-gray-800 py-1 text-xs">
+                  <div className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-gray-400">
+                    <Layers size={11} aria-hidden className="shrink-0" />
+                    {t.statusList}
+                  </div>
+                  {tasks.map((x) => (
+                    <button
+                      key={`${x.project}/${x.task}`}
+                      role="menuitem"
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => {
+                        setOverflowAt(null);
+                        onShowStatus?.({ project: x.project, task: x.task });
+                      }}
+                      className="block w-full px-3 py-1.5 text-left hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
+                    >
+                      <span className="block truncate text-sm text-gray-200">{x.title}</span>
+                      <span className="mt-0.5 block truncate text-[11px] text-gray-500">
+                        {x.projectName}
+                        {x.state && ` · ${t.taskState(x.state)}`}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               )}
-            </div>
-          ))}
-          {statusAvailable && (
-            <div className="border-t border-gray-800 py-1 text-xs">
-              <div className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-gray-400">
-                <Layers size={11} aria-hidden className="shrink-0" />
-                {t.statusList}
-              </div>
-              {tasks.map((x) => (
+              {canUndo && onUndo && (
                 <button
-                  key={`${x.project}/${x.task}`}
                   role="menuitem"
                   type="button"
                   tabIndex={-1}
                   onClick={() => {
-                    setOverflow(false);
-                    onShowStatus?.({ project: x.project, task: x.task });
+                    setOverflowAt(null);
+                    onUndo();
                   }}
-                  className="block w-full px-3 py-1.5 text-left hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
+                  title={t.undoTidyTitle}
+                  className="flex w-full items-center gap-2 border-t border-gray-800 px-3 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
                 >
-                  <span className="block truncate text-sm text-gray-200">{x.title}</span>
-                  <span className="mt-0.5 block truncate text-[11px] text-gray-500">
-                    {x.projectName}
-                    {x.state && ` · ${t.taskState(x.state)}`}
-                  </span>
+                  <Undo2 size={12} aria-hidden />
+                  {t.undoTidy}
                 </button>
-              ))}
+              )}
             </div>
-          )}
-          {canUndo && onUndo && (
-            <button
-              role="menuitem"
-              type="button"
-              tabIndex={-1}
-              onClick={() => {
-                setOverflow(false);
-                onUndo();
-              }}
-              title={t.undoTidyTitle}
-              className="flex w-full items-center gap-2 border-t border-gray-800 px-3 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
-            >
-              <Undo2 size={12} aria-hidden />
-              {t.undoTidy}
-            </button>
-          )}
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

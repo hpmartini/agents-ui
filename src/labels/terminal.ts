@@ -318,6 +318,7 @@ export interface TerminalLabels {
   tabWaitingForYou: string;
   tabQueued: string;
   tabNoAnswer: (minutes: number) => string;
+  tabNoAnswerShort: (minutes: number) => string;
   tabWorking: string;
   tabUnread: string;
   allThreads: (count: number) => string;
@@ -688,6 +689,7 @@ export const terminalEn: TerminalLabels = {
   tabWaitingForYou: 'Waiting for you',
   tabQueued: 'Queued',
   tabNoAnswer: (minutes) => `No answer · ${minutes}m`,
+  tabNoAnswerShort: (minutes) => `${minutes}m`,
   tabWorking: 'Working',
   tabUnread: 'Unread',
   allThreads: (count) => `All threads (${count})`,
@@ -1076,6 +1078,7 @@ export const terminalDe: TerminalLabels = {
   tabWaitingForYou: 'Wartet auf dich',
   tabQueued: 'In der Warteschlange',
   tabNoAnswer: (minutes) => `Keine Antwort · ${minutes} Min.`,
+  tabNoAnswerShort: (minutes) => `${minutes} Min.`,
   tabWorking: 'Arbeitet',
   tabUnread: 'Ungelesen',
   allThreads: (count) => `Alle Threads (${count})`,
