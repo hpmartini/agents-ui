@@ -34,7 +34,7 @@ import {
   type ThreadNeed,
 } from '../../../utils/chatThreads';
 import { clampMenuPosition } from '../../../utils/menuPosition';
-import { ChatItemView, UserMessage, type ChatQuote } from './ChatMessages';
+import { ChatItemView, ChatTagsContext, UserMessage, type ChatQuote } from './ChatMessages';
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-blue-400';
 const smallBtn = `inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-gray-400 hover:bg-gray-800 hover:text-white ${focusRing}`;
@@ -232,13 +232,15 @@ export function threadTabState(input: {
   workingHere: boolean;
   /** messages wait in the queue of the thread */
   queued: number;
+  /** the tags of the session's threads (a reply of a tag alone is none) */
+  tags?: ReadonlySet<string>;
 }): ThreadTabState {
-  const { thread, items, questionHere, workingHere, queued } = input;
+  const { thread, items, questionHere, workingHere, queued, tags } = input;
   return {
     thread,
-    need: threadNeed({ questionHere, workingHere, items, readAt: thread.readAt, queued }),
-    noAnswerAt: noAnswerSince(items),
-    unread: unreadCount(items, thread.readAt),
+    need: threadNeed({ questionHere, workingHere, items, readAt: thread.readAt, queued, tags }),
+    noAnswerAt: noAnswerSince(items, tags),
+    unread: unreadCount(items, thread.readAt, tags),
   };
 }
 
@@ -527,7 +529,7 @@ export const ThreadMarkerRow: React.FC<{
   onOpen: () => void;
 }> = ({ thread, items, onOpen }) => {
   const t = useLabels().terminal;
-  const unread = unreadCount(items, thread.readAt);
+  const unread = unreadCount(items, thread.readAt, React.useContext(ChatTagsContext));
   return (
     <button
       type="button"

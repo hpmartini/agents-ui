@@ -912,10 +912,11 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             questionHere: questionOwner === thread.id,
             workingHere: busy && lastThread === thread.id,
             queued: heldByTab.get(thread.id)?.length ?? 0,
+            tags,
           })
         )
       ),
-    [tabThreads, routed.byThread, questionOwner, lastThread, busy, heldByTab]
+    [tabThreads, routed.byThread, questionOwner, lastThread, busy, heldByTab, tags]
   );
   // Read what the open thread shows, while the pane is on screen
   const { update: updateThread } = threads;
@@ -1379,7 +1380,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                       model={state.model}
                       live={isLive}
                       origin={openThread?.origin}
-                      noAnswerAt={noAnswerSince(threadItems)}
+                      noAnswerAt={noAnswerSince(threadItems, tags)}
                       held={openId ? heldByTab.get(openId) : undefined}
                     />
                     {workingCard && openThread && lastThread === openThread.id && (

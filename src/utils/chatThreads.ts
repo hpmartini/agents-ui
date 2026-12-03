@@ -229,14 +229,21 @@ const sameAgent = (linked: string, sender: string) => {
  * it would be an empty bubble (the host writes no entry for it either).
  */
 const answerHasContent = (a: ChatAnswer, tags: ReadonlySet<string>) =>
-  a.parts.some((p) => p.streaming || p.blocks.some((b) => b?.type === 'tool')) ||
+  a.parts.some(
+    (p) => p.streaming || p.blocks.some((b) => b?.type === 'tool' || b?.type === 'thinking')
+  ) ||
   stripTag(answerText(a), tags).trim() !== '' ||
   (a.result !== null && !a.result.ok);
 
-/** A reply the user reads: text, a failure, or a turn still writing; tool steps alone are none */
-const isReply = (a: ChatAnswer) =>
+const NO_TAGS: ReadonlySet<string> = new Set();
+
+/**
+ * A reply the user reads: text without the routing tag (the renderer strips it), a failure, or a
+ * turn still writing; tool steps and thinking alone are none
+ */
+const isReply = (a: ChatAnswer, tags: ReadonlySet<string>) =>
   a.parts.some((p) => p.streaming) ||
-  answerText(a).trim() !== '' ||
+  stripTag(answerText(a), tags).trim() !== '' ||
   (a.result !== null && !a.result.ok);
 
 /** Thread of one chat item, null when it stays in the main chat */
@@ -417,10 +424,10 @@ export function routeThreads(
 }
 
 /** Answers and worker messages of a thread after `readAt`; own prompts never count */
-export const unreadCount = (items: ChatItem[], readAt: number) =>
+export const unreadCount = (items: ChatItem[], readAt: number, tags = NO_TAGS) =>
   items.filter(
     (i) =>
-      ((i.kind === 'answer' && isReply(i)) || (i.kind === 'user' && agentMessage(i.text))) &&
+      ((i.kind === 'answer' && isReply(i, tags)) || (i.kind === 'user' && agentMessage(i.text))) &&
       (itemTime(i) ?? 0) > readAt
   ).length;
 
@@ -429,12 +436,12 @@ export const unreadCount = (items: ChatItem[], readAt: number) =>
  * and nobody answered. A message of another agent is no own message; a prompt that is not sent
  * yet asks nothing. Null when every own message has an answer after it.
  */
-export function noAnswerSince(items: ChatItem[]): number | null {
+export function noAnswerSince(items: ChatItem[], tags = NO_TAGS): number | null {
   let asked = -1;
   let askedAt: number | null = null;
   let answered = -1;
   items.forEach((item, i) => {
-    if (item.kind === 'answer' && isReply(item)) answered = i;
+    if (item.kind === 'answer' && isReply(item, tags)) answered = i;
     else if (item.kind === 'user' && !agentMessage(item.text) && item.ts !== undefined) {
       asked = i;
       askedAt = item.ts;
@@ -461,16 +468,19 @@ export function threadNeed(input: {
   readAt?: number | null;
   /** How many messages wait in the queue */
   queued: number;
+  /** The tags of the session's threads: a reply of a tag alone is none */
+  tags?: ReadonlySet<string>;
 }): ThreadNeed | null {
   if (input.questionHere) return 'question';
   if (input.queued > 0) return 'queued';
   // a running turn of the thread means the own message is being answered
   if (input.workingHere) return 'working';
-  if (noAnswerSince(input.items) !== null) return 'no-answer';
+  if (noAnswerSince(input.items, input.tags) !== null) return 'no-answer';
   const readAt = input.readAt;
   if (readAt === undefined || readAt === null) return null;
   const unread = input.items.some(
-    (item) => item.kind === 'answer' && isReply(item) && (itemTime(item) ?? 0) > readAt
+    (item) =>
+      item.kind === 'answer' && isReply(item, input.tags ?? NO_TAGS) && (itemTime(item) ?? 0) > readAt
   );
   return unread ? 'unread' : null;
 }
