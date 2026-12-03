@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ChatThreadList, ChatThreadTask } from '../../../transport';
-import { type ChatCommand, type ChatItem, type ChatSubmitKey } from '../../../utils/chatEvents';
-import { type ChatThread } from '../../../utils/chatThreads';
+import type { ChatItem } from '../../../utils/chatEvents';
+import { type ChatThread, type ChatThreadMarker, type ThreadNeed } from '../../../utils/chatThreads';
 import { type ChatQuote } from './ChatMessages';
 export type ThreadsStatus = 'loading' | 'ready' | 'error';
 /** Threads of the pane's session from the host; `orchestrator` null: no threads for it */
@@ -80,6 +80,42 @@ type ThreadNameParts = ChatThread['name'];
  * keeps the project. null for an empty name (cancel)
  */
 export declare function parseThreadName(text: string, was: ThreadNameParts): ThreadNameParts | null;
+/** What a tab of a thread shows: its state and what is waiting for the user */
+export interface ThreadTabState {
+    thread: ChatThread;
+    /** what the thread needs from the user (question, queued, no-answer, working, unread) */
+    need: ThreadNeed | null;
+    /** ms of the own message that no answer follows */
+    noAnswerAt: number | null;
+    /** answers and worker messages after readAt */
+    unread: number;
+}
+/**
+ * The state of one thread's tab: what it needs from the user, how long its own message waits
+ * without an answer, and how many messages the user has not read.
+ */
+export declare function threadTabState(input: {
+    thread: ChatThread;
+    /** the messages of the thread */
+    items: ChatItem[];
+    /** the agent asks the user in this thread */
+    questionHere: boolean;
+    /** a turn of the thread runs right now */
+    workingHere: boolean;
+    /** messages wait in the queue of the thread */
+    queued: number;
+}): ThreadTabState;
+/**
+ * The tabs in the order they ask for attention: what waits for the user first, the rest in the
+ * order they were created.
+ */
+export declare function sortThreadTabs(tabs: ThreadTabState[]): ThreadTabState[];
+/** The actions of a thread: rename it, close it, and show its status task */
+export interface ThreadMenuItems {
+    onRename: () => void;
+    onClose?: () => void;
+    onShowStatus?: () => void;
+}
 /** The quote a reply will carry, above a composer */
 export declare const QuoteChip: React.FC<{
     quote: ChatQuote;
@@ -91,40 +127,24 @@ export declare const ThreadMarkerRow: React.FC<{
     items: ChatItem[];
     onOpen: () => void;
 }>;
-export declare const THREAD_COMPOSER_HEIGHT_KEY = "devOrbitChatThreadComposerHeight";
-/**
- * Composer of the open thread: the main chat's composer (send key from the settings, height grip,
- * `/` commands and skills, `@` files) plus quote, images and files. A command goes out without
- * the tag line (ChatPane `sendInThread`).
- */
-export declare const ThreadComposer: React.FC<{
-    chatId: string | null;
-    submitKey: ChatSubmitKey;
-    /** The thread's sent messages, oldest first (Arrow up walks them) */
-    history: string[];
-    agents: {
-        name: string;
-        description: string;
-    }[];
-    /** The chat's commands and skills, as the main composer lists them */
-    commands: ChatCommand[];
-    quote: ChatQuote | null;
-    onClearQuote: () => void;
-    onSend: (text: string, files: File[]) => Promise<boolean>;
-    disabled?: boolean;
-    /** Focus the input when this changes (thread opened, quote added, panel maximised) */
-    focusKey?: unknown;
-    /** The open thread (its unsent text survives hiding the panel) */
-    draftKey?: string | null;
-}>;
-export interface ThreadsPanelProps {
+export type StatusTask = {
+    project: string;
+    task: string;
+};
+export declare const DRAFT_THREAD = "draft";
+export interface ThreadTabsProps {
     status: ThreadsStatus;
-    threads: ChatThread[];
+    /** the threads that get a tab, in the order they ask for attention */
+    tabs: ThreadTabState[];
+    /** the closed threads (they live in the overflow menu) */
+    closed: ChatThread[];
+    /** the report tasks of the host (the status list of the overflow menu) */
     tasks: ChatThreadTask[];
-    byThread: Map<string, ChatItem[]>;
-    /** Open thread id; `DRAFT_THREAD` for a thread without task before its first message */
-    openId: string | null;
-    onOpen: (id: string | null) => void;
+    /** the open tab: null = the main chat */
+    activeId: string | null;
+    /** a thread without a task is being written (its tab is a draft) */
+    draft: boolean;
+    onSelect: (id: string | null) => void;
     onRetry: () => void;
     onNewTask: (task: {
         project: string;
@@ -132,46 +152,47 @@ export interface ThreadsPanelProps {
     }) => void;
     onNewFree: () => void;
     onClose: (id: string, closed: boolean) => void;
-    /** New display name of a thread (its tag, and so its routing, stays) */
     onRename: (id: string, name: ThreadNameParts) => void;
-    /** Messages and composer of the open thread (null: the draft) */
-    renderThread: (thread: ChatThread | null) => React.ReactNode;
-    /** Over the whole pane, the main chat hidden */
-    maximized: boolean;
-    onMaximize: (maximized: boolean) => void;
-    /** Hide the whole panel (the pane header's threads button shows it again) */
-    onHide: () => void;
-    /** A tidy-up of the orchestrator can be undone */
+    /** a tidy-up of the orchestrator can be undone */
     canUndo?: boolean;
     /** Undo the last tidy-up; absent when the host cannot */
     onUndo?: () => void;
-    /**
-     * Details of a report task from the host (its Status view); without it no Status list and no
-     * "Show in Status" in a bound thread
-     */
+    /** the host shows the details of a report task */
     onShowStatus?: (task: StatusTask) => void;
-    /** The task whose details `statusView` shows (null: the host's whole status) */
-    statusTask?: StatusTask | null;
-    /** Host view in the main area in place of the open thread (maximised panel) */
-    statusView?: React.ReactNode;
-    /** Back from `statusView` to the thread (Esc, Back) */
-    onCloseStatus?: () => void;
 }
-export type StatusTask = {
-    project: string;
-    task: string;
-};
-export declare const THREADS_SIDEBAR_KEY = "agents-ui:threads-sidebar";
-/** Mod+Shift+M: maximise or restore the threads panel of the active pane */
-export declare const isThreadsMaxKey: (e: {
-    code: string;
-    shiftKey: boolean;
-    altKey: boolean;
-    metaKey: boolean;
-    ctrlKey: boolean;
-}) => boolean;
-export declare const THREADS_MAX_SHORTCUT: string;
-export declare const DRAFT_THREAD = "draft";
-/** Right panel of an orchestrator chat: its threads, below them the open one */
-export declare const ThreadsPanel: React.FC<ThreadsPanelProps>;
+/**
+ * The tabs of an orchestrator chat: the main chat first, then one tab per thread with its state.
+ * Threads that do not fit, the closed ones, the report tasks and the undo wait in the overflow
+ * menu.
+ */
+export declare const ThreadTabs: React.FC<ThreadTabsProps>;
+export interface ThreadLogProps {
+    /** the items of this log: the main chat (with its thread markers) or the messages of a thread */
+    items: (ChatItem | ChatThreadMarker)[];
+    /** the threads the markers name */
+    threads: ChatThread[];
+    /** the messages of every thread (the markers count them) */
+    byThread: Map<string, ChatItem[]>;
+    /** a marker in the main chat opens its thread */
+    onOpenThread: (threadId: string) => void;
+    showSteps: boolean;
+    harness: string;
+    model: string | null;
+    /** the answer that is written right now */
+    live?: (item: ChatItem) => boolean;
+    /** the request that opened the thread, above its messages */
+    origin?: ChatThread['origin'];
+    /** ms of the own message no answer follows: a note under it */
+    noAnswerAt?: number | null;
+    /** the messages the agent holds for this tab: queued bubbles at the end */
+    held?: {
+        id: string;
+        text: string;
+    }[];
+}
+/**
+ * The log of one tab: the main chat with its thread markers, or the messages of a thread below
+ * the request that opened it.
+ */
+export declare const ThreadLog: React.FC<ThreadLogProps>;
 export {};

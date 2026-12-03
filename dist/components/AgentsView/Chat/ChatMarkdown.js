@@ -52,7 +52,7 @@ const CodeBlock = ({ node }) => {
         ?.slice('language-'.length);
     const text = hastText(code).replace(/\n$/, '');
     const tokens = useMemo(() => highlight(text, language), [text, language]);
-    return (_jsxs("div", { className: "my-2.5 rounded-md border border-gray-800 bg-gray-950 overflow-hidden", children: [_jsxs("div", { className: "flex items-center gap-2 h-7 pl-3 pr-1 border-b border-gray-800 bg-gray-900/70", children: [_jsx("span", { className: "font-mono text-[11px] text-gray-400", children: language || 'text' }), _jsx(CopyButton, { text: text, className: "ml-auto" })] }), _jsx("pre", { className: "p-3 overflow-x-auto text-xs leading-relaxed text-gray-200", children: _jsx("code", { className: `font-mono${language ? ` language-${language}` : ''}`, children: tokens.map((t, i) => t.kind ? (_jsx("span", { className: TOKEN_CLASS[t.kind], "data-token": t.kind, children: t.text }, i)) : (t.text)) }) })] }));
+    return (_jsxs("div", { className: "my-2.5 w-fit max-w-full rounded-md border border-gray-800 bg-gray-950 overflow-hidden", children: [_jsxs("div", { className: "flex items-center gap-2 h-7 pl-3 pr-1 border-b border-gray-800 bg-gray-900/70", children: [_jsx("span", { className: "font-mono text-[11px] text-gray-400", children: language || 'text' }), _jsx(CopyButton, { text: text, className: "ml-auto" })] }), _jsx("pre", { className: "p-3 overflow-x-auto text-xs leading-relaxed text-gray-200", children: _jsx("code", { className: `font-mono${language ? ` language-${language}` : ''}`, children: tokens.map((t, i) => t.kind ? (_jsx("span", { className: TOKEN_CLASS[t.kind], "data-token": t.kind, children: t.text }, i)) : (t.text)) }) })] }));
 };
 /**
  * Inline code naming a file: Cmd/Ctrl-click opens it in VS Code, with Shift in its default app
@@ -107,24 +107,29 @@ const TaskBox = ({ checked, type, }) => {
     const t = useLabels().terminal;
     return type === 'checkbox' ? (_jsx("input", { type: "checkbox", checked: !!checked, readOnly: true, disabled: true, "aria-label": checked ? t.taskDone : t.taskOpen, className: "mt-[0.3em] shrink-0 accent-blue-500" })) : null;
 };
-/** GFM rendered with Tailwind classes (no typography plugin in this app) */
+/**
+ * GFM rendered with Tailwind classes (no typography plugin in this app).
+ *
+ * Reading width: prose is capped at 60ch of the body text (14px). `ch` scales with the
+ * element's own font size, so the headings get fewer ch to end at the same column edge.
+ */
 const components = {
-    h1: ({ node: _n, ...p }) => (_jsx("h1", { className: "text-lg font-semibold text-gray-50 mt-5 mb-2 leading-snug", ...p })),
-    h2: ({ node: _n, ...p }) => (_jsx("h2", { className: "text-base font-semibold text-gray-50 mt-5 mb-2 pb-1 border-b border-gray-800 leading-snug", ...p })),
-    h3: ({ node: _n, ...p }) => (_jsx("h3", { className: "text-sm font-semibold text-gray-100 mt-4 mb-1.5", ...p })),
-    h4: ({ node: _n, ...p }) => _jsx("h4", { className: "text-sm font-medium text-gray-200 mt-3 mb-1", ...p }),
+    h1: ({ node: _n, ...p }) => (_jsx("h1", { className: "text-lg font-semibold text-gray-50 mt-5 mb-2 leading-snug max-w-[47ch]", ...p })),
+    h2: ({ node: _n, ...p }) => (_jsx("h2", { className: "text-base font-semibold text-gray-50 mt-5 mb-2 pb-1 border-b border-gray-800 leading-snug max-w-[53ch]", ...p })),
+    h3: ({ node: _n, ...p }) => (_jsx("h3", { className: "text-sm font-semibold text-gray-100 mt-4 mb-1.5 max-w-[60ch]", ...p })),
+    h4: ({ node: _n, ...p }) => (_jsx("h4", { className: "text-sm font-medium text-gray-200 mt-3 mb-1 max-w-[60ch]", ...p })),
     img: MarkdownImage,
-    p: ({ node: _n, ...p }) => _jsx("p", { className: "my-2 leading-relaxed", ...p }),
+    p: ({ node: _n, ...p }) => (_jsx("p", { className: "my-2 leading-relaxed max-w-[60ch]", ...p })),
     ul: ({ node: _n, className, ...p }) => (_jsx("ul", { className: className?.includes('contains-task-list')
-            ? 'my-2 pl-1 space-y-0.5'
-            : 'my-2 pl-5 list-disc space-y-0.5 marker:text-gray-500', ...p })),
-    ol: ({ node: _n, ...p }) => (_jsx("ol", { className: "my-2 pl-6 list-decimal space-y-0.5 marker:text-gray-500", ...p })),
+            ? 'my-2 pl-1 space-y-0.5 max-w-[60ch]'
+            : 'my-2 pl-5 list-disc space-y-0.5 marker:text-gray-500 max-w-[60ch]', ...p })),
+    ol: ({ node: _n, ...p }) => (_jsx("ol", { className: "my-2 pl-6 list-decimal space-y-0.5 marker:text-gray-500 max-w-[60ch]", ...p })),
     li: ({ node: _n, className, ...p }) => (_jsx("li", { className: className?.includes('task-list-item') ? 'list-none flex items-start gap-2' : 'pl-0.5', ...p })),
     input: TaskBox,
     a: Link,
-    blockquote: ({ node: _n, ...p }) => (_jsx("blockquote", { className: "my-2 pl-3 border-l-2 border-gray-700 text-gray-300", ...p })),
-    hr: () => _jsx("hr", { className: "my-4 border-gray-800" }),
-    table: ({ node: _n, ...p }) => (_jsx("div", { className: "my-2.5 overflow-x-auto rounded-md border border-gray-800", children: _jsx("table", { className: "w-full text-xs border-collapse", ...p }) })),
+    blockquote: ({ node: _n, ...p }) => (_jsx("blockquote", { className: "my-2 pl-3 border-l-2 border-gray-700 text-gray-300 max-w-[60ch]", ...p })),
+    hr: () => _jsx("hr", { className: "my-4 border-gray-800 max-w-[60ch]" }),
+    table: ({ node: _n, ...p }) => (_jsx("div", { className: "my-2.5 w-fit max-w-full overflow-x-auto rounded-md border border-gray-800", children: _jsx("table", { className: "w-max text-xs border-collapse", ...p }) })),
     thead: ({ node: _n, ...p }) => _jsx("thead", { className: "bg-gray-900", ...p }),
     tr: ({ node: _n, ...p }) => (_jsx("tr", { className: "border-b border-gray-800 last:border-b-0 even:bg-gray-900/40", ...p })),
     th: ({ node: _n, style, ...p }) => (_jsx("th", { className: "px-2.5 py-1.5 text-left font-medium text-gray-200 whitespace-nowrap", style: style, ...p })),

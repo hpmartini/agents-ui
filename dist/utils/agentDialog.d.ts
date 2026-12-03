@@ -1,4 +1,4 @@
-export type DialogRole = 'option' | 'other' | 'submit' | 'deny';
+export type DialogRole = 'option' | 'other' | 'text' | 'submit' | 'deny';
 export interface DialogOption {
     label: string;
     description?: string;

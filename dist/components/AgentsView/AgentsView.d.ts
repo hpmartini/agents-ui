@@ -70,6 +70,11 @@ export interface AgentsViewProps {
 /** New task: Cmd+N on macOS (also in a terminal), Ctrl+N elsewhere outside a terminal (the shell's there) */
 export declare function isNewTaskKey(e: KeyboardEvent): boolean;
 /**
+ * The next agent that needs you: the plain N key (#rd-rail). It stays out of text fields, selects,
+ * editable elements and terminals, where the key types.
+ */
+export declare function isNextNeedsYouKey(e: KeyboardEvent): boolean;
+/**
  * Browser counterpart of `claude agents`: session list, dispatch input, peek panel
  * and attached sessions in tabs / tiles.
  */

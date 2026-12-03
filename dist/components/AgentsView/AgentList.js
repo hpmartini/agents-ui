@@ -1,9 +1,9 @@
-import { jsx as _jsx, Fragment as _Fragment, jsxs as _jsxs } from "react/jsx-runtime";
+import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clampMenuPosition } from '../../utils/menuPosition';
 import { AppWindow, ArrowDown, ArrowUp, Bookmark, ChevronDown, ChevronRight, ChevronsDownUp, CircleDot, CircleStop, Code2, Copy, ExternalLink, Eye, FolderOpen, GitBranch, GitBranchPlus, Kanban, MessageSquarePlus, MoreHorizontal, Network, Pencil, Pin, RotateCcw, Send, Settings, Smartphone, SquareTerminal, Star, Timer, Trash2, } from 'lucide-react';
 import { DEFAULT_AGENT_CARD_FIELDS } from '../../types';
-import { stateGlyph, sessionAgeMs, formatAge, dirName, displayRepo, cardSlots, CARD_ELEMENTS, isWorkflowSession, parseWorkflowName, workflowIssue, sessionHarness, harnessLabel, appOriginLabel, isOrchestrator, orchestratorRole, ORCHESTRATORS_GROUP_KEY, } from '../../utils/agentSessions';
+import { stateGlyph, statusLineText, sessionAgeMs, formatAge, dirName, displayRepo, cardSlots, parseWorkflowName, workflowIssue, sessionHarness, harnessLabel, appOriginLabel, isOrchestrator, orchestratorRole, ORCHESTRATORS_GROUP_KEY, } from '../../utils/agentSessions';
 import { FAVORITES_GROUP_KEY, groupNeighbour } from '../../hooks/useRailPreferences';
 import { IssuePill, PrPill, ServerLinks, SubagentsBadge } from './SessionLinks';
 import { CacheBadge } from './CacheBadge';
@@ -137,12 +137,12 @@ export const AgentList = ({ items, selectedIndex, onSelectIndex, onActivate, onT
         // eslint-disable-next-line react-hooks/exhaustive-deps -- only a selection change counts
     }, [selectedId]);
     const comfortable = cardDensity === 'comfortable';
-    // One width for the whole list so names stay aligned; wide only when some card fills the column
-    const leftElements = CARD_ELEMENTS.filter(({ key }) => cardFields[key] === 'left').map(({ key }) => key);
-    const leftWide = leftElements.some((key) => key !== 'issue' && key !== 'pr') ||
-        items.some((item) => item.type === 'session' &&
-            ((leftElements.includes('issue') && isWorkflowSession(item.session, lookup)) ||
-                (leftElements.includes('pr') && item.session.links.length > 0)));
+    // The rail header counts the agents of the list and those that need you (#rd-rail)
+    const railCount = items.reduce((n, item) => n + (item.type === 'group' ? item.group.sessions.length + item.group.hidden.length : 0), 0);
+    const needsYouCount = items.reduce((n, item) => n +
+        (item.type === 'group' && item.group.key === 'needs-you'
+            ? item.group.sessions.length + item.group.hidden.length
+            : 0), 0);
     // Keep the selected row in view
     useEffect(() => {
         const el = listRef.current?.querySelector(`[data-nav-index="${selectedIndex}"]`);
@@ -370,7 +370,7 @@ export const AgentList = ({ items, selectedIndex, onSelectIndex, onActivate, onT
         : menuItem?.type === 'group'
             ? groupMenuActions(menuItem.group)
             : [];
-    return (_jsxs("div", { ref: listRef, className: "flex-1 overflow-y-auto overflow-x-hidden min-h-0 thin-scrollbar", children: [top, _jsxs("div", { className: "p-2 space-y-2", role: "listbox", "aria-label": t.agentSessions, children: [items.length === 0 && (_jsx("div", { className: "px-4 py-8 text-sm text-gray-400 text-center", children: filtered ? (t.noFilterMatch) : (_jsxs(_Fragment, { children: [t.noSessions[0], _jsx("kbd", { className: "kbd", children: "Ctrl/Cmd+P" }), t.noSessions[1]] })) })), clusters.map((cluster, clusterIndex) => {
+    return (_jsxs("div", { ref: listRef, className: "flex-1 overflow-y-auto overflow-x-hidden min-h-0 thin-scrollbar", children: [_jsxs("div", { className: "flex items-center gap-2 px-3 pt-2 pb-1 text-xs", children: [_jsx("span", { className: "font-semibold text-gray-200", children: t.railHeading }), _jsx("span", { className: "tabular-nums text-gray-500", children: railCount }), needsYouCount > 0 && (_jsxs("span", { className: "ml-auto flex items-center gap-1.5 text-[11px] text-gray-500", children: [_jsx("kbd", { className: "kbd", children: "N" }), t.railNextNeedsYou] }))] }), top, _jsxs("div", { className: "p-2 space-y-2", role: "listbox", "aria-label": t.agentSessions, children: [items.length === 0 && (_jsx("div", { className: "px-4 py-8 text-sm text-gray-400 text-center", children: filtered ? (t.noFilterMatch) : (_jsxs(_Fragment, { children: [t.noSessions[0], _jsx("kbd", { className: "kbd", children: "Ctrl/Cmd+P" }), t.noSessions[1]] })) })), clusters.map((cluster, clusterIndex) => {
                         // Drop indicator: a line in the gap where the dragged group lands (it takes the target's slot)
                         const head = items[cluster[0]];
                         const headKey = head?.type === 'group' ? head.group.key : null;
@@ -475,11 +475,8 @@ export const AgentList = ({ items, selectedIndex, onSelectIndex, onActivate, onT
                                         const showProject = grouping !== 'project' || SYNTHETIC_GROUPS.has(item.group.key);
                                         const cacheWarning = isCacheWarning(ctx?.cache, now);
                                         const actions = rowActions(session);
-                                        const extra = session.state === 'blocked' && session.waitingFor
-                                            ? t.waitingShort(session.waitingFor)
-                                            : session.state === 'working' || session.kind === 'app'
-                                                ? session.detail
-                                                : null;
+                                        // The line under the state: what the agent does now (#rd-rail)
+                                        const statusText = statusLineText(session, t);
                                         const harness = sessionHarness(session);
                                         const appOrigin = appOriginLabel(session);
                                         const nodes = {
@@ -503,7 +500,7 @@ export const AgentList = ({ items, selectedIndex, onSelectIndex, onActivate, onT
                                                     .filter(Boolean)
                                                     .join('\n'), children: [repo.dirty && (_jsx("span", { className: "w-1.5 h-1.5 rounded-full bg-amber-400", "aria-label": t.uncommittedChangesLabel })), repo.ahead > 0 && (_jsxs("span", { className: "flex items-center", children: [_jsx(ArrowUp, { size: 9 }), repo.ahead] })), repo.behind > 0 && (_jsxs("span", { className: "flex items-center", children: [_jsx(ArrowDown, { size: 9 }), repo.behind] }))] })),
                                             metrics: ctx?.cache && !cacheCountdown(ctx.cache, now).expired && (_jsx(CacheBadge, { cache: ctx.cache })),
-                                            status: extra && _jsx("span", { className: "truncate min-w-0", children: extra }),
+                                            status: statusText ? (_jsx("span", { className: "min-w-0 line-clamp-2 [overflow-wrap:anywhere]", title: statusText, children: statusText })) : null,
                                             links: issueKeys
                                                 .filter((key) => key !== workflow?.key)
                                                 .map((key) => (_jsx(IssuePill, { issueKey: key, repoSlug: ctx?.repo?.slug, onOpen: onOpenIssue }, key))),
@@ -511,9 +508,9 @@ export const AgentList = ({ items, selectedIndex, onSelectIndex, onActivate, onT
                                             subagents: (ctx?.subagents.running || 0) > 0 && _jsx(SubagentsBadge, { ctx: ctx }),
                                         };
                                         const slot = cardSlots(cardFields, nodes, (node, key) => (_jsx(React.Fragment, { children: node }, key)));
-                                        // Compact: row 3 joins row 2
+                                        // Compact: row 3 joins row 2; the state line comes first (#rd-rail)
                                         const row2 = comfortable ? slot.row2 : [...slot.row2, ...slot.row3];
-                                        const row3 = comfortable ? slot.row3 : [];
+                                        const row3 = comfortable ? [...slot.row4, ...slot.row3] : slot.row4;
                                         const hasDetails = slot.details.length > 0;
                                         // Details open only via the chevron on the left
                                         const expanded = hasDetails && !!expandedSessionIds?.has(session.id);
@@ -560,9 +557,9 @@ export const AgentList = ({ items, selectedIndex, onSelectIndex, onActivate, onT
                                                         : ''}`, title: `${session.name}\n${session.id} · ${session.cwd}${session.waitingFor ? t.waitingForSuffix(session.waitingFor) : ''}`, children: [hasDetails ? (_jsx("button", { "aria-expanded": expanded, onClick: (e) => {
                                                         e.stopPropagation();
                                                         onToggleExpanded?.(session.id);
-                                                    }, onDoubleClick: (e) => e.stopPropagation(), className: "shrink-0 w-4 h-5 -mx-1 flex items-center justify-center text-gray-400 hover:text-white rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-cursor", "aria-label": t.toggleDetailsOf(expanded, session.name), title: expanded ? t.hideDetails : t.showDetails, children: expanded ? _jsx(ChevronDown, { size: 12 }) : _jsx(ChevronRight, { size: 12 }) })) : (_jsx("span", { className: "shrink-0 w-4 -mx-1", "aria-hidden": "true" })), _jsxs("div", { className: `${leftWide ? 'w-11' : 'w-4'} shrink-0 flex flex-col items-center gap-1 text-[10px]`, children: [_jsx("span", { className: `leading-5 text-sm ${glyph.className} ${glyph.animate ? 'animate-pulse motion-reduce:animate-none' : ''}`, "aria-hidden": "true", title: glyph.label, children: glyph.glyph }), slot.left] }), _jsxs("div", { className: "flex-1 min-w-0", children: [_jsxs("div", { className: "flex flex-wrap items-center gap-x-1.5 min-w-0 leading-5", children: [_jsxs("span", { className: "sr-only", children: [glyph.label, ": "] }), _jsx("span", { className: `min-w-0 [overflow-wrap:anywhere] ${highlightedId === session.id ? 'font-bold' : 'font-medium'}`, children: displayName }), isOrchestrator(session, orchestratorIds) && (_jsxs("span", { className: "shrink-0 flex items-center gap-0.5 leading-4 px-1 rounded border text-[10px] font-medium text-indigo-200 border-indigo-400/60 bg-indigo-400/10", title: t.orchestratorBadgeTitle, "data-testid": "orchestrator-badge", children: [_jsx(Network, { size: 9, "aria-hidden": true }), orchestratorRole(session, orchestratorRoles) ?? t.orchestrator] })), slot.title.length > 0 && (_jsx("span", { className: "flex items-center gap-1 shrink-0 text-[11px] text-gray-400", children: slot.title })), session.copies && session.copies.length > 0 && (_jsx("span", { className: "shrink-0 leading-4 px-1 rounded border text-[10px] font-medium text-amber-200 border-amber-400/60 bg-amber-400/10", title: `${t.copiesTitle}\n${session.copies
+                                                    }, onDoubleClick: (e) => e.stopPropagation(), className: "shrink-0 w-4 h-5 -mx-1 flex items-center justify-center text-gray-400 hover:text-white rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-cursor", "aria-label": t.toggleDetailsOf(expanded, session.name), title: expanded ? t.hideDetails : t.showDetails, children: expanded ? _jsx(ChevronDown, { size: 12 }) : _jsx(ChevronRight, { size: 12 }) })) : (_jsx("span", { className: "shrink-0 w-4 -mx-1", "aria-hidden": "true" })), _jsxs("div", { className: "flex-1 min-w-0", children: [_jsxs("div", { className: "flex flex-wrap items-center gap-x-1.5 min-w-0 leading-5", children: [_jsx("span", { className: `min-w-0 [overflow-wrap:anywhere] ${highlightedId === session.id ? 'font-bold' : 'font-medium'}`, children: displayName }), isOrchestrator(session, orchestratorIds) && (_jsxs("span", { className: "shrink-0 flex items-center gap-0.5 leading-4 px-1 rounded border text-[10px] font-medium text-indigo-200 border-indigo-400/60 bg-indigo-400/10", title: t.orchestratorBadgeTitle, "data-testid": "orchestrator-badge", children: [_jsx(Network, { size: 9, "aria-hidden": true }), orchestratorRole(session, orchestratorRoles) ?? t.orchestrator] })), slot.title.length > 0 && (_jsx("span", { className: "flex items-center gap-1 shrink-0 text-[11px] text-gray-400", children: slot.title })), session.copies && session.copies.length > 0 && (_jsx("span", { className: "shrink-0 leading-4 px-1 rounded border text-[10px] font-medium text-amber-200 border-amber-400/60 bg-amber-400/10", title: `${t.copiesTitle}\n${session.copies
                                                                         .map((c) => `${c.id} · ${c.sessionId ?? ''}`)
-                                                                        .join('\n')}`, "data-testid": "copy-badge", children: t.copiesCount(session.copies.length) })), session.pinned && _jsx(Pin, { size: 10, className: "text-blue-300 shrink-0" }), isOpen && (_jsxs("span", { className: "shrink-0 text-blue-300", title: isActive ? t.attachedActive : t.attachedInTab, children: [_jsx(SquareTerminal, { size: 11, "aria-hidden": "true" }), _jsx("span", { className: "sr-only", children: isActive ? t.activeSr : t.attachedSr })] })), session.loop && (_jsx("span", { className: "text-[11px] text-blue-300", children: t.loop })), _jsx("span", { className: "flex-1" }), _jsx("span", { className: "text-xs text-gray-500 font-mono shrink-0", title: t.age, children: age })] }), row2.length > 0 && (_jsx("div", { className: `flex items-center gap-1.5 h-5 text-[11px] text-gray-400 min-w-0 overflow-hidden ${comfortable ? 'mt-1' : 'mt-0.5'}`, children: row2 })), row3.length > 0 && (_jsx("div", { className: "flex items-center gap-1.5 h-5 mt-0.5 text-[11px] text-gray-400 min-w-0 overflow-hidden", children: row3 })), slot.row4.length > 0 && (_jsx("div", { className: `flex items-center gap-1.5 text-xs min-w-0 overflow-hidden ${comfortable ? 'mt-1.5 text-gray-400' : 'mt-0.5 text-gray-500'}`, children: slot.row4 })), expanded && (_jsx("div", { "data-card-details": true, className: `flex flex-wrap items-center gap-x-3 text-[11px] text-gray-400 ${comfortable
+                                                                        .join('\n')}`, "data-testid": "copy-badge", children: t.copiesCount(session.copies.length) })), session.pinned && _jsx(Pin, { size: 10, className: "text-blue-300 shrink-0" }), isOpen && (_jsxs("span", { className: "shrink-0 text-blue-300", title: isActive ? t.attachedActive : t.attachedInTab, children: [_jsx(SquareTerminal, { size: 11, "aria-hidden": "true" }), _jsx("span", { className: "sr-only", children: isActive ? t.activeSr : t.attachedSr })] })), session.loop && (_jsx("span", { className: "text-[11px] text-blue-300", children: t.loop })), _jsx("span", { className: "flex-1" }), _jsx("span", { className: "text-xs text-gray-500 font-mono shrink-0", title: t.age, children: age })] }), _jsxs("div", { className: `flex items-center gap-1.5 h-5 text-[11px] min-w-0 overflow-hidden ${comfortable ? 'mt-1' : 'mt-0.5'}`, children: [_jsxs("span", { className: `shrink-0 flex items-center gap-1 font-medium ${glyph.className}`, title: glyph.label, children: [_jsx(glyph.Icon, { size: 11, className: glyph.animate ? 'animate-spin motion-reduce:animate-none' : '', "aria-hidden": "true" }), glyph.label] }), slot.left, row2, session.held && session.held.length > 0 && (_jsx("span", { className: "shrink-0 rounded border border-dashed border-gray-600 px-1 leading-4 text-[10px] text-gray-400", title: t.statusQueued(session.held.length), children: t.statusQueued(session.held.length) }))] }), row3.length > 0 && (_jsx("div", { className: "mt-1 flex items-start gap-1.5 text-xs text-gray-400 min-w-0", children: row3 })), expanded && (_jsx("div", { "data-card-details": true, className: `flex flex-wrap items-center gap-x-3 text-[11px] text-gray-400 ${comfortable
                                                                 ? 'mt-2 pt-2 gap-y-1.5 border-t border-gray-700/60'
                                                                 : 'mt-1.5 gap-y-1'}`, children: slot.details }))] }), _jsxs("div", { className: "relative flex flex-col items-center shrink-0", children: [onTogglePeek && (_jsx("button", { onClick: (e) => {
                                                                 e.stopPropagation();

@@ -1,10 +1,11 @@
 /**
  * Grouping, sorting and formatting helpers for the agent view session list.
  */
+import { type LucideIcon } from 'lucide-react';
 import { type ShellLabels } from '../labels/shell';
 import { type AgentTargets } from '../transport';
 import type { AgentSession, AgentHarness, AgentDisplayState, AgentGrouping, AgentPrLink, AgentContext, AgentPullRequest, AgentCardElement, AgentCardFields, AgentCardSlot } from '../types';
-export type GroupKey = 'pinned' | 'review' | 'needs-input' | 'working' | 'completed' | 'app' | 'interactive' | 'all' | 'orchestrators' | `dir:${string}` | `project:${string}`;
+export type GroupKey = 'pinned' | 'needs-you' | 'running' | 'finished' | 'all' | 'orchestrators' | `dir:${string}` | `project:${string}`;
 export interface SessionGroup {
     key: GroupKey;
     title: string;
@@ -24,7 +25,10 @@ export declare const groupRepoSlug: (group: Pick<SessionGroup, "cwd" | "sessions
         slug: string | null;
     } | null;
 } | undefined>) => string | null;
+/** The three fixed groups of the rail: needs you, running, finished (#rd-rail) */
 export declare const STATE_GROUP_ORDER: GroupKey[];
+/** Pinned agents lead the rail in their own group */
+export declare const PINNED_GROUP_KEY: GroupKey;
 /** Maximum completed rows shown before folding into "… N more" */
 export declare const COMPLETED_VISIBLE_LIMIT = 6;
 export declare function openPrCount(session: AgentSession): number;
@@ -34,6 +38,13 @@ export declare function isFinished(session: AgentSession): boolean;
  * Sort inside a group: manual order first, then newest first.
  */
 export declare function sortSessions(sessions: AgentSession[]): AgentSession[];
+/**
+ * The group of the rail an agent belongs to (#rd-rail): needs you (it waits for an answer or it
+ * failed), running (it works, waits for its tasks or loops) and finished (everything else).
+ */
+export declare function stateGroupOf(session: AgentSession): GroupKey;
+/** The agent waits for the user or it failed: it needs you (#rd-rail) */
+export declare const isNeedsYou: (session: AgentSession) => boolean;
 /**
  * Group sessions by state (default) or by directory.
  */
@@ -246,7 +257,7 @@ export type NavItem = {
     count: number;
 };
 export declare function flattenGroups(groups: SessionGroup[], collapsed: Set<string>, hideEmpty?: boolean): NavItem[];
-/** Rail rows for a grouping: empty project/directory groups and an empty Claude App / Interactive group are left out */
+/** Rail rows for a grouping: empty project and directory groups are left out */
 export declare function railItems(groups: SessionGroup[], collapsed: Set<string>, grouping: AgentGrouping): NavItem[];
 export declare function summarizeSessions(sessions: AgentSession[]): {
     awaitingInput: number;
@@ -261,15 +272,30 @@ export declare function sessionAgeMs(session: AgentSession, now?: number): numbe
 /** `units` are the locale's unit suffixes (`ShellLabels.ageUnits`) */
 export declare function formatAge(ms: number, units?: ShellLabels['ageUnits']): string;
 /**
- * Icon glyph + colour for a display state, matching the TUI legend; `labels` name the states
- * (`ShellLabels.displayStates`).
+ * Icon + colour for a display state (#rd-rail): one word per state, the icon carries it next to
+ * the word (`ShellLabels.displayStates` names the state).
  */
-export declare function stateGlyph(state: AgentDisplayState, labels?: ShellLabels['displayStates']): {
-    glyph: string;
+export interface StateGlyph {
+    /** Icon of the state */
+    Icon: LucideIcon;
+    /** Colour of the icon and of the word next to it */
     className: string;
+    /** The icon spins (an agent that works) */
     animate: boolean;
+    /** The word of the state */
     label: string;
-};
+}
+export declare function stateGlyph(state: AgentDisplayState, labels?: ShellLabels['displayStates']): StateGlyph;
+/**
+ * The line under the state of a row: what the agent does now (#rd-rail) - the question it asks,
+ * why it failed, its current step, the tasks it waits for or its result.
+ */
+export declare function statusLineText(session: AgentSession, labels?: ShellLabels): string;
+/**
+ * The next agent that needs you after `currentId`, wrapping around (#rd-rail): the N key opens it
+ * like a click on its row.
+ */
+export declare function nextNeedsYouSession(items: NavItem[], currentId: string | null): AgentSession | null;
 /** Card elements in display order within a slot; settings names are `ShellLabels.cardElements` (#159) */
 export declare const CARD_ELEMENTS: {
     key: AgentCardElement;

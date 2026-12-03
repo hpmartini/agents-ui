@@ -42,6 +42,18 @@ export interface ChatThread {
     }[];
     /** Renamed by the user in the UI: never named automatically again */
     renamed?: boolean;
+    /**
+     * The request that opened the thread (the host fills it): its text, when, and who sent it
+     * (`user`: Hape, `agent`: another agent)
+     */
+    origin?: {
+        text: string;
+        at: number;
+        agentId?: string | null;
+        from: 'user' | 'agent';
+    } | null;
+    /** The host named the thread itself (the user did not): it names it again after a rename */
+    autoName?: boolean;
 }
 /** The orchestrator's tidy-up layer over the transcript (`orkumo thread move/merge`) */
 export interface ChatThreadOverrides {
@@ -104,6 +116,11 @@ export declare function parseQuote(text: string): {
 /** The text an answer shows (its text blocks) */
 export declare const answerText: (a: ChatAnswer) => string;
 export declare const itemTime: (item: ChatItem) => number | undefined;
+/**
+ * The id of an agent without its harness prefix: `omp-<uuid>` and `<uuid>` name the same agent,
+ * so a lookup that compares one form against the other finds nothing
+ */
+export declare const agentKey: (id: string) => string;
 /** Thread of one chat item, null when it stays in the main chat */
 export declare function threadOf(item: ChatItem, threads: ChatThread[]): string | null;
 /**
@@ -131,3 +148,39 @@ overrides?: ChatThreadOverrides): {
 };
 /** Answers and worker messages of a thread after `readAt`; own prompts never count */
 export declare const unreadCount: (items: ChatItem[], readAt: number) => number;
+/**
+ * The time of the newest own message of a thread that no answer follows: the orchestrator asked
+ * and nobody answered. A message of another agent is no own message; a prompt that is not sent
+ * yet asks nothing. Null when every own message has an answer after it.
+ */
+export declare function noAnswerSince(items: ChatItem[]): number | null;
+/** What a thread needs from the user: the first that applies */
+export type ThreadNeed = 'question' | 'queued' | 'working' | 'no-answer' | 'unread';
+/**
+ * What a thread needs from the user: a question first, then the queued messages, then the working
+ * turn, then an own message no answer follows, then an answer that was not read yet
+ */
+export declare function threadNeed(input: {
+    /** The thread asks a question (a card with choices) */
+    questionHere: boolean;
+    /** A turn of the thread runs right now */
+    workingHere: boolean;
+    /** The messages of the thread */
+    items: ChatItem[];
+    /** ms of the last read; without it nothing is unread */
+    readAt?: number | null;
+    /** How many messages wait in the queue */
+    queued: number;
+}): ThreadNeed | null;
+/**
+ * The threads the tabs show: the open ones, minus the ones the host named and nobody used (no
+ * message, no request, no agent). The order of the list stays.
+ */
+export declare function visibleThreadTabs(threads: ChatThread[], byThread: Map<string, ChatItem[]>): ChatThread[];
+/**
+ * The held messages of every tab: a message whose first line names a thread goes to that thread,
+ * the others to the main chat
+ */
+export declare function heldByThread<T extends {
+    text: string;
+}>(held: T[], threads: ChatThread[]): Map<string, T[]>;

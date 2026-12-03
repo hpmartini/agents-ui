@@ -8,6 +8,6 @@ interface ChatActivityProps {
     /** Ids of background tasks that reported their end (ChatState.endedTasks) */
     endedTasks?: string[];
 }
-/** Above the input: plan with checkmarks, shells and sub-agents to look into, the running turn */
+/** Above the input: plan with checkmarks, the pills of the background work, the running turn */
 export declare const ChatActivity: React.FC<ChatActivityProps>;
 export {};

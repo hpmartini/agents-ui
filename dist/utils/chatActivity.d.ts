@@ -26,6 +26,42 @@ export interface ChatSubagent {
     isError: boolean;
 }
 export declare function chatSubagents(messages: ChatMessage[], ended?: string[]): ChatSubagent[];
+/** What a pill shows: its kind, its name and where it stands */
+export interface ChatPill {
+    /** Shell id (the one the CLI reports) or sub-agent tool id: what the detail card opens */
+    id: string;
+    kind: 'shell' | 'subagent';
+    /** What the pill shows: the description, or the command of a shell without one */
+    name: string;
+    /** The whole text behind the name: the pill's title attribute */
+    title: string;
+    /** The description as the tool call gives it */
+    description: string;
+    /** running, working, done or failed */
+    status: 'running' | 'working' | 'done' | 'failed';
+    /** ms since it started, 0 when the transcript says nothing */
+    startedAt: number;
+    /** Steps so far: the tool and thinking blocks of a sub-agent */
+    steps: number;
+    /** The shell command */
+    command: string;
+    /** The sub-agent type */
+    agentType: string;
+    /** The tool and thinking blocks of a sub-agent, in order */
+    blocks: ChatBlock[];
+    /** What the work ended with, empty while it runs */
+    result: string;
+    /** The turn the user is in: its finished pills wait here until the next turn starts */
+    current: boolean;
+}
+/** The word that says where a pill stands: "running", "working", "done", "failed" */
+export type PillStatus = ChatPill['status'];
+/**
+ * The background work of a chat as pills: what runs, what finished. A shell is a background Bash
+ * call (the id the CLI reports), a sub-agent an Agent or Task call (its tool id). A finished pill
+ * stays in the row while the user is in the turn it belongs to.
+ */
+export declare function chatPills(messages: ChatMessage[], sub?: Record<string, ChatBlock[]>, endedTasks?: string[]): ChatPill[];
 /**
  * Thinking + tool blocks of the current turn. A turn may start without a user message in view
  * (hand-back, task notification, `orkumo send`), so it starts after the last user message, result

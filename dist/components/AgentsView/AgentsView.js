@@ -14,7 +14,7 @@ import { RailSwitch } from './RailSwitch';
 import { RailOutletContext } from './railOutlet';
 import { confirmDelete } from '../../utils/agentDelete';
 import { parseDispatchInput, parseFilter, applySessionFilter, isUntrustedWorkspaceError, } from '../../utils/agentInput';
-import { agentFolder, groupSessions, railItems, documentTitle, applyQuickFilters, applyTextQuery, applyLinkFilter, collectLinkEntries, sessionsInContext, matchesQuickFilter, mergeServers, collectPullRequests, summarizeContext, formatModelName, groupRepoSlug, DEFAULT_SORT, QUICK_FILTERS, SORT_OPTIONS, harnessLabel, HARNESSES, sessionHarness, withBranchPullRequests, sessionsWithBranchPullRequests, terminalResumeArgs, UI_VIEW_HARNESSES, HARNESS_MODEL_FLAG, isOmpStoreSession, withOrchestratorSessions, isOrchestrator, orchestratorKey, withoutOrchestrator, orchestratorRole, withoutOrchestratorRole, ORCHESTRATORS_GROUP_KEY, } from '../../utils/agentSessions';
+import { agentFolder, groupSessions, railItems, documentTitle, applyQuickFilters, applyTextQuery, applyLinkFilter, collectLinkEntries, sessionsInContext, matchesQuickFilter, mergeServers, collectPullRequests, summarizeContext, formatModelName, groupRepoSlug, DEFAULT_SORT, QUICK_FILTERS, SORT_OPTIONS, harnessLabel, HARNESSES, sessionHarness, withBranchPullRequests, sessionsWithBranchPullRequests, terminalResumeArgs, UI_VIEW_HARNESSES, HARNESS_MODEL_FLAG, isOmpStoreSession, withOrchestratorSessions, isOrchestrator, orchestratorKey, withoutOrchestrator, orchestratorRole, withoutOrchestratorRole, ORCHESTRATORS_GROUP_KEY, nextNeedsYouSession, } from '../../utils/agentSessions';
 import { AgentList } from './AgentList';
 import { FoldButtons, GROUP_MODES, GroupingPicker, ProjectsSection, } from './ProjectsRail';
 import { NewTaskButton } from './NewTaskButton';
@@ -86,6 +86,25 @@ export function isNewTaskKey(e) {
     if (e.code !== 'KeyN' || e.altKey || e.shiftKey)
         return false;
     return isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey && !isInsideTerminal(e.target);
+}
+/**
+ * The next agent that needs you: the plain N key (#rd-rail). It stays out of text fields, selects,
+ * editable elements and terminals, where the key types.
+ */
+export function isNextNeedsYouKey(e) {
+    if (e.key !== 'n' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
+        return false;
+    const el = e.target;
+    if (!el)
+        return true;
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
+        return false;
+    if (el.isContentEditable === true)
+        return false;
+    const editable = el.getAttribute('contenteditable');
+    if (editable === '' || editable === 'true')
+        return false;
+    return !isInsideTerminal(el);
 }
 /**
  * Hands a briefing to a running agent: replied to a background job, typed into a pane; false
@@ -415,18 +434,22 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         setDispatchCwd(cwd);
         setCwdPickedFor(selectedItemKey);
     }, [selectedItemKey]);
+    // The state grouping has no directory in its group headers: the first agent names the start (#rd-rail)
+    const firstRailSession = items.find((item) => item.type === 'session');
+    const firstSessionCwd = firstRailSession?.type === 'session' ? firstRailSession.session.cwd : null;
     const targetCwd = useMemo(() => {
-        if ((settings.grouping === 'directory' || settings.grouping === 'project') &&
-            selectedItem &&
-            cwdPickedFor !== selectedItemKey) {
+        if (selectedItem && cwdPickedFor !== selectedItemKey) {
             if (selectedItem.type === 'group' && selectedItem.group.cwd)
                 return selectedItem.group.cwd;
             if (selectedItem.type === 'session')
                 return selectedItem.session.cwd;
         }
+        if (settings.grouping === 'state' && firstSessionCwd)
+            return firstSessionCwd;
         return dispatchCwd || settings.scopeCwd || defaultCwd;
     }, [
         settings.grouping,
+        firstSessionCwd,
         selectedItem,
         selectedItemKey,
         cwdPickedFor,
@@ -1461,6 +1484,15 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     // canStop false hides Stop; confirmStop asks first in a small dialog (`run` stops)
     const stoppable = useCallback((s) => canStop?.(s) ?? true, [canStop]);
     const [confirmingStop, setConfirmingStop] = useState(null);
+    // The next agent that needs you: the plain N key opens it like a click on its row (#rd-rail)
+    const focusNextNeedsYou = useCallback(() => {
+        const next = nextNeedsYouSession(items, selectedSession?.id ?? null);
+        if (!next)
+            return;
+        setSelectedKey(next.id);
+        if (railOpenIds.has(next.id))
+            focusOpen(next.id);
+    }, [items, selectedSession, setSelectedKey, railOpenIds, focusOpen]);
     useEffect(() => {
         if (!active)
             return;
@@ -1484,6 +1516,12 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             if (isInsideTerminal(e.target))
                 return;
             const target = e.target;
+            // The next agent that needs you: the plain N key (#rd-rail)
+            if (isNextNeedsYouKey(e)) {
+                e.preventDefault();
+                focusNextNeedsYou();
+                return;
+            }
             // Explicit type: an inferred alias would narrow `target` to never below
             const inOtherInput = isEditableTarget(target);
             const key = e.key.toLowerCase();
@@ -1588,12 +1626,6 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                     if (peekId)
                         setPeekId(null);
                     break;
-                case 'n':
-                    if (e.ctrlKey || e.metaKey || e.altKey)
-                        break;
-                    e.preventDefault();
-                    openComposer('task');
-                    break;
                 case 'F': // Shift+F: plain F is the app-wide "open favorites" shortcut
                     if (e.ctrlKey || e.metaKey || e.altKey || !selectedItem)
                         break;
@@ -1636,6 +1668,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         handleReorder,
         toggleFavoriteGroup,
         toggleFavoriteSession,
+        focusNextNeedsYou,
         moveSelection,
         activateItem,
         toggleGroup,
