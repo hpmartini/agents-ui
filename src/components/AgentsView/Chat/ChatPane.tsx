@@ -821,12 +821,12 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             thread,
             items: routed.byThread.get(thread.id) ?? NO_ITEMS,
             questionHere: !!dialog && lastThread === thread.id,
-            workingHere: workingCard && lastThread === thread.id,
+            workingHere: busy && lastThread === thread.id,
             queued: heldByTab.get(thread.id)?.length ?? 0,
           })
         )
       ),
-    [tabThreads, routed.byThread, dialog, lastThread, workingCard, heldByTab]
+    [tabThreads, routed.byThread, dialog, lastThread, busy, heldByTab]
   );
   // Read what the open thread shows, while the pane is on screen
   const { update: updateThread } = threads;

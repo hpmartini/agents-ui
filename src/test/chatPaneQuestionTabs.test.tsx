@@ -62,8 +62,16 @@ const THREAD: ChatThread = {
 };
 
 /** The pane's screen shows a dialog the parser takes */
-function renderPane() {
-  pty.screen = fixture('claude-question-single');
+function renderPane(
+  opts: {
+    screen?: string;
+    agent?: Partial<AgentSession>;
+    events?: unknown[];
+    threads?: ChatThread[];
+  } = {}
+) {
+  const agent = { ...PANE, ...opts.agent };
+  pty.screen = opts.screen ?? fixture('claude-question-single');
   pty.pressed = [];
   const transport = testTransport({
     chat: {
@@ -79,17 +87,20 @@ function renderPane() {
       })),
       subscribeToChat: vi.fn((_id: string, h: ChatHandlers) => {
         // the last routed turn runs in the thread: the prompt carries its tag line
-        h.onEvent({ type: 'devorbit_user', text: `${TAG}\nhow far is the checkout?`, ts: 2 });
-        h.onEvent({
-          type: 'assistant',
-          message: { id: 'msg_1', content: [{ type: 'text', text: 'The form is done.' }] },
-        });
+        const events = opts.events ?? [
+          { type: 'devorbit_user', text: `${TAG}\nhow far is the checkout?`, ts: 2 },
+          {
+            type: 'assistant',
+            message: { id: 'msg_1', content: [{ type: 'text', text: 'The form is done.' }] },
+          },
+        ];
+        for (const e of events) h.onEvent(e);
         return () => {};
       }),
       fetchChatHistory: vi.fn(async () => ({ events: [], before: 0, more: false })),
     },
     threads: {
-      fetchThreads: vi.fn(async () => ({ orchestrator: 'o1', threads: [THREAD], tasks: [] })),
+      fetchThreads: vi.fn(async () => ({ orchestrator: 'o1', threads: opts.threads ?? [THREAD], tasks: [] })),
       createThread: vi.fn(async () => THREAD),
       updateThread: vi.fn(async () => THREAD),
     },
@@ -97,7 +108,7 @@ function renderPane() {
   return renderWithAgents(
     <ChatPane
       pane={PANE}
-      agent={PANE}
+      agent={agent}
       sessionId="uuid-1"
       active
       focused
@@ -138,5 +149,18 @@ describe('the question of a thread waits in the tab of that thread', () => {
     await waitFor(() => expect(panelOf('main')).toBeTruthy());
     expect(within(panelOf('main')).getByText(/Waiting for you in thread/)).toBeTruthy();
     expect(within(panelOf('main')).queryByText('Wohin deployen?')).toBeNull();
+  });
+});
+
+describe('the state of a tab comes from its turn', () => {
+  it('the tab holding the question says Waiting for you, the other does not', async () => {
+    renderPane();
+    await waitFor(() => expect(within(tabOf('t1')).getByText('Waiting for you')).toBeTruthy());
+    expect(within(tabOf('main')).queryByText('Waiting for you')).toBeNull();
+  });
+
+  it('the tab whose turn runs says Working, also while its answer streams', async () => {
+    renderPane({ screen: '', agent: { displayState: 'working' } });
+    await waitFor(() => expect(within(tabOf('t1')).getByText('Working')).toBeTruthy());
   });
 });
