@@ -209,7 +209,7 @@ describe('Handoff + Reset button', () => {
     await settle();
     await act(async () => {});
     expect(screen.queryByRole('button', BUTTON)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Pane actions' })).toBeNull();
+    expect(within(terminal('s1')).queryByRole('button', { name: 'Pane actions' })).toBeNull();
   });
 });
 

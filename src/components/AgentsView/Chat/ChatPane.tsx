@@ -8,20 +8,27 @@ import React, {
   useState,
 } from 'react';
 import {
+  ArrowLeft,
   ChevronRight,
+  Cpu,
+  FolderOpen,
   History,
+  Layers,
   ListTree,
   Maximize2,
   MessageSquare,
   MessagesSquare,
-  PanelRight,
   RefreshCw,
   Send,
   Square,
   SquareTerminal,
   X,
 } from 'lucide-react';
-import { DEFAULT_AGENT_VIEW_SETTINGS, type AgentSession } from '../../../types';
+import {
+  DEFAULT_AGENT_VIEW_SETTINGS,
+  type AgentDisplayState,
+  type AgentSession,
+} from '../../../types';
 import {
   groupAnswers,
   initialChatState,
@@ -32,6 +39,7 @@ import {
   reduceChat,
   type ChatAnswer,
   type ChatItem,
+  type ChatMessage,
   type ChatState,
   type ChatSubmitKey,
 } from '../../../utils/chatEvents';
@@ -67,18 +75,21 @@ import {
 import {
   DRAFT_THREAD,
   QuoteChip,
-  ThreadComposer,
-  ThreadMarkerRow,
-  ThreadsPanel,
+  ThreadLog,
+  ThreadTabs,
   type StatusTask,
-  isThreadsMaxKey,
+  sortThreadTabs,
+  threadTabState,
   useChatThreads,
 } from './ChatThreads';
 import {
   answerText,
   entryKey,
+  heldByThread,
+  noAnswerSince,
   threadTarget,
   visibleThreads,
+  visibleThreadTabs,
   itemTime,
   parseQuote,
   quoteHeader,
@@ -86,9 +97,8 @@ import {
   queuedCommands,
   routeThreads,
   threadCommand,
-  unreadCount,
+  threadTitle,
 } from '../../../utils/chatThreads';
-import { clampWidth, ResizeHandle, useStoredWidth } from '../../../ResizeHandle';
 import { useFollowLog } from '../../../hooks/useFollowLog';
 import { ChatActivity } from './ChatActivity';
 import { ChatStatusLine } from './ChatStatusLine';
@@ -99,7 +109,7 @@ import { splitImages } from '../../../utils/chatComposer';
 import { chatAgentState } from '../../../utils/chatActivity';
 import { extractNumberedChoices, screenPrompt } from '../../../utils/agentInput';
 import { dialogKeys, parseAgentDialog, type DialogAnswer } from '../../../utils/agentDialog';
-import { harnessLabel, sessionHarness } from '../../../utils/agentSessions';
+import { harnessLabel, sessionHarness, stateGlyph } from '../../../utils/agentSessions';
 import {
   paneActiveTab,
   paneScreen,
@@ -146,7 +156,7 @@ function usePromptsOnly(sessionId: string | null): [boolean, () => void] {
 /** How often the screen of an agent that asks something is read for its question */
 const PROMPT_POLL_MS = 1000;
 /** Screen lines read for a question: a two-question dialog with descriptions takes ~30 */
-const PROMPT_LINES = 40;
+const PROMPT_LINES = 60;
 /** A sent answer keeps its card locked this long when the screen does not move on (keys lost) */
 const SENT_LOCK_MS = 5000;
 
@@ -213,30 +223,6 @@ const LOAD_OLDER_PX = 400;
 const NO_THREADS: never[] = [];
 const NO_ITEMS: never[] = [];
 
-// Threads panel: one width for all orchestrator chats (pane ids do not outlive a restart)
-const THREADS_WIDTH_KEY = 'agents-ui:threads-width';
-const THREADS_OPEN_KEY = 'agents-ui:threads-open';
-const THREADS_WIDTH = 360;
-const THREADS_MIN = 300;
-const THREADS_MAX = 640;
-/** Main chat beside the panel: answer footers, model chip and the host's usage bars fit uncut */
-export const CHAT_MAIN_MIN = 460;
-/**
- * Threads panel beside the main chat, which keeps CHAT_MAIN_MIN; a pane too narrow for both
- * (splits) gets the panel as a drawer over the chat, up to the pane's width. 0: not measured yet.
- */
-export function threadsLayout(row: number): { overlay: boolean; min: number; max: number } {
-  if (!row) return { overlay: false, min: THREADS_MIN, max: THREADS_MAX };
-  const room = row - CHAT_MAIN_MIN - HANDLE_NET;
-  if (room < THREADS_MIN) {
-    return { overlay: true, min: Math.min(THREADS_MIN, row - DRAWER_GAP), max: row - DRAWER_GAP };
-  }
-  return { overlay: false, min: THREADS_MIN, max: Math.min(THREADS_MAX, room) };
-}
-/** Stored ceiling: the widest drawer (a wide pane gets the panel beside, capped at THREADS_MAX) */
-const THREADS_DRAWER_MAX = 4096;
-/** The widest drawer leaves this much chat visible, so its handle never lands on the split divider */
-const DRAWER_GAP = 24;
 /** Main input at most 40 % of the pane, and the chat log keeps MAIN_LOG_ROOM (short stacked panes) */
 const MAIN_LOG_ROOM = 100;
 const mainInputMax = (el: HTMLTextAreaElement) => {
@@ -249,23 +235,8 @@ const mainInputMax = (el: HTMLTextAreaElement) => {
   const overflow = Math.max(0, pane.scrollHeight - pane.clientHeight);
   return Math.min(byPane, el.offsetHeight + log.clientHeight - MAIN_LOG_ROOM - overflow);
 };
-/** Header shows model and path only where they stay readable beside the title */
-const SHOW_MODEL_PANE = 800;
-const SHOW_PATH_PANE = 1000;
 /** Below this pane width the header drops path, model and harness and puts its buttons on a second row, so the name stays readable */
 const NARROW_PANE = 640;
-/** ResizeHandle's net width in the row: 9 px with -4 px margins */
-const HANDLE_NET = 1;
-/** Stored floor: the overlay in a narrow pane may be narrower than THREADS_MIN */
-const THREADS_FLOOR = 120;
-const readFlag = (key: string, fallback: boolean) => {
-  try {
-    const v = localStorage.getItem(key);
-    return v === null ? fallback : v === '1';
-  } catch {
-    return fallback;
-  }
-};
 
 const iconBtn =
   'p-1 rounded text-gray-400 hover:text-white hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-40 shrink-0';
@@ -362,7 +333,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 }) => {
   const [state, dispatch] = useReducer(reducer, initialChatState);
   const { chat, uploads } = useTransport();
-  const t = useLabels().terminal;
+  const labels = useLabels();
+  const t = labels.terminal;
   const [chatId, setChatId] = useState<string | null>(null);
   // Bumped when the server forgot the view (restart, orphan timeout): opens it again
   const [generation, setGeneration] = useState(0);
@@ -578,12 +550,14 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   );
   const prompt = screen ? screenPrompt(screen) : null;
   // needs input: the state says so, or a session waiting on its tasks shows a prompt
-  const prompting = asking || prompt !== null;
-  // A dialog the parser knows becomes a card; any other prompt stays the screen excerpt below
+  // A dialog the parser knows becomes a card; any other prompt stays the screen excerpt below.
+  // omp's box-drawn ask forms are no `screenPrompt`, the parser alone knows them.
   const dialog = useMemo(
-    () => (prompt ? parseAgentDialog(screen ?? '', panePrompt?.tab) : null),
-    [prompt, screen, panePrompt?.tab]
+    () =>
+      prompt || harness === 'omp' ? parseAgentDialog(screen ?? '', panePrompt?.tab) : null,
+    [prompt, harness, screen, panePrompt?.tab]
   );
+  const prompting = asking || prompt !== null || dialog !== null;
   const dialogId = dialog ? JSON.stringify(dialog) : null;
   const [sentFor, setSentFor] = useState<string | null>(null);
   useEffect(() => {
@@ -642,15 +616,24 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     }
   };
 
+  // Every message leaves through here: the open tab decides whether it goes to the main chat or
+  // into a thread (its tag line in front)
+  const deliverPrompt = async (body: string, files: File[]): Promise<boolean> => {
+    if (activeTab) return sendInThread(body, files);
+    const sent = await sendPrompt(quote ? quoteHeader(quote.ts, quote.text) : '', body, files);
+    if (sent) setQuote(null);
+    return sent;
+  };
+
   const submit = async () => {
     if (sending || !connected || (!text.trim() && images.length === 0)) return;
     setSending(true);
     try {
-      if (await sendPrompt(quote ? quoteHeader(quote.ts, quote.text) : '', text, images)) {
+      if (await deliverPrompt(text, images)) {
         setText('');
         setImages([]);
         setQuote(null);
-        mainLog.toEnd();
+        (activeTab ? threadLog : mainLog).toEnd();
       }
     } finally {
       setSending(false);
@@ -658,30 +641,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     }
   };
 
-  const [threadsOpen, setThreadsOpen] = useState(() => readFlag(THREADS_OPEN_KEY, true));
-  // Per pane and page: a split maximises only its own threads
-  const [threadsMaxed, setThreadsMaxed] = useState(false);
-  const showThreadsPanel = (open: boolean) => {
-    setThreadsOpen(open);
-    if (!open) {
-      setThreadsMaxed(false);
-      setStatusTask(null);
-    }
-    try {
-      localStorage.setItem(THREADS_OPEN_KEY, open ? '1' : '0');
-    } catch {
-      // not remembered
-    }
-  };
-  const [threadsWidth, setThreadsWidth] = useStoredWidth(
-    THREADS_WIDTH_KEY,
-    THREADS_WIDTH,
-    THREADS_FLOOR,
-    // a drawer drags up to its pane, which may be wider than THREADS_MAX; the layout clamps
-    THREADS_DRAWER_MAX
-  );
-  // Beside the main chat the panel leaves it CHAT_MAIN_MIN; the handle starts from the width on
-  // screen, else a drag from a stored 420 behind a lower cap shows no movement
+  // The open tab: null = the main chat, a thread id, or DRAFT_THREAD (a thread without a task)
+  const [activeTab, setActiveTab] = useState<string | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const [rowWidth, setRowWidth] = useState(0);
   useEffect(() => {
@@ -692,102 +653,42 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     setRowWidth(row.clientWidth);
     return () => observer.disconnect();
   }, []);
-  const { overlay: threadsOverlay, min: threadsMin, max: threadsMax } = threadsLayout(rowWidth);
   const narrowPane = rowWidth > 0 && rowWidth < NARROW_PANE;
-  const threadsShown = clampWidth(threadsWidth, threadsMin, threadsMax);
-  const [openThreadId, setOpenThreadId] = useState<string | null>(null);
-  const [threadQuote, setThreadQuote] = useState<ChatQuote | null>(null);
-  const showThreads = threads.enabled && threadsOpen;
-  // A question of the agent stays in the main chat: maximising never waits for its answer
-  const threadsFull = showThreads && threadsMaxed;
-  // H-6: a report task's details in the maximised panel; the header-toggled host view shows
-  // there too, until a thread or an entry is picked (the host keeps its toggle)
+  // The report task whose details the pane shows over its log (H-6)
   const [statusTask, setStatusTask] = useState<StatusTask | null>(null);
   const hostView = paneView !== null && paneView !== false && paneView !== undefined;
   const [hostViewOff, setHostViewOff] = useState(false);
   useEffect(() => setHostViewOff(false), [hostView]);
-  const maximizeThreads = (on: boolean) => {
-    if (on) showThreadsPanel(true);
-    else setStatusTask(null);
-    setThreadsMaxed(on);
-  };
   const closeStatus = () => {
     setStatusTask(null);
     setHostViewOff(true);
   };
-  const statusView = !threadsFull
-    ? null
-    : statusTask
-      ? (renderStatus?.(statusTask, closeStatus) ?? null)
-      : hostView && !hostViewOff
-        ? paneView
-        : null;
+  const statusView = statusTask ? (renderStatus?.(statusTask, closeStatus) ?? null) : null;
+  const statusTaskTitle = statusTask
+    ? (threads.tasks.find((x) => x.project === statusTask.project && x.task === statusTask.task)
+        ?.title ?? statusTask.task)
+    : null;
   // the host renders a Status view at all (Orkumo with the Status module): list and buttons
   const firstTask = threads.tasks[0];
   const statusAvailable =
     !!firstTask &&
     !!renderStatus?.({ project: firstTask.project, task: firstTask.task }, closeStatus);
-  // On the window: maximising hides the focused main input and focus falls to <body>, where a
-  // handler on the pane never hears the key. Keys inside this pane, or on <body> for the active pane on screen.
   const paneRef = useRef<HTMLDivElement>(null);
-  const asideRef = useRef<HTMLElement>(null);
-  const maxKeys = useRef({
-    enabled: false,
-    full: false,
-    drawer: false,
-    active: false,
-    toggle: (_on: boolean) => {},
-    hide: () => {},
-  });
-  maxKeys.current = {
-    enabled: threads.enabled,
-    full: threadsFull,
-    drawer: showThreads && threadsOverlay && !threadsFull,
-    active,
-    toggle: maximizeThreads,
-    hide: () => showThreadsPanel(false),
-  };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const k = maxKeys.current;
-      const target = e.target instanceof Node ? e.target : null;
-      const mine = !!target && !!paneRef.current?.contains(target);
-      const loose = target === document.body || target === document.documentElement;
-      if (
-        !k.enabled ||
-        e.defaultPrevented ||
-        !(mine || (loose && k.active && !!paneRef.current?.offsetWidth))
-      )
-        return;
-      if (isThreadsMaxKey(e)) {
-        e.preventDefault();
-        k.toggle(!k.full);
-      } else if (e.key === 'Escape' && k.full) {
-        e.preventDefault();
-        k.toggle(false);
-      } else if (
-        e.key === 'Escape' &&
-        k.drawer &&
-        (loose || (!!target && !!asideRef.current?.contains(target)))
-      ) {
-        // the drawer covers the chat: Esc in it (or with focus on the page) puts it away
-        e.preventDefault();
-        k.hide();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  // The composer is one, the drafts many: each target keeps its unsent text
+  const drafts = useRef(new Map<string, { text: string; images: File[] }>());
   const openThreadIn = (id: string | null) => {
-    setOpenThreadId(id);
-    setThreadQuote(null);
-    if (id) showThreadsPanel(true);
-    if (statusView) closeStatus();
+    drafts.current.set(activeTab ?? 'main', { text, images });
+    const next = drafts.current.get(id ?? 'main');
+    setText(next?.text ?? '');
+    setImages(next?.images ?? []);
+    setActiveTab(id);
+    setQuote(null);
+    if (statusTask) closeStatus();
   };
   const openId =
-    openThreadId && openThreadId !== DRAFT_THREAD
-      ? threadTarget(openThreadId, threadList, threads.overrides)
-      : openThreadId;
+    activeTab && activeTab !== DRAFT_THREAD
+      ? threadTarget(activeTab, threadList, threads.overrides)
+      : activeTab;
   const openThread = threads.threads.find((x) => x.id === openId) ?? null;
   const openFromAnswer = async (answer: ChatAnswer) => {
     try {
@@ -811,13 +712,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         setError(e instanceof Error ? e.message : t.threadsFailed);
         return false;
       }
-      setOpenThreadId(thread.id);
+      setActiveTab(thread.id);
     }
-    const quoted = threadQuote ? quoteHeader(threadQuote.ts, threadQuote.text) : '';
+    const quoted = quote ? quoteHeader(quote.ts, quote.text) : '';
     const command = threadCommand(body, state.commands);
     if (!command) {
       const sent = await sendPrompt(`${thread.tag}\n${quoted}`, body, files);
-      if (sent) setThreadQuote(null);
+      if (sent) setQuote(null);
       return sent;
     }
     // A command: marked first (host time, before it is typed), so its turn lands in the thread
@@ -831,13 +732,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     // a mark left behind would take the next same command of the main chat
     if (!sent) void threads.update(thread.id, { cancelCommand: true }).catch(() => {});
     // the CLI runs a command only as the first word: a quote is not sent with it, the chip goes
-    else setThreadQuote(null);
+    else setQuote(null);
     return sent;
   };
-  const unreadTotal = listed.reduce(
-    (n, x) => n + (x.closed ? 0 : unreadCount(routed.byThread.get(x.id) ?? NO_ITEMS, x.readAt)),
-    0
-  );
+  const threadParentKey = openThread?.parentKey && entryKey({ key: openThread.parentKey });
+  const threadParent = threadParentKey
+    ? items.find((i) => entryKey(i) === threadParentKey)
+    : undefined;
   const threadItems = openThread ? (routed.byThread.get(openThread.id) ?? NO_ITEMS) : NO_ITEMS;
   const threadHistory = useMemo(
     () =>
@@ -850,6 +751,21 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         .filter(Boolean),
     [threadItems, tags]
   );
+  const composerPlaceholders = useMemo(
+    () =>
+      openThread
+        ? {
+            enter: t.replyPlaceholderEnter(threadTitle(openThread.name)),
+            modEnter: t.replyPlaceholderModEnter(threadTitle(openThread.name)),
+          }
+        : threads.enabled
+          ? {
+              enter: t.messagePlaceholderEnter(pane.name),
+              modEnter: t.messagePlaceholderModEnter(pane.name),
+            }
+          : undefined,
+    [openThread, threads.enabled, pane.name, t]
+  );
   // The running turn: its answer (or the working card) shows where its last item went
   const lastItem = items.at(-1);
   const lastThread = lastItem
@@ -857,14 +773,110 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     : null;
   const isLive = (item: ChatItem) => busy && item.kind === 'answer' && item === lastItem;
   const workingCard = busy && pending.length === 0 && lastItem?.kind === 'user';
+  // The question waits where the turn runs: the card in that tab, a hint with Open in the others
+  const turnTab = lastThread ?? null;
+  const turnName = lastThread
+    ? threadTitle(listed.find((x) => x.id === lastThread)?.name ?? { project: '', task: '' })
+    : t.tabMain;
+  const questionSlot = (tab: string | null) => {
+    if (!dialog) return null;
+    if (tab === turnTab)
+      return (
+        <div className="shrink-0 px-2 pt-1">
+          <QuestionCard
+            dialog={dialog}
+            sent={sentFor === dialogId}
+            disabled={!connected}
+            onAnswer={answerDialog}
+          />
+        </div>
+      );
+    return (
+      <div
+        data-question-hint
+        role="status"
+        className="mx-2 mb-1 flex shrink-0 items-center gap-2 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-200"
+      >
+        <span className="min-w-0 truncate">{t.waitingInThread(turnName)}</span>
+        <span aria-hidden>·</span>
+        <button
+          type="button"
+          onClick={() => openThreadIn(turnTab)}
+          className="shrink-0 font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-blue-400"
+        >
+          {t.openThreadAction}
+        </button>
+      </div>
+    );
+  };
+  // The tab of the question opens once per question, when the pane is on screen; a later manual
+  // choice of tab stays
+  const questionKey = dialogId ?? agent?.question?.text ?? null;
+  const switchedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!active || !questionKey || !lastThread || switchedFor.current === questionKey) return;
+    if (!listed.some((x) => x.id === lastThread && !x.closed)) return;
+    switchedFor.current = questionKey;
+    openThreadIn(lastThread);
+    // openThreadIn is a plain closure over the current drafts; the effect keys on the question only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, questionKey, lastThread, listed]);
+  // A question that came from the answer text (or a job) waits above the composer of the tab of
+  // the last answer; a dialog has its card
+  const question = !dialog && agent?.question ? agent.question : null;
+  const lastAnswer = question ? items.filter((x) => x.kind === 'answer').at(-1) : undefined;
+  const questionTab = lastAnswer
+    ? ([...routed.byThread].find(([, xs]) => xs.includes(lastAnswer))?.[0] ?? null)
+    : null;
+  const viewTab = openId === DRAFT_THREAD ? null : (openId ?? null);
+  // The pills above the composer belong to the tab: the messages of its items only
+  const tabMessages = useMemo((): ChatMessage[] => {
+    if (!threads.enabled) return state.messages;
+    if (activeTab === DRAFT_THREAD) return [];
+    const own = viewTab ? (routed.byThread.get(viewTab) ?? NO_ITEMS) : routed.main;
+    return own.flatMap((item): ChatMessage[] =>
+      item.kind === 'thread'
+        ? []
+        : item.kind === 'answer'
+          ? [...item.parts, ...(item.result ? [item.result] : [])]
+          : [item]
+    );
+  }, [threads.enabled, state.messages, activeTab, viewTab, routed]);
+  // The threads that get a tab: open, used, and not merged into another one
+  const tabThreads = useMemo(
+    () => visibleThreadTabs(listed, routed.byThread),
+    [listed, routed.byThread]
+  );
+  const closedThreads = useMemo(() => listed.filter((x) => x.closed), [listed]);
+  // The messages the agent holds (they wait in the queue of the thread their tag names)
+  const heldByTab = useMemo(
+    () => heldByThread(agent?.held ?? [], threadList),
+    [agent?.held, threadList]
+  );
+  // What each tab needs from the user: a question, the queue, a missing answer, the work, a new one
+  const tabStates = useMemo(
+    () =>
+      sortThreadTabs(
+        tabThreads.map((thread) =>
+          threadTabState({
+            thread,
+            items: routed.byThread.get(thread.id) ?? NO_ITEMS,
+            questionHere: !!dialog && lastThread === thread.id,
+            workingHere: busy && lastThread === thread.id,
+            queued: heldByTab.get(thread.id)?.length ?? 0,
+          })
+        )
+      ),
+    [tabThreads, routed.byThread, dialog, lastThread, busy, heldByTab]
+  );
   // Read what the open thread shows, while the pane is on screen
   const { update: updateThread } = threads;
   useEffect(() => {
-    if (!openThread || !showThreads || !active) return;
+    if (!openThread || !active) return;
     const latest = Math.max(0, ...threadItems.map((i) => itemTime(i) ?? 0));
     if (latest > openThread.readAt)
       void updateThread(openThread.id, { readAt: latest }).catch(() => {});
-  }, [openThread, threadItems, showThreads, active, updateThread]);
+  }, [openThread, threadItems, active, updateThread]);
   // The open thread's messages may lie before the loaded tail: load pages back to its start
   const earliest = useMemo(() => {
     for (const m of state.messages)
@@ -890,15 +902,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [threads.enabled, threads.create]
   );
-  const threadReplies = useMemo<ChatReplies>(() => ({ reply: setThreadQuote }), []);
   const threadListRef = useRef<HTMLDivElement>(null);
   const threadContentRef = useRef<HTMLDivElement>(null);
   // another thread, a reopened panel or back from the Status view (a new log element) starts at its end
-  const threadLog = useFollowLog(
-    threadListRef,
-    threadContentRef,
-    `${openId}:${showThreads}:${!statusView}`
-  );
+  const threadLog = useFollowLog(threadListRef, threadContentRef, `${openId}:${!statusView}`);
   useLayoutEffect(threadLog.keep, [threadItems, showSteps, threadLog.keep]);
   useEffect(() => {
     if (quote) inputRef.current?.focus();
@@ -909,13 +916,32 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     setError(pressKeys(pane.id, '\x1b') ? null : notConnected);
   };
 
-  const status = !connected
-    ? t.statusDisconnected
-    : prompting
-      ? t.statusNeedsInput
-      : busy
-        ? t.statusWorking
-        : t.statusReady;
+  // The state word is the shared vocabulary; a dialog or question that waits beats the listed state
+  const headerState: AgentDisplayState =
+    prompting || agent?.question ? 'needs-input' : (agent?.displayState ?? 'idle');
+  const glyph = stateGlyph(headerState, labels.shell.displayStates);
+  // The working directory and model are not in the header: they sit in the pane menu (copy)
+  const copy = (value: string) => void navigator.clipboard?.writeText(value);
+  const projectTag = pane.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? null;
+  const detailItems = [
+    {
+      label: pane.cwd,
+      title: t.copyPathTitle,
+      icon: <FolderOpen size={12} />,
+      run: () => copy(pane.cwd),
+    },
+    ...(state.model
+      ? [
+          {
+            label: state.model,
+            title: t.copyModelTitle,
+            icon: <Cpu size={12} />,
+            run: () => copy(state.model ?? ''),
+          },
+        ]
+      : []),
+    ...(handoff.supported ? [handoff.menuItem] : []),
+  ];
 
   const paneDrop =
     uploads &&
@@ -923,8 +949,6 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       (files) => setImages((prev) => [...prev, ...files]),
       (list) => attachableFiles(list, uploads.attachmentExtensions)
     );
-  const inThreads = (e: React.SyntheticEvent) =>
-    e.target instanceof Node && !!asideRef.current?.contains(e.target);
 
   const view = (
     <div
@@ -942,10 +966,9 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       data-pane-active={active}
       {...(paneDrop && {
         onDragOver: paneDrop.onDragOver,
-        // the threads panel has its own composer: its pastes and drops never reach the main one
-        onPaste: (e: React.ClipboardEvent) => !inThreads(e) && paneDrop.onPaste(e),
+        onPaste: paneDrop.onPaste,
         // a file let go elsewhere on the panel is dropped, not opened by the window
-        onDrop: (e: React.DragEvent) => (inThreads(e) ? e.preventDefault() : paneDrop.onDrop(e)),
+        onDrop: paneDrop.onDrop,
       })}
     >
       <div
@@ -970,24 +993,30 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             {harnessName}
           </span>
         )}
-        {(!rowWidth || rowWidth >= SHOW_PATH_PANE) && (
+        {projectTag && !narrowPane && (
           <span
-            className="text-gray-500 font-mono truncate min-w-0 hidden lg:inline"
+            className="shrink-0 max-w-[10rem] truncate px-1 rounded border border-gray-700 text-[10px] text-gray-400"
             title={pane.cwd}
+            data-project-tag
           >
-            {pane.cwd}
+            {projectTag}
           </span>
         )}
-        {state.model && (!rowWidth || rowWidth >= SHOW_MODEL_PANE) && (
-          <span className="text-gray-500 truncate min-w-0 hidden sm:inline" title={state.model}>
-            {state.model}
+        {connected ? (
+          <span
+            className={`shrink-0 flex items-center gap-1 ${glyph.className}`}
+            data-pane-state={headerState}
+          >
+            <glyph.Icon
+              size={12}
+              aria-hidden
+              className={glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}
+            />
+            {glyph.label}
           </span>
+        ) : (
+          <span className="shrink-0 text-amber-300">{t.statusDisconnected}</span>
         )}
-        <span
-          className={`shrink-0 ${prompting || !connected ? 'text-amber-300' : busy ? 'text-blue-300' : 'text-gray-500'}`}
-        >
-          {status}
-        </span>
         {!connected && (
           <button
             type="button"
@@ -1033,22 +1062,6 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         >
           <MessagesSquare size={13} />
         </button>
-        {threads.enabled && (
-          <button
-            type="button"
-            onClick={() => showThreadsPanel(!threadsOpen)}
-            onMouseDown={keepFocus}
-            className={`${iconBtn} relative ${threadsOpen ? 'text-blue-300' : ''}`}
-            title={threadsOpen ? t.hideThreads : t.showThreads}
-            aria-label={t.threads}
-            aria-pressed={threadsOpen}
-          >
-            <PanelRight size={13} />
-            {unreadTotal > 0 && !threadsOpen && (
-              <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-blue-400" />
-            )}
-          </button>
-        )}
         {busy && connected && (
           <button
             type="button"
@@ -1071,14 +1084,12 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         >
           <SquareTerminal size={14} />
         </button>
-        {handoff.supported && (
-          <PaneMenu
-            items={[handoff.menuItem]}
-            buttonClassName={iconBtn}
-            onButtonMouseDown={keepFocus}
-            iconSize={13}
-          />
-        )}
+        <PaneMenu
+          items={detailItems}
+          buttonClassName={iconBtn}
+          onButtonMouseDown={keepFocus}
+          iconSize={13}
+        />
         {onMaximize && (
           <button
             type="button"
@@ -1104,18 +1115,80 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       </div>
       <HandoffResetNotice control={handoff} />
       <HandoffResetDialog control={handoff} />
+      {threads.enabled && (
+        <ThreadTabs
+          status={threads.status}
+          tabs={tabStates}
+          closed={closedThreads}
+          tasks={threads.tasks}
+          activeId={activeTab}
+          draft={activeTab === DRAFT_THREAD}
+          onSelect={openThreadIn}
+          onRetry={() => threads.reload()}
+          onNewTask={(task) =>
+            threads
+              .create({ task })
+              .then((made) => openThreadIn(made.id))
+              .catch((e: Error) => setError(e.message))
+          }
+          onNewFree={() => openThreadIn(DRAFT_THREAD)}
+          onClose={(id, closed) =>
+            threads.update(id, { closed }).catch((e: Error) => setError(e.message))
+          }
+          onRename={(id, name) =>
+            threads.update(id, { name }).catch((e: Error) => setError(e.message))
+          }
+          canUndo={threads.canUndo}
+          onUndo={
+            threads.undoTidy &&
+            (() => threads.undoTidy?.().catch((e: Error) => setError(e.message)))
+          }
+          onShowStatus={statusAvailable ? setStatusTask : undefined}
+        />
+      )}
 
-      <div ref={rowRef} className="relative flex-1 min-h-0 flex">
-        {/* hidden, not unmounted: draft, scroll position and the live stream stay */}
-        <div
-          className={`relative flex-1 min-w-0 min-h-0 flex flex-col ${threadsFull ? 'hidden' : ''}`}
-        >
-          {/* maximised threads take it into their main area; over an open drawer (z-30) */}
-          {hostView && !threadsFull && (
-            <div data-pane-view className="absolute inset-0 z-40 flex flex-col bg-gray-950">
-              {paneView}
+      <div ref={rowRef} className="relative flex-1 min-h-0 flex flex-col">
+        {/* the host's own view over the chat */}
+        {hostView && !hostViewOff && !statusTask && (
+          <div data-pane-view className="absolute inset-0 z-30 flex flex-col bg-gray-950">
+            {paneView}
+          </div>
+        )}
+        {/* the details of a report task over the whole pane */}
+        {statusView && (
+          <div
+            data-pane-status
+            className="absolute inset-0 z-40 flex flex-col bg-gray-950"
+            onKeyDown={(e) => {
+              // a host view that took its Esc (its own back) leaves it alone
+              if (e.key !== 'Escape' || e.defaultPrevented) return;
+              e.preventDefault();
+              closeStatus();
+            }}
+          >
+            <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-gray-800 px-2 text-xs">
+              <button
+                type="button"
+                onClick={closeStatus}
+                aria-label={t.backToThread}
+                title={t.backToThread}
+                className="rounded px-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200 focus-visible:outline-2 focus-visible:outline-blue-400"
+              >
+                <ArrowLeft size={12} aria-hidden />
+              </button>
+              <Layers size={12} aria-hidden className="shrink-0 text-blue-300" />
+              <span className="min-w-0 truncate font-medium text-gray-200">
+                {statusTaskTitle ? t.statusOf(statusTaskTitle) : t.statusList}
+              </span>
             </div>
-          )}
+            <div className="flex min-h-0 flex-1 flex-col">{statusView}</div>
+          </div>
+        )}
+        {/* the main chat: hidden, not unmounted, while a thread tab is open */}
+        <div
+          data-thread-panel="main"
+          className={`relative flex-1 min-w-0 min-h-0 flex flex-col ${activeTab ? 'hidden' : ''}`}
+        >
           {starts.length > 0 && (
             <div className="shrink-0 border-b border-gray-800 bg-gray-900/60 text-xs">
               <button
@@ -1189,35 +1262,17 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               )}
               <ChatFileContext.Provider value={pane.cwd}>
                 <ChatRepliesContext.Provider value={replies}>
-                  {shown.map((item) => {
-                    if (item.kind === 'thread') {
-                      const thread = threadList.find((x) => x.id === item.threadId);
-                      return thread ? (
-                        <ThreadMarkerRow
-                          key={item.key}
-                          thread={thread}
-                          items={routed.byThread.get(thread.id) ?? NO_ITEMS}
-                          onOpen={() => openThreadIn(thread.id)}
-                        />
-                      ) : null;
-                    }
-                    return (
-                      // content-visibility keeps long chats (hundreds of messages) cheap to scroll
-                      <div
-                        key={item.key}
-                        data-chat-key={item.key}
-                        className="[content-visibility:auto] [contain-intrinsic-size:auto_60px]"
-                      >
-                        <ChatItemView
-                          item={item}
-                          showSteps={showSteps}
-                          live={isLive(item)}
-                          harness={harnessName}
-                          model={state.model}
-                        />
-                      </div>
-                    );
-                  })}
+                  <ThreadLog
+                    items={shown}
+                    threads={listed}
+                    byThread={routed.byThread}
+                    onOpenThread={openThreadIn}
+                    showSteps={showSteps}
+                    harness={harnessName}
+                    model={state.model}
+                    live={isLive}
+                    held={heldByTab.get('main')}
+                  />
                 </ChatRepliesContext.Provider>
                 {workingCard && !promptsOnly && !lastThread && (
                   <ChatItemView
@@ -1232,296 +1287,212 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             </div>
           </div>
           {mainLog.unseen && <NewMessages onClick={mainLog.toEnd} />}
-
-          <div className="shrink-0 border-t border-gray-800 p-2">
-            {recap && (
-              <section
-                aria-label={t.recap}
-                data-chat-recap
-                className="mb-2 flex gap-2 rounded-md border border-gray-700/70 bg-gray-900/70 px-3 py-2 text-sm text-gray-300"
-              >
-                <History size={14} aria-hidden className="mt-0.5 shrink-0 text-gray-500" />
-                <p className="max-h-24 min-w-0 overflow-y-auto whitespace-pre-wrap">
-                  <span className="text-gray-500">{t.recapPrefix}</span>
-                  {recap.text}
-                </p>
-              </section>
-            )}
-            {dialog && (
-              <QuestionCard
-                dialog={dialog}
-                sent={sentFor === dialogId}
-                disabled={!connected}
-                onAnswer={answerDialog}
-              />
-            )}
-            {prompt !== null && !dialog && (
-              <div
-                role="status"
-                className="mb-2 rounded-md border border-amber-400/40 bg-amber-500/10 p-2"
-              >
-                <div className="text-xs font-medium text-amber-200">{t.agentAskingPrompt}</div>
-                <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-gray-200 font-mono">
-                  {prompt}
-                </pre>
-                {choices.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {choices.map((c) => (
-                      <button
-                        key={c.number}
-                        type="button"
-                        disabled={!connected}
-                        onClick={() => answerPrompt(String(c.number))}
-                        className="rounded border border-amber-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-amber-500/20 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50"
-                      >
-                        {c.number}. {c.label}
-                      </button>
-                    ))}
+          {questionSlot(null)}
+        </div>
+        {activeTab && (
+          <div
+            data-thread-panel={openId ?? DRAFT_THREAD}
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+          >
+            <div
+              ref={threadListRef}
+              role="log"
+              aria-label={openThread ? threadTitle(openThread.name) : t.threads}
+              className="min-h-20 flex-1 overflow-y-auto [overflow-anchor:none] px-3 py-1 sm:px-4"
+              onScroll={threadLog.onScroll}
+              onWheel={threadLog.onWheel}
+            >
+              <div ref={threadContentRef}>
+                {needsOlder && (
+                  <div role="status" className="py-2 text-center text-xs text-gray-500">
+                    {t.loadingThreadHistory}
                   </div>
                 )}
+                {threadParent && (
+                  <div className="opacity-70" data-thread-parent>
+                    <ChatItemView
+                      item={threadParent}
+                      showSteps={false}
+                      harness={harnessName}
+                      model={state.model}
+                    />
+                  </div>
+                )}
+                <ChatFileContext.Provider value={pane.cwd}>
+                  <ChatRepliesContext.Provider value={replies}>
+                    <ThreadLog
+                      items={threadItems}
+                      threads={listed}
+                      byThread={routed.byThread}
+                      onOpenThread={openThreadIn}
+                      showSteps={showSteps}
+                      harness={harnessName}
+                      model={state.model}
+                      live={isLive}
+                      origin={openThread?.origin}
+                      noAnswerAt={noAnswerSince(threadItems)}
+                      held={openId ? heldByTab.get(openId) : undefined}
+                    />
+                    {workingCard && openThread && lastThread === openThread.id && (
+                      <ChatItemView
+                        item={null}
+                        showSteps={showSteps}
+                        live
+                        harness={harnessName}
+                        model={state.model}
+                      />
+                    )}
+                  </ChatRepliesContext.Provider>
+                </ChatFileContext.Provider>
+                {openThread && threadItems.length === 0 && !threadParent && (
+                  <p className="py-3 text-xs text-gray-500">
+                    {t.firstThreadMessage(openThread.tag)}
+                  </p>
+                )}
+                {!openThread && (
+                  <p className="py-3 text-xs text-gray-500">{t.threadWithoutTaskHint}</p>
+                )}
+              </div>
+            </div>
+            {threadLog.unseen && <NewMessages onClick={threadLog.toEnd} />}
+            {questionSlot(openId === DRAFT_THREAD ? null : openId)}
+            {openThread?.binding && (
+              <div className="shrink-0 px-2 pb-1 text-[11px] text-gray-500">
+                <span className="truncate">{t.boundTo(openThread.repo ?? null)}</span>
               </div>
             )}
-            {chatId && (
-              <ChatActivity
-                chatId={chatId}
-                messages={state.messages}
-                sub={state.sub}
-                busy={busy}
-                endedTasks={state.endedTasks}
-              />
-            )}
-            {openError && (
-              <div role="alert" className="mb-1 flex items-center gap-2 text-xs text-red-300">
-                <span className="min-w-0">{t.uiViewFailed(openError)}</span>
-                <button
-                  type="button"
-                  onClick={() => (setOpenError(null), setGeneration((g) => g + 1))}
-                  className="shrink-0 rounded border border-red-400/40 px-2 py-0.5 text-red-200 hover:bg-red-500/10 focus-visible:outline focus-visible:outline-1 focus-visible:outline-red-300"
-                >
-                  {t.tryAgain}
-                </button>
-              </div>
-            )}
-            {error && (
-              <div role="alert" className="mb-1 text-xs text-red-300">
-                {error}
-              </div>
-            )}
-            {quote && <QuoteChip quote={quote} onRemove={() => setQuote(null)} />}
-            <div className="flex items-end gap-2">
-              <ChatComposer
-                chatId={chatId}
-                value={text}
-                onChange={setText}
-                onSubmit={submit}
-                onStop={stopTurn}
-                busy={busy}
-                disabled={!connected}
-                submitKey={submitKey}
-                history={history}
-                commands={state.commands}
-                agents={state.agents}
-                suggestion={suggestion?.text}
-                suggestionCut={suggestion?.truncated}
-                takeSuggestion={() => takePaneSuggestion(pane.id)}
-                inputRef={inputRef}
-                pinMax={mainInputMax}
-              />
+          </div>
+        )}
+
+        <div className="shrink-0 border-t border-gray-800 p-2">
+          {recap && (
+            <section
+              aria-label={t.recap}
+              data-chat-recap
+              className="mb-2 flex gap-2 rounded-md border border-gray-700/70 bg-gray-900/70 px-3 py-2 text-sm text-gray-300"
+            >
+              <History size={14} aria-hidden className="mt-0.5 shrink-0 text-gray-500" />
+              <p className="max-h-24 min-w-0 overflow-y-auto whitespace-pre-wrap">
+                <span className="text-gray-500">{t.recapPrefix}</span>
+                {recap.text}
+              </p>
+            </section>
+          )}
+          {prompt !== null && !dialog && (
+            <div
+              role="status"
+              className="mb-2 rounded-md border border-amber-400/40 bg-amber-500/10 p-2"
+            >
+              <div className="text-xs font-medium text-amber-200">{t.agentAskingPrompt}</div>
+              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-gray-200 font-mono">
+                {prompt}
+              </pre>
+              {choices.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {choices.map((c) => (
+                    <button
+                      key={c.number}
+                      type="button"
+                      disabled={!connected}
+                      onClick={() => answerPrompt(String(c.number))}
+                      className="rounded border border-amber-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-amber-500/20 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50"
+                    >
+                      {c.number}. {c.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {question && questionTab === viewTab && (
+            <button
+              type="button"
+              data-question-banner
+              onClick={() => inputRef.current?.focus()}
+              className="mb-2 flex w-full items-start gap-2 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-left text-xs text-amber-100 hover:bg-amber-500/15 focus-visible:outline-2 focus-visible:outline-blue-400"
+            >
+              <MessageSquare size={13} aria-hidden className="mt-0.5 shrink-0 text-amber-300" />
+              <span className="min-w-0 flex-1 whitespace-pre-wrap">{question.text}</span>
+              {question.source === 'prose' && (
+                <span className="shrink-0 text-gray-500">{t.fromAnswerText}</span>
+              )}
+            </button>
+          )}
+          {chatId && (
+            <ChatActivity
+              chatId={chatId}
+              messages={tabMessages}
+              sub={state.sub}
+              busy={busy}
+              endedTasks={state.endedTasks}
+            />
+          )}
+          {openError && (
+            <div role="alert" className="mb-1 flex items-center gap-2 text-xs text-red-300">
+              <span className="min-w-0">{t.uiViewFailed(openError)}</span>
               <button
                 type="button"
-                onClick={submit}
-                disabled={sending || !connected}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
-                aria-label={t.sendMessage}
+                onClick={() => (setOpenError(null), setGeneration((g) => g + 1))}
+                className="shrink-0 rounded border border-red-400/40 px-2 py-0.5 text-red-200 hover:bg-red-500/10 focus-visible:outline focus-visible:outline-1 focus-visible:outline-red-300"
               >
-                <Send size={13} aria-hidden />
-                <span className="hidden sm:inline">{t.send}</span>
+                {t.tryAgain}
               </button>
             </div>
-            {uploads && (
-              <ImageAttachments
-                images={images}
-                onChange={setImages}
-                disabled={sending || !connected}
-                files={uploads.attachmentExtensions}
-              />
-            )}
-          </div>
-        </div>
-        {showThreads && threadsOverlay && !threadsFull && (
-          // the drawer covers the chat: dimmed, not cut off; a click puts the drawer away
-          <div
-            aria-hidden
-            data-threads-scrim
-            className="absolute inset-0 z-30 bg-gray-950/70 backdrop-blur-[2px]"
-            onClick={() => showThreadsPanel(false)}
-          />
-        )}
-        {showThreads && (
-          <div
-            data-threads-mode={threadsFull ? 'full' : threadsOverlay ? 'overlay' : 'side'}
-            className={
-              threadsFull
-                ? 'flex min-h-0 min-w-0 flex-1'
-                : threadsOverlay
-                  ? 'absolute inset-y-0 right-0 z-30 flex max-w-full shadow-[-12px_0_32px_rgba(0,0,0,0.55)]'
-                  : 'flex min-h-0 shrink-0'
-            }
-          >
-            {!threadsFull && (
-              <ResizeHandle
-                width={threadsShown}
-                min={threadsMin}
-                max={threadsMax}
-                onChange={setThreadsWidth}
-                onReset={() => setThreadsWidth(THREADS_WIDTH)}
-                edge="left"
-                label={t.resizeThreads}
-              />
-            )}
-            <aside
-              ref={asideRef}
-              aria-label={t.threads}
-              style={threadsFull ? undefined : { width: threadsShown }}
-              className={
-                threadsFull
-                  ? 'min-h-0 min-w-0 flex-1'
-                  : 'min-h-0 max-w-full shrink-0 border-l border-gray-800 bg-gray-950'
-              }
+          )}
+          {error && (
+            <div role="alert" className="mb-1 text-xs text-red-300">
+              {error}
+            </div>
+          )}
+          {quote && <QuoteChip quote={quote} onRemove={() => setQuote(null)} />}
+          {threads.enabled && (
+            <div data-composer-target className="mb-1 truncate text-[11px] text-gray-500">
+              {t.toTarget}{' '}
+              <strong className="font-semibold text-gray-300">
+                {openThread ? threadTitle(openThread.name) : t.tabMain}
+              </strong>
+            </div>
+          )}
+          <div className="flex items-end gap-2">
+            <ChatComposer
+              chatId={chatId}
+              value={text}
+              onChange={setText}
+              onSubmit={submit}
+              onStop={stopTurn}
+              busy={busy}
+              disabled={!connected}
+              submitKey={submitKey}
+              history={activeTab ? threadHistory : history}
+              placeholders={composerPlaceholders}
+              commands={state.commands}
+              agents={state.agents}
+              suggestion={suggestion?.text}
+              suggestionCut={suggestion?.truncated}
+              takeSuggestion={() => takePaneSuggestion(pane.id)}
+              inputRef={inputRef}
+              pinMax={mainInputMax}
+            />
+            <button
+              type="button"
+              onClick={submit}
+              disabled={sending || !connected}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
+              aria-label={t.sendMessage}
             >
-              <ThreadsPanel
-                status={threads.status}
-                threads={listed}
-                tasks={threads.tasks}
-                byThread={routed.byThread}
-                openId={openId}
-                onOpen={openThreadIn}
-                onRetry={() => threads.reload()}
-                onNewTask={(task) =>
-                  threads
-                    .create({ task })
-                    .then((made) => openThreadIn(made.id))
-                    .catch((e: Error) => setError(e.message))
-                }
-                onNewFree={() => openThreadIn(DRAFT_THREAD)}
-                onClose={(id, closed) =>
-                  threads.update(id, { closed }).catch((e: Error) => setError(e.message))
-                }
-                onRename={(id, name) =>
-                  threads.update(id, { name }).catch((e: Error) => setError(e.message))
-                }
-                maximized={threadsFull}
-                onMaximize={maximizeThreads}
-                onHide={() => showThreadsPanel(false)}
-                canUndo={threads.canUndo}
-                onUndo={
-                  threads.undoTidy &&
-                  (() => threads.undoTidy?.().catch((e: Error) => setError(e.message)))
-                }
-                onShowStatus={
-                  statusAvailable
-                    ? (task) => {
-                        maximizeThreads(true);
-                        setStatusTask(task);
-                      }
-                    : undefined
-                }
-                statusTask={statusTask}
-                statusView={statusView}
-                onCloseStatus={closeStatus}
-                renderThread={(thread) => {
-                  const parentKey = thread?.parentKey && entryKey({ key: thread.parentKey });
-                  const parent = parentKey
-                    ? items.find((i) => entryKey(i) === parentKey)
-                    : undefined;
-                  return (
-                    <>
-                      <div
-                        ref={threadListRef}
-                        className="min-h-20 flex-1 overflow-y-auto [overflow-anchor:none] px-3 py-1"
-                        onScroll={threadLog.onScroll}
-                        onWheel={threadLog.onWheel}
-                      >
-                        <div ref={threadContentRef}>
-                          {needsOlder && (
-                            <div role="status" className="py-2 text-center text-xs text-gray-500">
-                              {t.loadingThreadHistory}
-                            </div>
-                          )}
-                          {parent && (
-                            <div className="opacity-70" data-thread-parent>
-                              <ChatItemView
-                                item={parent}
-                                showSteps={false}
-                                harness={harnessName}
-                                model={state.model}
-                              />
-                            </div>
-                          )}
-                          <ChatFileContext.Provider value={pane.cwd}>
-                            <ChatRepliesContext.Provider value={threadReplies}>
-                              {threadItems.map((item) => (
-                                <ChatItemView
-                                  key={item.key}
-                                  item={item}
-                                  showSteps={showSteps}
-                                  live={isLive(item)}
-                                  harness={harnessName}
-                                  model={state.model}
-                                />
-                              ))}
-                              {workingCard && thread && lastThread === thread.id && (
-                                <ChatItemView
-                                  item={null}
-                                  showSteps={showSteps}
-                                  live
-                                  harness={harnessName}
-                                  model={state.model}
-                                />
-                              )}
-                            </ChatRepliesContext.Provider>
-                          </ChatFileContext.Provider>
-                          {thread && threadItems.length === 0 && !parent && (
-                            <p className="py-3 text-xs text-gray-500">
-                              {t.firstThreadMessage(thread.tag)}
-                            </p>
-                          )}
-                          {!thread && (
-                            <p className="py-3 text-xs text-gray-500">{t.threadWithoutTaskHint}</p>
-                          )}
-                        </div>
-                      </div>
-                      {threadLog.unseen && <NewMessages onClick={threadLog.toEnd} />}
-                      {thread?.binding && (
-                        <div className="shrink-0 px-2 pb-1 text-[11px] text-gray-500">
-                          <span className="truncate">{t.boundTo(thread.repo ?? null)}</span>
-                        </div>
-                      )}
-                      {threadsFull && error && (
-                        <div role="alert" className="px-2 pb-1 text-xs text-red-300">
-                          {error}
-                        </div>
-                      )}
-                      <ThreadComposer
-                        chatId={chatId}
-                        submitKey={submitKey}
-                        history={threadHistory}
-                        agents={state.agents}
-                        commands={state.commands}
-                        quote={threadQuote}
-                        onClearQuote={() => setThreadQuote(null)}
-                        onSend={sendInThread}
-                        disabled={!connected}
-                        focusKey={`${openId}:${threadsFull}`}
-                        draftKey={openId}
-                      />
-                    </>
-                  );
-                }}
-              />
-            </aside>
+              <Send size={13} aria-hidden />
+              <span className="hidden sm:inline">{t.send}</span>
+            </button>
           </div>
-        )}
+          {uploads && (
+            <ImageAttachments
+              images={images}
+              onChange={setImages}
+              disabled={sending || !connected}
+              files={uploads.attachmentExtensions}
+            />
+          )}
+        </div>
       </div>
       {chatId && (
         <div

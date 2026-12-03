@@ -1,4 +1,4 @@
-// Reply quotes on answers, the threads panel and its resize handle
+// Reply quotes on answers and the resize handle
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
@@ -11,7 +11,6 @@ import {
   ChatTagsContext,
   type ChatReplies,
 } from '../components/AgentsView/Chat/ChatMessages';
-import { ThreadsPanel } from '../components/AgentsView/Chat/ChatThreads';
 import { ResizeHandle, useStoredWidth } from '../ResizeHandle';
 
 const at = new Date(2026, 10, 24, 9, 32).getTime();
@@ -108,134 +107,6 @@ describe('reply on an answer', () => {
     );
     expect(document.querySelector('[data-command]')?.textContent).toBe('/status-report');
     expect(screen.getByText('only open tasks', { exact: false })).toBeTruthy();
-  });
-});
-
-const thread = (id: string, extra: Partial<ChatThread> = {}): ChatThread => ({
-  id,
-  tag: threadTag({ project: 'Shop', task: `Task ${id}` }),
-  name: { project: 'Shop', task: `Task ${id}` },
-  createdAt: at,
-  readAt: at,
-  agents: [],
-  closed: false,
-  repo: 'example-org/shop',
-  summary: 'Form is done · #42',
-  ...extra,
-});
-
-const panel = (props: Partial<React.ComponentProps<typeof ThreadsPanel>> = {}) =>
-  renderWithAgents(
-    <ThreadsPanel
-      status="ready"
-      threads={[]}
-      tasks={[]}
-      byThread={new Map()}
-      openId={null}
-      onOpen={vi.fn()}
-      onRetry={vi.fn()}
-      onNewTask={vi.fn()}
-      onNewFree={vi.fn()}
-      onClose={vi.fn()}
-      onRename={vi.fn()}
-      renderThread={() => null}
-      maximized={false}
-      onMaximize={vi.fn()}
-      onHide={vi.fn()}
-      {...props}
-    />
-  );
-
-describe('threads panel', () => {
-  it('loading, error with retry, empty', () => {
-    const { unmount } = panel({ status: 'loading' });
-    expect(screen.getByText('Loading threads…')).toBeTruthy();
-    unmount();
-    const onRetry = vi.fn();
-    const { unmount: u2 } = panel({ status: 'error', onRetry });
-    expect(screen.getByRole('alert').textContent).toContain('Threads could not be loaded');
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(onRetry).toHaveBeenCalled();
-    u2();
-    panel();
-    expect(screen.getByText('No threads yet')).toBeTruthy();
-  });
-
-  it('lists name, repo, summary, first message and unread; closed ones apart', () => {
-    const t1 = thread('t1', { readAt: at });
-    const msgs = groupAnswers([
-      { kind: 'user', key: 'u1', ts: at - 1, text: `${t1.tag}\nHow far is the form?` },
-      {
-        kind: 'assistant',
-        key: 'a1',
-        ts: at + 60_000,
-        streaming: false,
-        blocks: [{ type: 'text', text: `${t1.tag}\nDone.` }],
-      },
-    ]);
-    panel({ threads: [t1, thread('t2', { closed: true })], byThread: new Map([['t1', msgs]]) });
-    const row = screen.getByRole('button', { name: /Shop · Task t1/ });
-    expect(row.textContent).toContain('example-org/shop');
-    expect(row.textContent).toContain('Form is done · #42');
-    expect(row.textContent).toContain('How far is the form?');
-    expect(row.textContent).toContain('1 new');
-    expect(screen.getByText('Closed (1)')).toBeTruthy();
-  });
-
-  it('F10: a closed thread renames like an open one (double-click or its menu)', () => {
-    const onRename = vi.fn();
-    panel({ threads: [thread('t1'), thread('t2', { closed: true })], onRename });
-    fireEvent.click(screen.getByText('Closed (1)'));
-    fireEvent.doubleClick(screen.getByText('Shop · Task t2'));
-    const field = screen.getByRole('textbox', { name: /^Thread name/ });
-    fireEvent.change(field, { target: { value: 'Shop · Archived' } });
-    fireEvent.keyDown(field, { key: 'Enter' });
-    expect(onRename).toHaveBeenCalledWith('t2', { project: 'Shop', task: 'Archived' });
-    // the menu as well
-    const closedRow = screen.getByText('Shop · Task t2').closest('li')!;
-    fireEvent.click(within(closedRow).getByRole('button', { name: 'Thread actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Rename/ }));
-    expect(screen.getByRole('textbox', { name: /^Thread name/ })).toBeTruthy();
-  });
-
-  it('no "Not bound" line: an unbound thread shows its repo or nothing', () => {
-    panel({
-      threads: [
-        thread('t1', { repo: null, binding: { project: 'shop', task: 't1' } }),
-        thread('t2', { repo: null, binding: null }),
-      ],
-    });
-    expect(screen.getByRole('button', { name: /Task t1/ }).textContent).not.toContain('Not bound');
-    expect(screen.getByRole('button', { name: /Task t2/ }).textContent).not.toContain('Not bound');
-  });
-
-  it('Undo tidy-up shows only when the host can undo, and calls it', () => {
-    const onUndo = vi.fn();
-    const { unmount } = panel({ canUndo: true });
-    expect(screen.queryByRole('button', { name: 'Undo tidy-up' })).toBeNull();
-    unmount();
-    panel({ canUndo: true, onUndo });
-    fireEvent.click(screen.getByRole('button', { name: 'Undo tidy-up' }));
-    expect(onUndo).toHaveBeenCalled();
-  });
-
-  it('new thread: bind to a report task or start without one', () => {
-    const onNewTask = vi.fn();
-    panel({
-      onNewTask,
-      tasks: [
-        {
-          project: 'shop',
-          projectName: 'Shop',
-          task: 'co',
-          title: 'Checkout',
-          repo: 'example-org/shop',
-        },
-      ],
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'New thread' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Checkout/ }));
-    expect(onNewTask).toHaveBeenCalledWith({ project: 'shop', task: 'co' });
   });
 });
 
