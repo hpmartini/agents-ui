@@ -234,6 +234,11 @@ export interface TerminalLabels {
   // ChatPane
   notConnected: string;
   questionChanged: string;
+  // QuestionCard: omp form dropdown (the screen shows its value, not its list)
+  dropdownPrevious: string;
+  dropdownNext: string;
+  dropdownUse: string;
+  dropdownNote: string;
   sendingFailed: string;
   noTerminalToReattach: string;
   statusDisconnected: string;
@@ -604,6 +609,11 @@ export const terminalEn: TerminalLabels = {
   // ChatPane
   notConnected: 'The terminal is not connected: use Reattach above, then send again',
   questionChanged: 'The question on the agent’s screen changed: check it and answer again',
+  dropdownPrevious: 'Previous value',
+  dropdownNext: 'Next value',
+  dropdownUse: 'Use this value',
+  dropdownNote:
+    'The list is only in the terminal: step through the values here, or answer there.',
   sendingFailed: 'Sending failed',
   noTerminalToReattach: 'No terminal to reattach: reopen the agent',
   statusDisconnected: 'terminal disconnected',
@@ -992,6 +1002,11 @@ export const terminalDe: TerminalLabels = {
   notConnected: 'Das Terminal ist nicht verbunden: oben neu verbinden, dann erneut senden',
   questionChanged:
     'Die Frage auf dem Bildschirm des Agents hat sich geändert: prüfen und erneut antworten',
+  dropdownPrevious: 'Voriger Wert',
+  dropdownNext: 'Nächster Wert',
+  dropdownUse: 'Diesen Wert nehmen',
+  dropdownNote:
+    'Die Liste steht nur im Terminal: hier durch die Werte blättern oder dort antworten.',
   sendingFailed: 'Senden fehlgeschlagen',
   noTerminalToReattach: 'Kein Terminal zum Verbinden: Agent erneut öffnen',
   statusDisconnected: 'Terminal getrennt',

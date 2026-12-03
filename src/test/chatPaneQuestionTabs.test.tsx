@@ -171,8 +171,9 @@ describe('the omp v19 ask form is a prompt', () => {
     expect(dialog).not.toBeNull();
     const row = dialog!.options.findIndex((o) => o.label === 'Blau');
     fireEvent.click(panel.getByText('Blau'));
-    await waitFor(() => expect(pty.pressed.length).toBeGreaterThan(0));
-    expect(pty.pressed[0]).toBe(dialogKeys(dialog!, { type: 'pick', row }));
+    const expected = dialogKeys(dialog!, { type: 'pick', row });
+    await waitFor(() => expect(pty.pressed.length).toBeGreaterThanOrEqual(expected.length));
+    expect(pty.pressed).toEqual(expected);
     fireEvent.click(tabOf('main'));
     await waitFor(() => expect(panelOf('main')).toBeTruthy());
     expect(within(panelOf('main')).getByText(/Waiting for you in thread/)).toBeTruthy();

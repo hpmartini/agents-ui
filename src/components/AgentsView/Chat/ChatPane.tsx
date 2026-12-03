@@ -587,10 +587,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const answerDialog = (answer: DialogAnswer) => {
     const now = parseAgentDialog(paneScreen(pane.id, PROMPT_LINES), paneActiveTab(pane.id));
     if (!now || JSON.stringify(now) !== dialogId) return setError(t.questionChanged);
-    if (!pressKeys(pane.id, dialogKeys(now, answer))) return setError(notConnected);
+    // keys and literal text go as separate writes, in order
+    if (!dialogKeys(now, answer).every((chunk) => pressKeys(pane.id, chunk)))
+      return setError(notConnected);
     setError(null);
-    // moving between tabs answers nothing: the card stays usable on the step it lands on
-    if (answer.type !== 'tab' && answer.type !== 'step') setSentFor(dialogId);
+    // moving between tabs or values answers nothing: the card stays usable on the step it lands on
+    if (answer.type !== 'tab' && answer.type !== 'step' && answer.type !== 'dropdown')
+      setSentFor(dialogId);
   };
 
   // `head`: thread tag line and reply quote, in front of what the user typed

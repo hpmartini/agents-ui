@@ -19,6 +19,9 @@ const parse = (name: string) => {
 };
 const labels = (d: AgentDialog) => d.options.map((o) => `${o.role}:${o.label}`);
 
+/** The bytes of all chunks in order (what the terminal receives); the chunking is in agentDialogR1 */
+const keys = (...args: Parameters<typeof dialogKeys>) => dialogKeys(...args).join('');
+
 const UP = '\x1b[A';
 const DOWN = '\x1b[B';
 
@@ -34,8 +37,8 @@ describe('parseAgentDialog: Claude AskUserQuestion', () => {
 
   it('a digit picks an option; free text goes to the free row, then Enter', () => {
     const d = parse('claude-question-single');
-    expect(dialogKeys(d, { type: 'pick', row: 1 })).toBe('2');
-    expect(dialogKeys(d, { type: 'text', row: 2, text: 'Version 2\nauf eu-1' })).toBe(
+    expect(keys(d, { type: 'pick', row: 1 })).toBe('2');
+    expect(keys(d, { type: 'text', row: 2, text: 'Version 2\nauf eu-1' })).toBe(
       `${DOWN}${DOWN}Version 2 auf eu-1\r`
     );
   });
@@ -61,10 +64,10 @@ describe('parseAgentDialog: Claude AskUserQuestion', () => {
       'submit:Submit',
     ]);
     expect(d.options.map((o) => o.checked)).toEqual([false, false, false, undefined]);
-    expect(dialogKeys(d, { type: 'pick', row: 1 })).toBe('2');
-    expect(dialogKeys(d, { type: 'pick', row: 3 })).toBe(`${DOWN.repeat(3)}\r`);
+    expect(keys(d, { type: 'pick', row: 1 })).toBe('2');
+    expect(keys(d, { type: 'pick', row: 3 })).toBe(`${DOWN.repeat(3)}\r`);
     // typing on the free row checks it; no Enter, the user submits when done
-    expect(dialogKeys(d, { type: 'text', row: 2, text: 'Deno' })).toBe(`${DOWN.repeat(2)}Deno`);
+    expect(keys(d, { type: 'text', row: 2, text: 'Deno' })).toBe(`${DOWN.repeat(2)}Deno`);
   });
 
   it('multi select of a single question', () => {
@@ -79,7 +82,7 @@ describe('parseAgentDialog: Claude AskUserQuestion', () => {
     expect(d.kind).toBe('review');
     expect(d.detail).toContain('Bun, Deno 2');
     expect(labels(d)).toEqual(['option:Submit answers', 'option:Cancel']);
-    expect(dialogKeys(d, { type: 'pick', row: 0 })).toBe('1');
+    expect(keys(d, { type: 'pick', row: 0 })).toBe('1');
   });
 });
 
@@ -94,7 +97,7 @@ describe('Claude question tabs: back to an answered question, multi select movin
     expect(d!.options.map((o) => !!o.selected)).toEqual([false, true, false]);
     expect(d!.tabs.map((t) => t.done)).toEqual([true, false, false]);
     // a different pick on the tab it is on: its digit
-    expect(dialogKeys(d!, { type: 'pick', row: 0 })).toBe('1');
+    expect(keys(d!, { type: 'pick', row: 0 })).toBe('1');
   });
 
   it('review with the cursor on its last option', () => {
@@ -109,16 +112,16 @@ describe('Claude question tabs: back to an answered question, multi select movin
   it('to a tab: from the first row, ← or → by the distance; ←/→ one step', () => {
     const d = parseAgentDialog(screen('claude-question-tabs-back'), 'Groesse')!;
     expect(d.tab).toBe(2);
-    expect(dialogKeys(d, { type: 'tab', tab: 0 })).toBe(`${UP}${LEFT}${LEFT}`);
-    expect(dialogKeys(d, { type: 'tab', tab: 3 })).toBe(`${UP}${RIGHT}`);
-    expect(dialogKeys(d, { type: 'tab', tab: 2 })).toBe('');
-    expect(dialogKeys(d, { type: 'step', by: -1 })).toBe(`${UP}${LEFT}`);
+    expect(keys(d, { type: 'tab', tab: 0 })).toBe(`${UP}${LEFT}${LEFT}`);
+    expect(keys(d, { type: 'tab', tab: 3 })).toBe(`${UP}${RIGHT}`);
+    expect(keys(d, { type: 'tab', tab: 2 })).toBe('');
+    expect(keys(d, { type: 'step', by: -1 })).toBe(`${UP}${LEFT}`);
   });
 
   it('to a tab while the step is unknown: back to the first tab, then forward', () => {
     const d = parse('claude-question-tabs-back');
     expect(d.tab).toBe(-1);
-    expect(dialogKeys(d, { type: 'tab', tab: 1 })).toBe(`${UP}${LEFT.repeat(3)}${RIGHT}`);
+    expect(keys(d, { type: 'tab', tab: 1 })).toBe(`${UP}${LEFT.repeat(3)}${RIGHT}`);
   });
 
   it('multi select before the last tab: Next row, checks kept', () => {
@@ -132,7 +135,7 @@ describe('Claude question tabs: back to an answered question, multi select movin
     ]);
     expect(d.options.map((o) => o.checked)).toEqual([true, false, true, false, undefined]);
     expect(d.tab).toBe(0);
-    expect(dialogKeys(d, { type: 'pick', row: 4 })).toBe(`${DOWN.repeat(4)}\r`);
+    expect(keys(d, { type: 'pick', row: 4 })).toBe(`${DOWN.repeat(4)}\r`);
   });
 
   it('review: the step after the last tab', () => {
@@ -149,8 +152,8 @@ describe('parseAgentDialog: Claude permission', () => {
     expect(d.question).toBe('Do you want to proceed?');
     expect(labels(d)[0]).toBe('option:Yes');
     expect(labels(d).at(-1)).toBe('deny:No');
-    expect(dialogKeys(d, { type: 'pick', row: 0 })).toBe('1');
-    expect(dialogKeys(d, { type: 'text', row: 3, text: 'nimm echo' })).toBe(
+    expect(keys(d, { type: 'pick', row: 0 })).toBe('1');
+    expect(keys(d, { type: 'text', row: 3, text: 'nimm echo' })).toBe(
       `${DOWN.repeat(3)}\tnimm echo\r`
     );
   });
@@ -175,9 +178,9 @@ describe('parseAgentDialog: omp ask', () => {
     expect(labels(d)).toEqual(['option:Staging', 'option:Prod', 'other:Other', 'submit:Submit']);
     // radio buttons are plain options in the card, not checkboxes
     expect(d.options.every((o) => o.checked === undefined)).toBe(true);
-    expect(dialogKeys(d, { type: 'pick', row: 1 })).toBe(`${DOWN}\r`);
-    expect(dialogKeys(d, { type: 'text', row: 2, text: 'eu 1' })).toBe(`${DOWN.repeat(2)}eu 1\r`);
-    expect(dialogKeys(d, { type: 'pick', row: 3 })).toBe(`${DOWN.repeat(3)}\r`);
+    expect(keys(d, { type: 'pick', row: 1 })).toBe(`${DOWN}\r`);
+    expect(keys(d, { type: 'text', row: 2, text: 'eu 1' })).toBe(`${DOWN.repeat(2)}eu 1\r`);
+    expect(keys(d, { type: 'pick', row: 3 })).toBe(`${DOWN.repeat(3)}\r`);
   });
 
   it('radio: the picked option is marked', () => {
@@ -189,7 +192,7 @@ describe('parseAgentDialog: omp ask', () => {
     const d = parse('omp-ask-checkbox');
     expect(d.multi).toBe(true);
     expect(d.options.map((o) => o.checked)).toEqual([false, false, false, false, undefined]);
-    expect(dialogKeys({ ...d, cursor: 2 }, { type: 'pick', row: 0 })).toBe(`${UP}${UP} `);
+    expect(keys({ ...d, cursor: 2 }, { type: 'pick', row: 0 })).toBe(`${UP}${UP} `);
   });
 
   it('several questions in one box: grouped, ↑/↓ run through all, Space or Enter per kind', () => {
@@ -222,10 +225,10 @@ describe('parseAgentDialog: omp ask', () => {
       null,
     ]);
     // a checkbox toggles with Space, a radio is picked with Enter, Submit sends all
-    expect(dialogKeys(d, { type: 'pick', row: 4 })).toBe(`${DOWN} `);
-    expect(dialogKeys(d, { type: 'pick', row: 1 })).toBe(`${UP}${UP}\r`);
-    expect(dialogKeys(d, { type: 'pick', row: 9 })).toBe(`${DOWN.repeat(6)}\r`);
-    expect(dialogKeys(d, { type: 'tab', tab: 0 })).toBe('');
+    expect(keys(d, { type: 'pick', row: 4 })).toBe(`${DOWN} `);
+    expect(keys(d, { type: 'pick', row: 1 })).toBe(`${UP}${UP}\r`);
+    expect(keys(d, { type: 'pick', row: 9 })).toBe(`${DOWN.repeat(6)}\r`);
+    expect(keys(d, { type: 'tab', tab: 0 })).toBe('');
   });
 });
 
@@ -243,7 +246,7 @@ describe('parseAgentDialog: omp ask, v19 form', () => {
     expect(d.question).toBe('Welche Farbe?');
     expect(labels(d)).toEqual(['option:Rot', 'option:Blau', 'other:Other', 'submit:Submit']);
     // a radio is picked with Enter
-    expect(dialogKeys(d, { type: 'pick', row: 1 })).toBe(`${DOWN}\r`);
+    expect(keys(d, { type: 'pick', row: 1 })).toBe(`${DOWN}\r`);
   });
 
   it('an answered question folds with a tick, the next one opens', () => {
@@ -253,7 +256,7 @@ describe('parseAgentDialog: omp ask, v19 form', () => {
     expect(d.question).toBe('Wohin?');
     expect(labels(d)).toEqual(['option:Staging', 'option:Prod', 'other:Other', 'submit:Submit']);
     // back to the answered question: Shift+Tab
-    expect(dialogKeys(d, { type: 'tab', tab: 0 })).toBe('\x1b[Z');
+    expect(keys(d, { type: 'tab', tab: 0 })).toBe('\x1b[Z');
   });
 
   it('a checkbox group: the boxes toggle with Space', () => {
@@ -262,30 +265,30 @@ describe('parseAgentDialog: omp ask, v19 form', () => {
     expect(d.multi).toBe(true);
     expect(d.question).toBe('Welche Tools?');
     expect(d.options.map((o) => o.checked)).toEqual([false, false, false, false, undefined]);
-    expect(dialogKeys(d, { type: 'pick', row: 1 })).toBe(`${DOWN} `);
+    expect(keys(d, { type: 'pick', row: 1 })).toBe(`${DOWN} `);
   });
 
   it('a text question is a free-text row', () => {
     const d = parse('omp-ask-v19-text');
     expect(d.tab).toBe(4);
     expect(labels(d)).toEqual(['text:Notiz?', 'submit:Submit']);
-    expect(dialogKeys(d, { type: 'text', row: 0, text: 'bald' })).toBe('bald\r');
+    expect(keys(d, { type: 'text', row: 0, text: 'bald' })).toBe('bald\r');
   });
 
   it('a text question whose field is still empty is a free-text row too', () => {
     const d = parse('omp-ask-v19-text-empty');
     expect(d.tab).toBe(4);
     expect(labels(d)).toEqual(['text:Queue name', 'submit:Submit']);
-    expect(dialogKeys(d, { type: 'text', row: 0, text: 'retry-queue-eu' })).toBe('retry-queue-eu\r');
+    expect(keys(d, { type: 'text', row: 0, text: 'retry-queue-eu' })).toBe('retry-queue-eu\r');
   });
 
   it('the questions are tabs: Tab walks them, Submit is the row behind the last one', () => {
     const d = parse('omp-ask-v19');
-    expect(dialogKeys(d, { type: 'tab', tab: 2 })).toBe('\t\t');
-    expect(dialogKeys(d, { type: 'step', by: 1 })).toBe('\t');
-    expect(dialogKeys(d, { type: 'tab', tab: 0 })).toBe('');
+    expect(keys(d, { type: 'tab', tab: 2 })).toBe('\t\t');
+    expect(keys(d, { type: 'step', by: 1 })).toBe('\t');
+    expect(keys(d, { type: 'tab', tab: 0 })).toBe('');
     // Submit: Tab past the last question, then Enter
-    expect(dialogKeys(d, { type: 'pick', row: 3 })).toBe(`${'\t'.repeat(5)}\r`);
+    expect(keys(d, { type: 'pick', row: 3 })).toBe(`${'\t'.repeat(5)}\r`);
   });
 });
 

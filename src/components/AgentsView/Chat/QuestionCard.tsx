@@ -158,6 +158,7 @@ export function QuestionCard({
         );
         const other = section.find(({ option }) => option.role === 'other');
         const text = section.find(({ option }) => option.role === 'text');
+        const dropdown = section.find(({ option }) => option.role === 'dropdown');
         return (
           <div key={s} className={s > 0 ? 'mt-3' : undefined}>
             {question && <div className="mt-1.5 text-sm text-gray-100">{question}</div>}
@@ -206,6 +207,45 @@ export function QuestionCard({
                   disabled={off}
                   onSend={(text) => onAnswer({ type: 'text', row: other.row, text })}
                 />
+              </div>
+            )}
+            {dropdown?.option.dropdown && (
+              <div className="mt-1.5">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={t.dropdownPrevious}
+                    disabled={off || dropdown.option.dropdown.at <= 1}
+                    onClick={() => onAnswer({ type: 'dropdown', row: dropdown.row, by: -1 })}
+                    className={sendBtn}
+                  >
+                    ‹
+                  </button>
+                  <span className="min-w-0 flex-1 truncate rounded border border-gray-600 bg-gray-900 px-2 py-1 text-gray-100">
+                    {dropdown.option.dropdown.value}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-gray-400">
+                    {dropdown.option.dropdown.at} / {dropdown.option.dropdown.of}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t.dropdownNext}
+                    disabled={off || dropdown.option.dropdown.at >= dropdown.option.dropdown.of}
+                    onClick={() => onAnswer({ type: 'dropdown', row: dropdown.row, by: 1 })}
+                    className={sendBtn}
+                  >
+                    ›
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  disabled={off}
+                  onClick={() => pick(dropdown.row)}
+                  className={`${sendBtn} mt-1.5`}
+                >
+                  {t.dropdownUse}
+                </button>
+                <div className="mt-1 text-[11px] text-gray-400">{t.dropdownNote}</div>
               </div>
             )}
             {text && (

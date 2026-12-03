@@ -125,6 +125,28 @@ describe('QuestionCard', () => {
     expect(onAnswer).toHaveBeenCalledWith({ type: 'text', row: 0, text: 'bald' });
   });
 
+  it('omp v19 form: a dropdown shows its value, steps through the values and says where the list is', () => {
+    const onAnswer = card('omp-ask-v19-dropdown-mid');
+    expect(screen.getAllByText('Ort?').length).toBeGreaterThan(0);
+    expect(screen.getByText('Muenchen')).toBeTruthy();
+    expect(screen.getByText('3 / 7')).toBeTruthy();
+    // the other values are only in the terminal
+    expect(screen.getByText(/list is only in the terminal/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next value' }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ type: 'dropdown', row: 0, by: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Previous value' }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ type: 'dropdown', row: 0, by: -1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Use this value' }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ type: 'pick', row: 0 });
+  });
+
+  it('a dropdown does not step past its first value', () => {
+    card('omp-ask-v19-dropdown');
+    expect(
+      (screen.getByRole('button', { name: 'Previous value' }) as HTMLButtonElement).disabled
+    ).toBe(true);
+  });
+
   it('omp radio: the picked option shows as pressed', () => {
     const d = dialog('omp-ask-radio');
     d.options[1].selected = true;
