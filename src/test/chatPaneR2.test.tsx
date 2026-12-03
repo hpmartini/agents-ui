@@ -334,3 +334,22 @@ describe('M2: a send clears only the draft it sent', () => {
     expect(document.querySelector('[data-quote-chip]')).toBeTruthy();
   });
 });
+
+describe('M4: the New thread menu is sized by the space below it', () => {
+  it('gets the viewport height below its top, not a share of the tab strip', async () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ top: 40, bottom: 40, left: 0, right: 0, width: 0, height: 0, x: 0, y: 40, toJSON: () => ({}) });
+    vi.stubGlobal('innerHeight', 600);
+    try {
+      mount({ events: inMain });
+      await waitFor(() => expect(tabOf('main')).toBeTruthy());
+      fireEvent.click(document.querySelector('[data-thread-new]') as HTMLElement);
+      const menu = await screen.findByRole('menu', { name: /New thread/ });
+      expect(menu.style.maxHeight).toBe('552px');
+    } finally {
+      rect.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+});

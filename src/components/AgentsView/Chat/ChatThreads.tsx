@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChevronRight,
@@ -566,6 +566,12 @@ const NewThreadMenu: React.FC<{
 }> = ({ tasks, onTask, onFree, onDismiss }) => {
   const t = useLabels().terminal;
   const menu = useRef<HTMLDivElement>(null);
+  // The strip is one row high: the menu is as tall as the window has room for below its top
+  const [maxHeight, setMaxHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const top = menu.current?.getBoundingClientRect().top ?? 0;
+    setMaxHeight(Math.max(120, window.innerHeight - top - 8));
+  }, []);
   useEffect(() => {
     menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const away = (e: MouseEvent) => {
@@ -593,7 +599,8 @@ const NewThreadMenu: React.FC<{
         const i = items.indexOf(document.activeElement as HTMLElement);
         items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
       }}
-      className="absolute right-2 top-8 z-30 max-h-[70%] w-72 max-w-[calc(100%-1rem)] overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40"
+      style={maxHeight === null ? undefined : { maxHeight }}
+      className="absolute right-2 top-8 z-30 w-72 max-w-[calc(100%-1rem)] overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40"
     >
       <div className="px-3 pb-1 pt-1.5 text-[11px] text-gray-500">
         {tasks.length ? t.bindToTask : t.noReportTasks}
