@@ -51,6 +51,11 @@ export interface ChatThread {
         at: number;
         agentId?: string | null;
         from: 'user' | 'agent';
+        /**
+         * Routing key (`entryKey`) of the transcript message that carries the request, when the host
+         * found it there: the origin card stands in for that message
+         */
+        entryKey?: string;
     } | null;
     /** The host named the thread itself (the user did not): it names it again after a rename */
     autoName?: boolean;
@@ -151,13 +156,13 @@ overrides?: ChatThreadOverrides): {
     threadOfItem: Map<ChatItem, string | null>;
 };
 /** Answers and worker messages of a thread after `readAt`; own prompts never count */
-export declare const unreadCount: (items: ChatItem[], readAt: number) => number;
+export declare const unreadCount: (items: ChatItem[], readAt: number, tags?: ReadonlySet<string>) => number;
 /**
  * The time of the newest own message of a thread that no answer follows: the orchestrator asked
  * and nobody answered. A message of another agent is no own message; a prompt that is not sent
  * yet asks nothing. Null when every own message has an answer after it.
  */
-export declare function noAnswerSince(items: ChatItem[]): number | null;
+export declare function noAnswerSince(items: ChatItem[], tags?: ReadonlySet<string>): number | null;
 /** What a thread needs from the user: the first that applies */
 export type ThreadNeed = 'question' | 'queued' | 'working' | 'no-answer' | 'unread';
 /**
@@ -175,6 +180,8 @@ export declare function threadNeed(input: {
     readAt?: number | null;
     /** How many messages wait in the queue */
     queued: number;
+    /** The tags of the session's threads: a reply of a tag alone is none */
+    tags?: ReadonlySet<string>;
 }): ThreadNeed | null;
 /**
  * The threads the tabs show: the open ones, minus the ones the host named and nobody used (no

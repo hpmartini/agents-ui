@@ -407,6 +407,14 @@ export function dialogKeys(dialog, answer) {
     const option = dialog.options[answer.row];
     if (!option)
         return [];
+    if (answer.type === 'dropdownTo') {
+        const at = option.dropdown?.at;
+        const of = option.dropdown?.of ?? 0;
+        if (at === undefined || answer.to < 1 || answer.to > of || answer.to === at)
+            return [];
+        // the arrows do not wrap: one write of as many steps as the value is away
+        return [(answer.to < at ? LEFT : RIGHT).repeat(Math.abs(answer.to - at))];
+    }
     if (answer.type === 'dropdown')
         return option.role === 'dropdown' ? [answer.by < 0 ? LEFT : RIGHT] : [];
     const to = move(dialog.cursor, answer.row);

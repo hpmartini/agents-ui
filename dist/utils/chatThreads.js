@@ -137,12 +137,16 @@ const sameAgent = (linked, sender) => {
  * failure, or the mark of a turn that is still writing. Only a turn with none of these is dropped:
  * it would be an empty bubble (the host writes no entry for it either).
  */
-const answerHasContent = (a, tags) => a.parts.some((p) => p.streaming || p.blocks.some((b) => b?.type === 'tool')) ||
+const answerHasContent = (a, tags) => a.parts.some((p) => p.streaming || p.blocks.some((b) => b?.type === 'tool' || b?.type === 'thinking')) ||
     stripTag(answerText(a), tags).trim() !== '' ||
     (a.result !== null && !a.result.ok);
-/** A reply the user reads: text, a failure, or a turn still writing; tool steps alone are none */
-const isReply = (a) => a.parts.some((p) => p.streaming) ||
-    answerText(a).trim() !== '' ||
+const NO_TAGS = new Set();
+/**
+ * A reply the user reads: text without the routing tag (the renderer strips it), a failure, or a
+ * turn still writing; tool steps and thinking alone are none
+ */
+const isReply = (a, tags) => a.parts.some((p) => p.streaming) ||
+    stripTag(answerText(a), tags).trim() !== '' ||
     (a.result !== null && !a.result.ok);
 /** Thread of one chat item, null when it stays in the main chat */
 export function threadOf(item, threads) {
@@ -297,19 +301,19 @@ overrides) {
     return { main, byThread, threadOfItem };
 }
 /** Answers and worker messages of a thread after `readAt`; own prompts never count */
-export const unreadCount = (items, readAt) => items.filter((i) => ((i.kind === 'answer' && isReply(i)) || (i.kind === 'user' && agentMessage(i.text))) &&
+export const unreadCount = (items, readAt, tags = NO_TAGS) => items.filter((i) => ((i.kind === 'answer' && isReply(i, tags)) || (i.kind === 'user' && agentMessage(i.text))) &&
     (itemTime(i) ?? 0) > readAt).length;
 /**
  * The time of the newest own message of a thread that no answer follows: the orchestrator asked
  * and nobody answered. A message of another agent is no own message; a prompt that is not sent
  * yet asks nothing. Null when every own message has an answer after it.
  */
-export function noAnswerSince(items) {
+export function noAnswerSince(items, tags = NO_TAGS) {
     let asked = -1;
     let askedAt = null;
     let answered = -1;
     items.forEach((item, i) => {
-        if (item.kind === 'answer' && isReply(item))
+        if (item.kind === 'answer' && isReply(item, tags))
             answered = i;
         else if (item.kind === 'user' && !agentMessage(item.text) && item.ts !== undefined) {
             asked = i;
@@ -330,12 +334,12 @@ export function threadNeed(input) {
     // a running turn of the thread means the own message is being answered
     if (input.workingHere)
         return 'working';
-    if (noAnswerSince(input.items) !== null)
+    if (noAnswerSince(input.items, input.tags) !== null)
         return 'no-answer';
     const readAt = input.readAt;
     if (readAt === undefined || readAt === null)
         return null;
-    const unread = input.items.some((item) => item.kind === 'answer' && isReply(item) && (itemTime(item) ?? 0) > readAt);
+    const unread = input.items.some((item) => item.kind === 'answer' && isReply(item, input.tags ?? NO_TAGS) && (itemTime(item) ?? 0) > readAt);
     return unread ? 'unread' : null;
 }
 /**

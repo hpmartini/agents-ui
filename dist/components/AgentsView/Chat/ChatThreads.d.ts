@@ -7,6 +7,8 @@ export type ThreadsStatus = 'loading' | 'ready' | 'error';
 /** Threads of the pane's session from the host; `orchestrator` null: no threads for it */
 export declare function useChatThreads(session: string | null | undefined, active?: boolean): {
     enabled: boolean;
+    /** The routing is known: the first list is in (or there is no host list to wait for) */
+    settled: boolean;
     status: ThreadsStatus;
     threads: ChatThread[];
     tasks: ChatThreadTask[];
@@ -104,6 +106,8 @@ export declare function threadTabState(input: {
     workingHere: boolean;
     /** messages wait in the queue of the thread */
     queued: number;
+    /** the tags of the session's threads (a reply of a tag alone is none) */
+    tags?: ReadonlySet<string>;
 }): ThreadTabState;
 /**
  * The tabs in the order they ask for attention: what waits for the user first, the rest in the

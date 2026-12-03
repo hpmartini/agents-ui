@@ -1,12 +1,12 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, Clock, FolderGit2, Inbox, Layers, Loader2, MessageCircleQuestion, MessageSquare, MessagesSquare, MoreHorizontal, Pencil, Plus, Quote, RotateCcw, Undo2, X, } from 'lucide-react';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
-import { hhmm, itemTime, noAnswerSince, threadNeed, threadTitle, unreadCount, } from '../../../utils/chatThreads';
+import { entryKey, hhmm, itemTime, noAnswerSince, stripTag, threadNeed, threadTitle, unreadCount, } from '../../../utils/chatThreads';
 import { clampMenuPosition } from '../../../utils/menuPosition';
-import { ChatItemView, UserMessage } from './ChatMessages';
+import { ChatItemView, ChatTagsContext, UserMessage } from './ChatMessages';
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-blue-400';
 const smallBtn = `inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-gray-400 hover:bg-gray-800 hover:text-white ${focusRing}`;
 // Threads made elsewhere (Instruct on a status card) and report changes show up within this
@@ -96,6 +96,8 @@ export function useChatThreads(session, active = false) {
     const enabled = !!list?.orchestrator;
     return {
         enabled,
+        /** The routing is known: the first list is in (or there is no host list to wait for) */
+        settled: !api || !session || list !== null,
         status,
         threads: list?.threads ?? [],
         tasks: list?.tasks ?? [],
@@ -154,12 +156,12 @@ const RenameField = ({ thread, onDone }) => {
  * without an answer, and how many messages the user has not read.
  */
 export function threadTabState(input) {
-    const { thread, items, questionHere, workingHere, queued } = input;
+    const { thread, items, questionHere, workingHere, queued, tags } = input;
     return {
         thread,
-        need: threadNeed({ questionHere, workingHere, items, readAt: thread.readAt, queued }),
-        noAnswerAt: noAnswerSince(items),
-        unread: unreadCount(items, thread.readAt),
+        need: threadNeed({ questionHere, workingHere, items, readAt: thread.readAt, queued, tags }),
+        noAnswerAt: noAnswerSince(items, tags),
+        unread: unreadCount(items, thread.readAt, tags),
     };
 }
 /** What the user waits for first: a question, then the queue, then the missing answer */
@@ -290,12 +292,18 @@ const lastTime = (thread, items) => {
 /** In the main chat where a thread starts: "3 replies in thread Shop · Checkout" */
 export const ThreadMarkerRow = ({ thread, items, onOpen }) => {
     const t = useLabels().terminal;
-    const unread = unreadCount(items, thread.readAt);
+    const unread = unreadCount(items, thread.readAt, React.useContext(ChatTagsContext));
     return (_jsxs("button", { type: "button", onClick: onOpen, "data-thread-marker": thread.id, className: `-mt-1 mb-3 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-gray-800/70 ${focusRing}`, children: [_jsx(MessagesSquare, { size: 13, "aria-hidden": true, className: "shrink-0 text-blue-300" }), _jsx("span", { className: "shrink-0 whitespace-nowrap font-medium text-blue-300", children: t.threadReplies(items.length) }), _jsxs("span", { className: "min-w-0 truncate text-gray-400", children: [t.inThread, " ", _jsx("span", { className: "text-gray-200", children: threadName(thread) })] }), unread > 0 && (_jsx("span", { className: "shrink-0 rounded-full bg-blue-500 px-1.5 text-[10px] font-semibold leading-4 text-white tabular-nums", children: t.unreadNew(unread) })), _jsx("span", { className: "ml-auto shrink-0 tabular-nums text-gray-500", children: hhmm(lastTime(thread, items)) })] }));
 };
 const NewThreadMenu = ({ tasks, onTask, onFree, onDismiss }) => {
     const t = useLabels().terminal;
     const menu = useRef(null);
+    // The strip is one row high: the menu is as tall as the window has room for below its top
+    const [maxHeight, setMaxHeight] = useState(null);
+    useLayoutEffect(() => {
+        const top = menu.current?.getBoundingClientRect().top ?? 0;
+        setMaxHeight(Math.max(120, window.innerHeight - top - 8));
+    }, []);
     useEffect(() => {
         menu.current?.querySelector('[role="menuitem"]')?.focus();
         const away = (e) => {
@@ -318,7 +326,7 @@ const NewThreadMenu = ({ tasks, onTask, onFree, onDismiss }) => {
             const items = [...(menu.current?.querySelectorAll('[role="menuitem"]') ?? [])];
             const i = items.indexOf(document.activeElement);
             items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
-        }, className: "absolute right-2 top-8 z-30 max-h-[70%] w-72 max-w-[calc(100%-1rem)] overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40", children: [_jsx("div", { className: "px-3 pb-1 pt-1.5 text-[11px] text-gray-500", children: tasks.length ? t.bindToTask : t.noReportTasks }), projects.map((id) => {
+        }, style: maxHeight === null ? undefined : { maxHeight }, className: "absolute right-2 top-8 z-30 w-72 max-w-[calc(100%-1rem)] overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40", children: [_jsx("div", { className: "px-3 pb-1 pt-1.5 text-[11px] text-gray-500", children: tasks.length ? t.bindToTask : t.noReportTasks }), projects.map((id) => {
                 const of = tasks.filter((x) => x.project === id);
                 return (_jsxs("div", { children: [_jsxs("div", { className: "flex items-center gap-1.5 px-3 pt-1.5 text-[11px] font-medium text-gray-400", children: [_jsx(FolderGit2, { size: 11, "aria-hidden": true, className: "shrink-0" }), _jsx("span", { className: "shrink-0 whitespace-nowrap", children: of[0].projectName }), of[0].repo && (_jsx("span", { className: "truncate font-normal text-gray-500", children: of[0].repo }))] }), of.map((task) => (_jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => onTask({ project: task.project, task: task.task }), className: item, children: [task.title, task.state && (_jsx("span", { className: "block truncate text-[11px] text-gray-500", children: task.state }))] }, task.task)))] }, id));
             }), _jsx("div", { className: "mt-1 border-t border-gray-800 pt-1", children: _jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: onFree, className: item, children: [t.threadWithoutTask, _jsx("span", { className: "block text-[11px] text-gray-500", children: t.threadWithoutTaskHint })] }) })] }));
@@ -517,6 +525,17 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
 export const ThreadLog = ({ items, threads, byThread, onOpenThread, showSteps, harness, model, live, origin, noAnswerAt = null, held, }) => {
     const t = useLabels().terminal;
     const [expanded, setExpanded] = useState(false);
+    const tags = React.useContext(ChatTagsContext);
+    // the message that carries the origin request is the card above: by the host's key, else the
+    // first message when it says the same
+    const first = items[0];
+    const duplicate = !origin
+        ? undefined
+        : origin.entryKey
+            ? items.find((x) => x.kind !== 'thread' && entryKey(x) === origin.entryKey)
+            : first?.kind === 'user' && stripTag(first.text, tags).trim() === origin.text.trim()
+                ? first
+                : undefined;
     const noAnswerItem = noAnswerAt === null
         ? undefined
         : items.filter((x) => x.kind === 'user' && x.ts === noAnswerAt).at(-1);
@@ -527,6 +546,6 @@ export const ThreadLog = ({ items, threads, byThread, onOpenThread, showSteps, h
                 }
                 return (
                 // content-visibility keeps long chats (hundreds of messages) cheap to scroll
-                _jsxs("div", { "data-chat-key": item.key, className: "[content-visibility:auto] [contain-intrinsic-size:auto_60px]", children: [_jsx(ChatItemView, { item: item, showSteps: showSteps, live: live?.(item) ?? false, harness: harness, model: model }), noAnswerAt !== null && item.kind === 'user' && item === noAnswerItem && (_jsx(NoAnswerNote, { at: noAnswerAt }))] }, item.key));
+                _jsxs("div", { "data-chat-key": item.key, className: "[content-visibility:auto] [contain-intrinsic-size:auto_60px]", children: [item !== duplicate && (_jsx(ChatItemView, { item: item, showSteps: showSteps, live: live?.(item) ?? false, harness: harness, model: model })), noAnswerAt !== null && item.kind === 'user' && item === noAnswerItem && (_jsx(NoAnswerNote, { at: noAnswerAt }))] }, item.key));
             }), held?.map((message) => (_jsx(UserMessage, { text: message.text, queued: true }, message.id)))] }));
 };

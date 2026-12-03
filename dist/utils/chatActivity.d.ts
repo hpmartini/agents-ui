@@ -11,6 +11,8 @@ export interface PlanItem {
 }
 /** Latest plan state; TaskCreate ids come from the result ("Task #3 created"), else in order */
 export declare function chatPlan(messages: ChatMessage[]): PlanItem[];
+/** Reported ends plus tasks the agent stopped itself (TaskStop / KillShell send no notification) */
+export declare function endedIds(messages: ChatMessage[], ended: string[]): Set<string>;
 export interface ChatShell {
     id: string;
     command: string;

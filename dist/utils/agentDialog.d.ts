@@ -58,6 +58,12 @@ export type DialogAnswer = {
     row: number;
     by: -1 | 1;
 }
+/** omp form dropdown: step to the value at `to` (1-based, within the list) */
+ | {
+    type: 'dropdownTo';
+    row: number;
+    to: number;
+}
 /** Claude: go to question tab `tab` (`tabs.length` is the review) */
  | {
     type: 'tab';
