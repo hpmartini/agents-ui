@@ -765,6 +765,42 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     : null;
   const isLive = (item: ChatItem) => busy && item.kind === 'answer' && item === lastItem;
   const workingCard = busy && pending.length === 0 && lastItem?.kind === 'user';
+  // The question waits where the turn runs: the card in that tab, a hint with Open in the others
+  const turnTab = lastThread ?? null;
+  const turnName = lastThread
+    ? threadTitle(listed.find((x) => x.id === lastThread)?.name ?? { project: '', task: '' })
+    : t.tabMain;
+  const questionSlot = (tab: string | null) => {
+    if (!dialog) return null;
+    if (tab === turnTab)
+      return (
+        <div className="shrink-0 px-2 pt-1">
+          <QuestionCard
+            dialog={dialog}
+            sent={sentFor === dialogId}
+            disabled={!connected}
+            onAnswer={answerDialog}
+          />
+        </div>
+      );
+    return (
+      <div
+        data-question-hint
+        role="status"
+        className="mx-2 mb-1 flex shrink-0 items-center gap-2 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-200"
+      >
+        <span className="min-w-0 truncate">{t.waitingInThread(turnName)}</span>
+        <span aria-hidden>·</span>
+        <button
+          type="button"
+          onClick={() => openThreadIn(turnTab)}
+          className="shrink-0 font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-blue-400"
+        >
+          {t.openThreadAction}
+        </button>
+      </div>
+    );
+  };
   // The threads that get a tab: open, used, and not merged into another one
   const tabThreads = useMemo(
     () => visibleThreadTabs(listed, routed.byThread),
@@ -1186,6 +1222,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             </div>
           </div>
           {mainLog.unseen && <NewMessages onClick={mainLog.toEnd} />}
+          {questionSlot(null)}
         </div>
         {activeTab && (
           <div
@@ -1251,6 +1288,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               </div>
             </div>
             {threadLog.unseen && <NewMessages onClick={threadLog.toEnd} />}
+            {questionSlot(openId === DRAFT_THREAD ? null : openId)}
             {openThread?.binding && (
               <div className="shrink-0 px-2 pb-1 text-[11px] text-gray-500">
                 <span className="truncate">{t.boundTo(openThread.repo ?? null)}</span>
@@ -1272,14 +1310,6 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                 {recap.text}
               </p>
             </section>
-          )}
-          {dialog && (
-            <QuestionCard
-              dialog={dialog}
-              sent={sentFor === dialogId}
-              disabled={!connected}
-              onAnswer={answerDialog}
-            />
           )}
           {prompt !== null && !dialog && (
             <div

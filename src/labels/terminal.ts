@@ -329,6 +329,8 @@ export interface TerminalLabels {
   messagePlaceholderModEnter: (agent: string) => string;
   replyPlaceholderEnter: (thread: string) => string;
   replyPlaceholderModEnter: (thread: string) => string;
+  waitingInThread: (thread: string) => string;
+  openThreadAction: string;
   showMore: string;
   showLess: string;
 
@@ -695,6 +697,8 @@ export const terminalEn: TerminalLabels = {
   messagePlaceholderModEnter: (agent) => `Message ${agent} · Cmd/Ctrl+Enter sends`,
   replyPlaceholderEnter: (thread) => `Reply in thread “${thread}” · Enter sends`,
   replyPlaceholderModEnter: (thread) => `Reply in thread “${thread}” · Cmd/Ctrl+Enter sends`,
+  waitingInThread: (thread) => `Waiting for you in thread “${thread}”`,
+  openThreadAction: 'Open',
   showMore: 'Show more',
   showLess: 'Show less',
 
@@ -1079,6 +1083,8 @@ export const terminalDe: TerminalLabels = {
   messagePlaceholderModEnter: (agent) => `Nachricht ${agent} · Cmd/Ctrl+Enter sendet`,
   replyPlaceholderEnter: (thread) => `Antwort im Thread “${thread}” · Enter sendet`,
   replyPlaceholderModEnter: (thread) => `Antwort im Thread “${thread}” · Cmd/Ctrl+Enter sendet`,
+  waitingInThread: (thread) => `Wartet auf dich im Thread „${thread}“`,
+  openThreadAction: 'Öffnen',
   showMore: 'Mehr anzeigen',
   showLess: 'Weniger anzeigen',
 

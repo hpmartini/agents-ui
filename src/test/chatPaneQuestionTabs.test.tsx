@@ -45,7 +45,7 @@ const PANE: AgentSession = {
   pinned: false,
   order: null,
   links: [],
-  harness: 'omp',
+  harness: 'claude',
   displayState: 'waiting',
 };
 
@@ -63,13 +63,13 @@ const THREAD: ChatThread = {
 
 /** The pane's screen shows a dialog the parser takes */
 function renderPane() {
-  pty.screen = fixture('omp-ask-v19');
+  pty.screen = fixture('claude-question-single');
   pty.pressed = [];
   const transport = testTransport({
     chat: {
       openTranscriptView: vi.fn(async () => ({
         id: 'c1',
-        harness: 'omp' as const,
+        harness: 'claude' as const,
         cwd: '/work/demo',
         name: 'orchestrator',
         sessionId: 'uuid-1',
@@ -120,8 +120,8 @@ const tabOf = (id: string) =>
 
 afterEach(() => localStorage.clear());
 
-// enabled by the question-routing step (RdTabs2)
-describe.skip('the question of a thread waits in the tab of that thread', () => {
+
+describe('the question of a thread waits in the tab of that thread', () => {
   it('the card sits in the tab of the thread whose turn runs, and Main only hints', async () => {
     renderPane();
     // the tab of the thread exists
@@ -129,14 +129,14 @@ describe.skip('the question of a thread waits in the tab of that thread', () => 
     // the question waits in the thread's tab
     fireEvent.click(tabOf('t1'));
     await waitFor(() => expect(panelOf('t1')).toBeTruthy());
-    expect(within(panelOf('t1')).getByText('Welche Farbe?')).toBeTruthy();
+    expect(within(panelOf('t1')).getByText('Wohin deployen?')).toBeTruthy();
     // and it can be answered there
-    fireEvent.click(within(panelOf('t1')).getByText('Rot'));
+    fireEvent.click(within(panelOf('t1')).getByText('Staging'));
     await waitFor(() => expect(pty.pressed.length).toBeGreaterThan(0));
     // Main shows the hint, not the card
     fireEvent.click(tabOf('main'));
     await waitFor(() => expect(panelOf('main')).toBeTruthy());
     expect(within(panelOf('main')).getByText(/Waiting for you in thread/)).toBeTruthy();
-    expect(within(panelOf('main')).queryByText('Welche Farbe?')).toBeNull();
+    expect(within(panelOf('main')).queryByText('Wohin deployen?')).toBeNull();
   });
 });
