@@ -80,6 +80,8 @@ interface AgentWorkspaceProps {
     session: AgentSession,
     status?: { statusTask: { project: string; task: string }; onClose: () => void }
   ) => React.ReactNode;
+  /** Closes the host view of a pane (`host.closePaneView`) */
+  closePaneView?: (session: AgentSession) => void;
   /** Parked workspace of another context: terminals stay connected but never count as visible */
   hidden?: boolean;
   /** UI views (#189): key that sends a message */
@@ -288,6 +290,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   renderPaneMeta,
   renderPaneActions,
   renderPaneView,
+  closePaneView,
   contexts,
   handoffResetTokens,
   chatSubmitKey = 'mod+enter',
@@ -572,6 +575,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
               onShowTerminal={() => onSetView?.(session.id, 'terminal')}
               hostActions={hostActions}
               paneView={paneView}
+              onClosePaneView={closePaneView && (() => closePaneView(session))}
               renderStatus={
                 renderPaneView &&
                 ((statusTask, onClose) => renderPaneView(session, { statusTask, onClose }))

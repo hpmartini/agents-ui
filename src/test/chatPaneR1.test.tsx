@@ -127,7 +127,8 @@ function mount(
     ...view,
     createThread,
     emit: (e: unknown) => act(() => handlers?.onEvent(e)),
-    update: (patch: Partial<AgentSession>) => view.rerender(props({ ...agent, ...patch }, opts.pane)),
+    update: (patch: Partial<AgentSession>, pane: Partial<React.ComponentProps<typeof ChatPane>> = opts.pane ?? {}) =>
+      view.rerender(props({ ...agent, ...patch }, pane)),
   };
 }
 
@@ -184,13 +185,28 @@ describe('a waiting question is reachable from every tab', () => {
 });
 
 describe('the host view does not cover a question', () => {
-  it('opening the tab of the question dismisses the host view', async () => {
+  it('opening the tab of the question closes the host view through the host, once', async () => {
+    const onClosePaneView = vi.fn();
     mount({
+      screen: dialogScreen,
+      pane: { paneView: <div data-testid="host-view">Status</div>, onClosePaneView },
+    });
+    await waitFor(() => expect(selected()).toBe('t1'));
+    await waitFor(() => expect(onClosePaneView).toHaveBeenCalledTimes(1));
+  });
+
+  it('a host that closes its view shows the question; its new element every render does not bring it back', async () => {
+    const view = mount({
       screen: dialogScreen,
       pane: { paneView: <div data-testid="host-view">Status</div> },
     });
     await waitFor(() => expect(selected()).toBe('t1'));
+    // the host closed its view
+    view.update({}, { paneView: null });
     await waitFor(() => expect(screen.queryByTestId('host-view')).toBeNull());
+    // and keeps rendering without it
+    view.update({}, { paneView: null });
+    expect(screen.queryByTestId('host-view')).toBeNull();
   });
 });
 

@@ -267,6 +267,8 @@ interface ChatPaneProps {
   handoffResetTokens?: number;
   /** Host view over the chat body (`host.renderPaneView`) */
   paneView?: React.ReactNode;
+  /** Closes that host view through the host (`host.closePaneView`), so its toggle follows */
+  onClosePaneView?: () => void;
   /**
    * Details of one report task from the host (`host.renderPaneView` with `statusTask`), shown in
    * the maximised threads panel; null when the host has no Status view
@@ -317,6 +319,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   contextTokens,
   handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens,
   paneView = null,
+  onClosePaneView,
   renderStatus,
   meta,
 }) => {
@@ -661,12 +664,9 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   // The report task whose details the pane shows over its log (H-6)
   const [statusTask, setStatusTask] = useState<StatusTask | null>(null);
   const hostView = paneView !== null && paneView !== false && paneView !== undefined;
-  const [hostViewOff, setHostViewOff] = useState(false);
-  useEffect(() => setHostViewOff(false), [hostView]);
-  const closeStatus = () => {
-    setStatusTask(null);
-    setHostViewOff(true);
-  };
+  const hostViewShown = useRef(hostView);
+  hostViewShown.current = hostView;
+  const closeStatus = () => setStatusTask(null);
   const statusView = statusTask ? (renderStatus?.(statusTask, closeStatus) ?? null) : null;
   const statusTaskTitle = statusTask
     ? (threads.tasks.find((x) => x.project === statusTask.project && x.task === statusTask.task)
@@ -703,7 +703,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     setQuote(null);
     // a view over the thread (a report task, the host's Status view) would cover what the tab shows
     setStatusTask(null);
-    setHostViewOff(true);
+    // the host's own view is the host's to close: its toggle must follow
+    if (hostViewShown.current) onClosePaneView?.();
   };
   const openId =
     activeTab && activeTab !== DRAFT_THREAD
@@ -1197,7 +1198,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 
       <div ref={rowRef} className="relative flex-1 min-h-0 flex flex-col">
         {/* the host's own view over the chat */}
-        {hostView && !hostViewOff && !statusTask && (
+        {hostView && !statusTask && (
           <div data-pane-view className="absolute inset-0 z-30 flex flex-col bg-gray-950">
             {paneView}
           </div>

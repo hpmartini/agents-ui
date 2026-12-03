@@ -3340,6 +3340,9 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                           host.renderPaneActions &&
                           ((pane) => host.renderPaneActions?.(paneInfo(pane)))
                         }
+                        closePaneView={
+                          host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane)))
+                        }
                         renderPaneView={
                           host.renderPaneView &&
                           ((pane, status) =>
