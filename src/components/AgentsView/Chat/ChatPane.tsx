@@ -855,8 +855,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const switchedFor = useRef<string | null>(null);
   questionNow.current = questionKey;
   useEffect(() => {
-    // the threads and the transcript decide the owner: before they are in, every question
-    // looks like Main's
+    // the threads and the transcript decide the owner: before both are in, every question looks
+    // like Main's, and a question marked as revealed then would stay where it was
     if (
       !active ||
       items.length === 0 ||
@@ -864,16 +864,22 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       questionOwner === undefined ||
       switchedFor.current === questionKey ||
       pickedFor.current === questionKey ||
-      (threads.enabled && threads.status === 'loading')
+      !threads.settled
     )
       return;
     if (questionOwner && !listed.some((x) => x.id === questionOwner && !x.closed)) return;
     switchedFor.current = questionKey;
-    if (latest.current.activeTab !== questionOwner && latest.current.activeTab !== DRAFT_THREAD)
-      openThreadIn(questionOwner);
+    const here = latest.current.activeTab;
+    if (here !== questionOwner && here !== DRAFT_THREAD) openThreadIn(questionOwner);
+    else {
+      // the question is on the open tab (or the tab is a draft the user keeps): the host's view
+      // and a task's details must not cover it either
+      setStatusTask(null);
+      if (hostViewShown.current) onClosePaneView?.();
+    }
     // openThreadIn reads the current draft through a ref; the effect keys on the question only
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, questionKey, questionOwner, listed, threads.enabled, threads.status, items.length]);
+  }, [active, questionKey, questionOwner, listed, threads.settled, items.length]);
   const viewTab = openId === DRAFT_THREAD ? null : (openId ?? null);
   // The pills above the composer belong to the tab: the messages of its items only
   const tabMessages = useMemo((): ChatMessage[] => {
@@ -1170,7 +1176,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           tabs={tabStates}
           closed={closedThreads}
           tasks={threads.tasks}
-          activeId={activeTab}
+          activeId={openId}
           draft={activeTab === DRAFT_THREAD}
           onSelect={pickTab}
           onRetry={() => threads.reload()}
@@ -1405,7 +1411,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               </div>
             </div>
             {threadLog.unseen && <NewMessages onClick={threadLog.toEnd} />}
-            {questionSlot(openId === DRAFT_THREAD ? null : openId)}
+            {questionSlot(openId)}
             {openThread?.binding && (
               <div className="shrink-0 px-2 pb-1 text-[11px] text-gray-500">
                 <span className="truncate">{t.boundTo(openThread.repo ?? null)}</span>
@@ -1454,7 +1460,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               )}
             </div>
           )}
-          {question && questionOwner === viewTab && (
+          {question && questionOwner === viewTab && activeTab !== DRAFT_THREAD && (
             <button
               type="button"
               data-question-banner

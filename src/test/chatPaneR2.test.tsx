@@ -1,0 +1,250 @@
+// Review round 2: question reveal across the load race and the same tab, the new-thread draft
+// against Main's question, drafts across a send that waits, a merged open thread, task stops
+import fs from 'node:fs';
+import path from 'node:path';
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { ChatPane } from '../components/AgentsView/Chat/ChatPane';
+import { threadTag, type ChatThread, type ChatThreadOverrides } from '../utils/chatThreads';
+import type { ChatHandlers, ChatThreadList } from '../transport';
+import type { AgentSession } from '../types';
+import { renderWithAgents, testTransport } from './agents';
+
+const pty = vi.hoisted(() => ({ screen: '' }));
+vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../components/AgentsView/AgentTerminal')>()),
+  paneScreen: () => pty.screen,
+  paneActiveTab: () => null,
+  paneSuggestion: () => null,
+  usePaneConnected: () => true,
+  pressKeys: () => true,
+  typeIntoPane: () => true,
+}));
+
+const dialogScreen = fs
+  .readFileSync(path.join(__dirname, 'fixtures', 'agentDialogs', 'claude-question-single.txt'), 'utf8')
+  .split('\n')
+  .filter((l) => l.trim())
+  .slice(-40)
+  .join('\n');
+
+const PANE: AgentSession = {
+  id: 'p1',
+  sessionId: 'uuid-1',
+  kind: 'interactive',
+  cwd: '/work/demo',
+  startedAt: 1,
+  name: 'orchestrator',
+  state: null,
+  pinned: false,
+  order: null,
+  links: [],
+  harness: 'claude',
+  displayState: 'waiting',
+};
+const thread = (id: string, task: string): ChatThread => ({
+  id,
+  name: { project: 'Shop', task },
+  tag: threadTag({ project: 'Shop', task }),
+  createdAt: 1,
+  readAt: 1,
+  agents: [],
+  closed: false,
+  binding: null,
+});
+const T1 = thread('t1', 'Checkout');
+const T2 = thread('t2', 'Cart');
+const answer = (id: string, text: string) => ({
+  type: 'assistant',
+  message: { id, content: [{ type: 'text', text }] },
+});
+const done = { type: 'result', subtype: 'success', duration_ms: 1 };
+const inThread = [
+  { type: 'devorbit_user', text: `${T1.tag}\nhow far?`, ts: 2 },
+  answer('m1', 'The form is done.'),
+  done,
+];
+const inMain = [{ type: 'devorbit_user', text: 'status?', ts: 2 }, answer('m1', 'Shall I deploy?'), done];
+const prose = (text: string) => ({ text, source: 'prose' as const });
+
+const props = (agent: AgentSession, extra: Partial<React.ComponentProps<typeof ChatPane>> = {}) => (
+  <ChatPane
+    pane={PANE}
+    agent={agent}
+    sessionId="uuid-1"
+    active
+    focused
+    submitKey="mod+enter"
+    showSteps={false}
+    onToggleSteps={vi.fn()}
+    onFocus={vi.fn()}
+    onClose={vi.fn()}
+    onShowTerminal={vi.fn()}
+    {...extra}
+  />
+);
+
+function mount(
+  opts: {
+    screen?: string;
+    agent?: Partial<AgentSession>;
+    events?: unknown[];
+    threads?: ChatThread[];
+    fetchThreads?: () => Promise<ChatThreadList>;
+    createThread?: () => Promise<ChatThread>;
+    uploadAttachment?: () => Promise<{ path: string; kind: 'file' }>;
+    pane?: Partial<React.ComponentProps<typeof ChatPane>>;
+  } = {}
+) {
+  pty.screen = opts.screen ?? '';
+  const createThread = vi.fn(opts.createThread ?? (async () => T1));
+  const fetchThreads = vi.fn(
+    opts.fetchThreads ??
+      (async () => ({ orchestrator: 'o1', threads: opts.threads ?? [T1], tasks: [] }))
+  );
+  const transport = testTransport({
+    chat: {
+      openTranscriptView: vi.fn(async () => ({
+        id: 'c1',
+        harness: 'claude' as const,
+        cwd: '/work/demo',
+        name: 'orchestrator',
+        sessionId: 'uuid-1',
+        model: null,
+        running: true,
+        startedAt: 1,
+      })),
+      subscribeToChat: vi.fn((_id: string, h: ChatHandlers) => {
+        for (const e of opts.events ?? inThread) h.onEvent(e);
+        return () => {};
+      }),
+      fetchChatHistory: vi.fn(async () => ({ events: [], before: 0, more: false })),
+    },
+    threads: { fetchThreads, createThread, updateThread: vi.fn(async () => T1) },
+    uploads: {
+      uploadAttachment: vi.fn(opts.uploadAttachment ?? (async () => ({ path: '/a.pdf', kind: 'file' as const }))),
+      agentImageUrl: () => null,
+      attachmentExtensions: ['pdf'],
+    },
+  });
+  const agent = { ...PANE, ...opts.agent };
+  const view = renderWithAgents(props(agent, opts.pane), { transport });
+  return {
+    ...view,
+    createThread,
+    update: (patch: Partial<AgentSession>, pane: Partial<React.ComponentProps<typeof ChatPane>> = opts.pane ?? {}) =>
+      view.rerender(props({ ...agent, ...patch }, pane)),
+  };
+}
+
+const panelOf = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-thread-panel="${id}"]`) as HTMLElement;
+const tabOf = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-thread-tab="${id}"]`) as HTMLElement;
+const selected = () =>
+  document.querySelector('[data-thread-tab][aria-selected="true"]')?.getAttribute('data-thread-tab');
+const composer = () => document.querySelector('textarea') as HTMLTextAreaElement;
+const type = (value: string) => fireEvent.change(composer(), { target: { value } });
+const openDraft = async () => {
+  fireEvent.click(document.querySelector('[data-thread-new]') as HTMLElement);
+  fireEvent.click(await screen.findByRole('menuitem', { name: /without a task|Thread without/i }));
+  await waitFor(() => expect(selected()).toBe('draft'));
+};
+const attach = () =>
+  fireEvent.change(screen.getByTestId('attachment-input'), {
+    target: { files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] },
+  });
+/** An upload that waits until `finish` is called */
+const gate = () => {
+  const g = { started: false, finish: () => {} };
+  const upload = () =>
+    new Promise<{ path: string; kind: 'file' }>((r) => {
+      g.started = true;
+      g.finish = () => r({ path: '/a.pdf', kind: 'file' });
+    });
+  return { g, upload };
+};
+/** Let the upload finish and the send run to its end */
+const release = async (g: { finish: () => void }) => {
+  g.finish();
+  await new Promise((r) => setTimeout(r, 100));
+};
+const send = () => fireEvent.keyDown(composer(), { key: 'Enter', ctrlKey: true });
+
+afterEach(() => localStorage.clear());
+
+describe('B1: a question is revealed also on the tab it waits in', () => {
+  it('closes the host view for a question of the tab that is open', async () => {
+    const onClosePaneView = vi.fn();
+    mount({
+      events: inMain,
+      agent: { question: prose('Shall I deploy?') },
+      pane: { paneView: <div data-testid="host-view">Status</div>, onClosePaneView },
+    });
+    await waitFor(() => expect(onClosePaneView).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('M1: the question waits for the thread routing', () => {
+  it('a transcript that is in before the thread list still opens the thread of the question', async () => {
+    let resolve: (l: ChatThreadList) => void = () => {};
+    mount({
+      screen: dialogScreen,
+      fetchThreads: () => new Promise<ChatThreadList>((r) => (resolve = r)),
+    });
+    // the transcript is there, the list is not
+    await screen.findByText('The form is done.');
+    resolve({ orchestrator: 'o1', threads: [T1], tasks: [] });
+    await waitFor(() => expect(selected()).toBe('t1'));
+  });
+});
+
+describe('M3: Main questions stay out of the new-thread draft', () => {
+  it('a Main form is no card in the draft; the draft only offers the jump to Main', async () => {
+    mount({ events: inMain, screen: dialogScreen });
+    await waitFor(() => expect(tabOf('main')).toBeTruthy());
+    await openDraft();
+    const draft = within(panelOf('draft'));
+    expect(draft.queryByText('Wohin deployen?')).toBeNull();
+    expect(draft.getByText(/Waiting for you in the main chat/)).toBeTruthy();
+    fireEvent.click(draft.getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(selected()).toBe('main'));
+  });
+
+  it('a Main prose question is no banner over the new-thread composer', async () => {
+    mount({ events: inMain, agent: { question: prose('Shall I deploy?') } });
+    await waitFor(() => expect(tabOf('main')).toBeTruthy());
+    await openDraft();
+    expect(document.querySelector('[data-question-banner]')).toBeNull();
+    expect(within(panelOf('draft')).getByText(/Waiting for you in the main chat/)).toBeTruthy();
+  });
+});
+
+describe('m1: a merged open thread selects the surviving tab', () => {
+  it('the tab of the target is selected once the open thread is merged into it', async () => {
+    const merged: ChatThreadOverrides = { entries: {}, merged: { t2: 't1' } };
+    let calls = 0;
+    mount({
+      events: [
+        { type: 'devorbit_user', text: `${T1.tag}\nfirst`, ts: 2 },
+        answer('m1', 'One.'),
+        done,
+        { type: 'devorbit_user', text: `${T2.tag}\nsecond`, ts: 3 },
+        answer('m2', 'Two.'),
+        done,
+      ],
+      fetchThreads: async () => ({
+        orchestrator: 'o1',
+        threads: [T1, T2],
+        tasks: [],
+        ...(calls++ > 0 ? { overrides: merged } : {}),
+      }),
+    });
+    await waitFor(() => expect(tabOf('t2')).toBeTruthy());
+    fireEvent.click(tabOf('t2'));
+    await waitFor(() => expect(selected()).toBe('t2'));
+    await waitFor(() => expect(tabOf('t2')).toBeNull(), { timeout: 4000 });
+    expect(selected()).toBe('t1');
+  });
+});

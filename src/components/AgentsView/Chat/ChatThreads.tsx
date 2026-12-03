@@ -137,6 +137,8 @@ export function useChatThreads(session: string | null | undefined, active = fals
   const enabled = !!list?.orchestrator;
   return {
     enabled,
+    /** The routing is known: the first list is in (or there is no host list to wait for) */
+    settled: !api || !session || list !== null,
     status,
     threads: list?.threads ?? [],
     tasks: list?.tasks ?? [],
