@@ -156,7 +156,7 @@ function usePromptsOnly(sessionId: string | null): [boolean, () => void] {
 /** How often the screen of an agent that asks something is read for its question */
 const PROMPT_POLL_MS = 1000;
 /** Screen lines read for a question: a two-question dialog with descriptions takes ~30 */
-const PROMPT_LINES = 40;
+const PROMPT_LINES = 60;
 /** A sent answer keeps its card locked this long when the screen does not move on (keys lost) */
 const SENT_LOCK_MS = 5000;
 
@@ -550,12 +550,14 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   );
   const prompt = screen ? screenPrompt(screen) : null;
   // needs input: the state says so, or a session waiting on its tasks shows a prompt
-  const prompting = asking || prompt !== null;
-  // A dialog the parser knows becomes a card; any other prompt stays the screen excerpt below
+  // A dialog the parser knows becomes a card; any other prompt stays the screen excerpt below.
+  // omp's box-drawn ask forms are no `screenPrompt`, the parser alone knows them.
   const dialog = useMemo(
-    () => (prompt ? parseAgentDialog(screen ?? '', panePrompt?.tab) : null),
-    [prompt, screen, panePrompt?.tab]
+    () =>
+      prompt || harness === 'omp' ? parseAgentDialog(screen ?? '', panePrompt?.tab) : null,
+    [prompt, harness, screen, panePrompt?.tab]
   );
+  const prompting = asking || prompt !== null || dialog !== null;
   const dialogId = dialog ? JSON.stringify(dialog) : null;
   const [sentFor, setSentFor] = useState<string | null>(null);
   useEffect(() => {

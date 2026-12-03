@@ -7,6 +7,7 @@ import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { ChatPane } from '../components/AgentsView/Chat/ChatPane';
+import { parseAgentDialog, dialogKeys } from '../utils/agentDialog';
 import { threadTag, type ChatThread } from '../utils/chatThreads';
 import type { ChatHandlers } from '../transport';
 import type { AgentSession } from '../types';
@@ -111,7 +112,7 @@ function renderPane(
   });
   return renderWithAgents(
     <ChatPane
-      pane={PANE}
+      pane={{ ...PANE, harness: agent.harness }}
       agent={agent}
       sessionId="uuid-1"
       active
@@ -152,6 +153,30 @@ describe('the question of a thread waits in the tab of that thread', () => {
     await waitFor(() => expect(panelOf('main')).toBeTruthy());
     expect(within(panelOf('main')).getByText(/Waiting for you in thread/)).toBeTruthy();
     expect(within(panelOf('main')).queryByText('Wohin deployen?')).toBeNull();
+  });
+});
+
+describe('the omp v19 ask form is a prompt', () => {
+  it('shows all questions of the form in the tab of the thread and sends the keys of dialogKeys', async () => {
+    const screenText = fixture('omp-ask-v19');
+    renderPane({ screen: screenText, agent: { harness: 'omp' } });
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
+    fireEvent.click(tabOf('t1'));
+    await waitFor(() => expect(panelOf('t1')).toBeTruthy());
+    const panel = within(panelOf('t1'));
+    await waitFor(() => expect(panel.getAllByText('Welche Farbe?').length).toBeGreaterThan(0));
+    for (const q of ['Wohin?', 'Welche Tools?', 'Wie lange?', 'Notiz?'])
+      expect(panel.getAllByText(q).length).toBeGreaterThan(0);
+    const dialog = parseAgentDialog(screenText, null);
+    expect(dialog).not.toBeNull();
+    const row = dialog!.options.findIndex((o) => o.label === 'Blau');
+    fireEvent.click(panel.getByText('Blau'));
+    await waitFor(() => expect(pty.pressed.length).toBeGreaterThan(0));
+    expect(pty.pressed[0]).toBe(dialogKeys(dialog!, { type: 'pick', row }));
+    fireEvent.click(tabOf('main'));
+    await waitFor(() => expect(panelOf('main')).toBeTruthy());
+    expect(within(panelOf('main')).getByText(/Waiting for you in thread/)).toBeTruthy();
+    expect(within(panelOf('main')).queryByText('Welche Farbe?')).toBeNull();
   });
 });
 
