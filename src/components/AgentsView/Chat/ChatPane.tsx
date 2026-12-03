@@ -222,6 +222,13 @@ const reducer = (state: ChatState, action: Action): ChatState =>
 /** Distance from the top (px) at which the next older page loads */
 const LOAD_OLDER_PX = 400;
 const NO_THREADS: never[] = [];
+/** What is typed for one target: its text, attachments and the quote it replies to */
+interface Draft {
+  text: string;
+  images: File[];
+  quote: ChatQuote | null;
+}
+
 const NO_ITEMS: never[] = [];
 
 /** Below this pane width the header drops path, model and harness and puts its buttons on a second row, so the name stays readable */
@@ -613,34 +620,30 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 
   // Every message leaves through here: the open tab decides whether it goes to the main chat or
   // into a thread (its tag line in front)
-  const deliverPrompt = async (body: string, files: File[]): Promise<boolean> => {
-    if (activeTab) return sendInThread(body, files);
-    const sent = await sendPrompt(quote ? quoteHeader(quote.ts, quote.text) : '', body, files);
-    if (sent) setQuote(null);
-    return sent;
+  const deliverPrompt = async (
+    body: string,
+    files: File[],
+    quoted: ChatQuote | null
+  ): Promise<boolean> => {
+    if (activeTab) return sendInThread(body, files, quoted);
+    return sendPrompt(quoted ? quoteHeader(quoted.ts, quoted.text) : '', body, files);
   };
 
   const submit = async () => {
     if (sending || !connected || (!text.trim() && images.length === 0)) return;
     setSending(true);
-    // the draft this send takes: the tab may change while uploads or a thread request run
-    const sentKey = activeTab ?? 'main';
-    const sentText = text;
-    const sentImages = images;
+    // the draft this send takes (text, attachments and quote of one target): the tab may change
+    // while uploads or a thread request run
+    const sent: Draft = { text, images, quote };
+    const sentKey = latest.current.key;
     promoted.current = null;
     try {
-      if (await deliverPrompt(sentText, sentImages)) {
-        drafts.current.delete(sentKey);
-        const now = latest.current;
-        const here = now.activeTab ?? 'main';
-        // the visible draft is cleared only when it is the one that was sent (a new thread
-        // opens in its own tab: the draft moved there) and was not edited since
-        if (here === sentKey || here === promoted.current) {
-          if (now.text === sentText) setText('');
-          if (now.images === sentImages) setImages([]);
-          setQuote(null);
-          (now.activeTab ? threadLog : mainLog).toEnd();
-        }
+      if (await deliverPrompt(sent.text, sent.images, sent.quote)) {
+        // the target the draft moved to (a new thread) holds it too
+        const here = latest.current.key;
+        const shown = [sentKey, promoted.current].filter((k): k is string => k !== null);
+        for (const key of shown) clearSent(key, sent);
+        if (shown.includes(here)) (latest.current.activeTab ? threadLog : mainLog).toEnd();
       }
     } finally {
       setSending(false);
@@ -679,28 +682,60 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     !!renderStatus?.({ project: firstTask.project, task: firstTask.task }, closeStatus);
   const paneRef = useRef<HTMLDivElement>(null);
   // The composer is one, the drafts many: each target keeps its unsent text
-  const drafts = useRef(new Map<string, { text: string; images: File[] }>());
+  const drafts = useRef(new Map<string, Draft>());
   // what is on screen right now: a tab change that waits for a request (open a thread from an
   // answer, send) must save and restore the draft as it is then, not as it was at the click
-  const latest = useRef({ activeTab, text, images });
-  latest.current = { activeTab, text, images };
+  // (`key`: the target of the draft, a merged thread under the one it went into)
+  const latest = useRef<{
+    activeTab: string | null;
+    key: string;
+    text: string;
+    images: File[];
+    quote: ChatQuote | null;
+  }>({ activeTab, key: 'main', text, images, quote });
   // the thread a send created from the new-thread draft (the draft moves there)
   const promoted = useRef<string | null>(null);
   // the question that waited when the user picked a tab by hand: that choice stays
   const questionNow = useRef<string | null>(null);
   const pickedFor = useRef<string | null>(null);
+  // The key of a tab's draft: a thread merged into another has the draft of its target
+  const draftKeyOf = (id: string | null) =>
+    id === null || id === DRAFT_THREAD ? (id ?? 'main') : threadTarget(id, threadList, threads.overrides);
+  // After a send: what the draft of `key` still holds that was sent goes (text, attachments and
+  // quote each when unchanged since); an edit made meanwhile stays
+  const clearSent = (key: string, sent: Draft) => {
+    const now = latest.current;
+    if (now.key === key) {
+      if (now.text === sent.text) setText('');
+      if (now.images === sent.images) setImages([]);
+      if (now.quote === sent.quote) setQuote(null);
+      return;
+    }
+    const left = drafts.current.get(key);
+    if (!left) return;
+    const rest: Draft = {
+      text: left.text === sent.text ? '' : left.text,
+      images: left.images === sent.images ? [] : left.images,
+      quote: left.quote === sent.quote ? null : left.quote,
+    };
+    if (rest.text || rest.images.length || rest.quote) drafts.current.set(key, rest);
+    else drafts.current.delete(key);
+  };
   const pickTab = (id: string | null) => {
     pickedFor.current = questionNow.current;
     openThreadIn(id);
   };
   const openThreadIn = (id: string | null) => {
     const now = latest.current;
-    drafts.current.set(now.activeTab ?? 'main', { text: now.text, images: now.images });
-    const next = drafts.current.get(id ?? 'main');
+    drafts.current.set(now.key, { text: now.text, images: now.images, quote: now.quote });
+    // the visible draft is the only copy: a stored one would come back after it was sent
+    const nextKey = draftKeyOf(id);
+    const next = drafts.current.get(nextKey);
+    drafts.current.delete(nextKey);
     setText(next?.text ?? '');
     setImages(next?.images ?? []);
+    setQuote(next?.quote ?? null);
     setActiveTab(id);
-    setQuote(null);
     // a view over the thread (a report task, the host's Status view) would cover what the tab shows
     setStatusTask(null);
     // the host's own view is the host's to close: its toggle must follow
@@ -710,6 +745,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     activeTab && activeTab !== DRAFT_THREAD
       ? threadTarget(activeTab, threadList, threads.overrides)
       : activeTab;
+  latest.current = { activeTab, key: draftKeyOf(activeTab), text, images, quote };
   const openThread = threads.threads.find((x) => x.id === openId) ?? null;
   const openFromAnswer = async (answer: ChatAnswer) => {
     try {
@@ -723,7 +759,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       setError(e instanceof Error ? e.message : t.threadsFailed);
     }
   };
-  const sendInThread = async (body: string, files: File[]) => {
+  const sendInThread = async (body: string, files: File[], sentQuote: ChatQuote | null) => {
     let thread = openThread;
     if (!thread) {
       // neutral until the orchestrator names it after its project (`orkumo thread rename`)
@@ -739,12 +775,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         promoted.current = thread.id;
       }
     }
-    const quoted = quote ? quoteHeader(quote.ts, quote.text) : '';
+    const quoted = sentQuote ? quoteHeader(sentQuote.ts, sentQuote.text) : '';
     const command = threadCommand(body, state.commands);
     if (!command) {
-      const sent = await sendPrompt(`${thread.tag}\n${quoted}`, body, files);
-      if (sent) setQuote(null);
-      return sent;
+      return sendPrompt(`${thread.tag}\n${quoted}`, body, files);
     }
     // A command: marked first (host time, before it is typed), so its turn lands in the thread
     try {
@@ -757,7 +791,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     // a mark left behind would take the next same command of the main chat
     if (!sent) void threads.update(thread.id, { cancelCommand: true }).catch(() => {});
     // the CLI runs a command only as the first word: a quote is not sent with it, the chip goes
-    else setQuote(null);
+    // with the draft all the same
     return sent;
   };
   const threadParentKey = openThread?.parentKey && entryKey({ key: openThread.parentKey });

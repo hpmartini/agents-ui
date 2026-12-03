@@ -277,3 +277,60 @@ describe('m2: a task stopped from another tab ends in its own tab', () => {
     expect(screen.queryByText('running')).toBeNull();
   });
 });
+
+describe('M2: a send clears only the draft it sent', () => {
+  const withAnswers = [{ type: 'devorbit_user', text: 'status?', ts: 2 }, answer('m1', 'All good.'), done];
+
+  it('an edit typed while the upload runs survives a switch to another tab', async () => {
+    const { g, upload } = gate();
+    mount({ events: withAnswers, uploadAttachment: upload });
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
+    type('first version');
+    attach();
+    send();
+    await waitFor(() => expect(g.started).toBe(true));
+    type('first version, edited');
+    fireEvent.click(tabOf('t1'));
+    await waitFor(() => expect(selected()).toBe('t1'));
+    await release(g);
+    fireEvent.click(tabOf('main'));
+    await waitFor(() => expect(composer().value).toBe('first version, edited'));
+  });
+
+  it('a promoted new-thread draft that was sent does not come back in its thread', async () => {
+    const { g, upload } = gate();
+    mount({ events: withAnswers, uploadAttachment: upload });
+    await waitFor(() => expect(tabOf('main')).toBeTruthy());
+    await openDraft();
+    type('new topic');
+    attach();
+    send();
+    // the thread exists, the upload runs: the draft moved into the tab of the thread
+    await waitFor(() => expect(selected()).toBe('t1'));
+    fireEvent.click(tabOf('main'));
+    await waitFor(() => expect(selected()).toBe('main'));
+    await release(g);
+    fireEvent.click(tabOf('t1'));
+    await waitFor(() => expect(selected()).toBe('t1'));
+    expect(composer().value).toBe('');
+  });
+
+  it('a quote chosen in another tab meanwhile is not taken by the send', async () => {
+    const { g, upload } = gate();
+    mount({
+      events: [...inThread, { type: 'devorbit_user', text: 'status?', ts: 5 }, answer('m9', 'Fine.'), done],
+      uploadAttachment: upload,
+    });
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
+    type('from main');
+    attach();
+    send();
+    await waitFor(() => expect(g.started).toBe(true));
+    fireEvent.click(tabOf('t1'));
+    await waitFor(() => expect(selected()).toBe('t1'));
+    fireEvent.click(within(panelOf('t1')).getAllByRole('button', { name: /Reply/ })[0]);
+    await waitFor(() => expect(document.querySelector('[data-quote-chip]')).toBeTruthy());
+    await release(g);
+    expect(document.querySelector('[data-quote-chip]')).toBeTruthy();
+  });
+});
