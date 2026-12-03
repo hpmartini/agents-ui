@@ -99,12 +99,12 @@ async function mount(
     }
   );
   const row = await waitFor(() => {
-    const el = document.querySelector<HTMLElement>('[data-thread-row="t1"]');
+    const el = document.querySelector<HTMLElement>('[data-thread-tab="t1"]');
     if (!el) throw new Error('no thread row yet');
     return el;
   });
   act(() => row.click());
-  const aside = screen.getByRole('textbox', { name: 'Reply in thread' }).closest('aside');
+  const aside = document.querySelector<HTMLElement>('[data-thread-panel="t1"]');
   if (!aside) throw new Error('no thread panel');
   return { aside, push: (e: object) => act(() => push(e)) };
 }

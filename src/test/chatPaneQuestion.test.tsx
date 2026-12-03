@@ -1,5 +1,5 @@
 // UI view of an orchestrator while its agent may wait (bugs D and E): the question card shows only
-// for a real dialog on the pane's screen, and the threads panel maximises while it shows
+// for a real dialog on the pane's screen
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
@@ -85,19 +85,12 @@ const renderPane = (screenText: string) => {
   );
 };
 
-// on a control inside the pane (jsdom lays out nothing, so <body> never counts as this pane's)
-const maxKey = (on: HTMLElement) =>
-  act(() => {
-    fireEvent.keyDown(on, { code: 'KeyM', key: 'M', shiftKey: true, metaKey: true, ctrlKey: true });
-  });
-const mode = () => document.querySelector('[data-threads-mode]')?.getAttribute('data-threads-mode');
-
 afterEach(() => localStorage.clear());
 
 describe('question card in the UI view', () => {
   it('no card for an idle screen: prompt suggestion, status line, agent list (bug D)', async () => {
     renderPane(fixture('claude-idle-suggestion'));
-    await screen.findByRole('button', { name: 'Maximize threads' });
+    await screen.findByRole('tablist');
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(screen.queryByText(/The agent is asking/)).toBeNull();
     // waiting on its own tasks without a dialog on screen is no question
@@ -114,19 +107,11 @@ describe('question card in the UI view', () => {
     expect(await screen.findByText('Wohin deployen?')).toBeTruthy();
   });
 
-  it('with a card open the threads panel maximises and restores, button and shortcut (bug E)', async () => {
+  it('with a card open the thread tabs stay usable; the card stays in the main chat', async () => {
     renderPane(fixture('claude-permission-bash'));
     await screen.findByText('Do you want to proceed?');
-    fireEvent.click(screen.getByRole('button', { name: 'Maximize threads' }));
-    await waitFor(() => expect(mode()).toBe('full'));
-    fireEvent.click(screen.getByRole('button', { name: 'Restore threads' }));
-    await waitFor(() => expect(mode()).not.toBe('full'));
-    // the card stayed in the main chat
-    expect(screen.getByText('Do you want to proceed?')).toBeTruthy();
-    maxKey(screen.getByRole('button', { name: 'Maximize threads' }));
-    await waitFor(() => expect(mode()).toBe('full'));
-    maxKey(screen.getByRole('button', { name: 'Restore threads' }));
-    await waitFor(() => expect(mode()).not.toBe('full'));
+    await screen.findByRole('tablist');
+    expect(screen.getByRole('tab', { name: 'Main' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByText('Do you want to proceed?')).toBeTruthy();
   });
 });

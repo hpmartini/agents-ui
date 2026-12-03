@@ -336,6 +336,20 @@ export interface TerminalLabels {
   justNow: string;
 
   // rd-threads: thread tabs + composer target
+  tabMain: string;
+  tabWaitingForYou: string;
+  tabQueued: string;
+  tabNoAnswer: (minutes: number) => string;
+  tabWorking: string;
+  tabUnread: string;
+  allThreads: (count: number) => string;
+  toTarget: string;
+  messagePlaceholderEnter: (agent: string) => string;
+  messagePlaceholderModEnter: (agent: string) => string;
+  replyPlaceholderEnter: (thread: string) => string;
+  replyPlaceholderModEnter: (thread: string) => string;
+  showMore: string;
+  showLess: string;
 
   // rd-pills: activity pills + detail card
   pillShell: string;
@@ -708,6 +722,20 @@ export const terminalEn: TerminalLabels = {
   justNow: 'now',
 
   // rd-threads: thread tabs + composer target
+  tabMain: 'Main',
+  tabWaitingForYou: 'Waiting for you',
+  tabQueued: 'Queued',
+  tabNoAnswer: (minutes) => `No answer · ${minutes}m`,
+  tabWorking: 'Working',
+  tabUnread: 'Unread',
+  allThreads: (count) => `All threads (${count})`,
+  toTarget: 'To:',
+  messagePlaceholderEnter: (agent) => `Message ${agent} · Enter sends`,
+  messagePlaceholderModEnter: (agent) => `Message ${agent} · Cmd/Ctrl+Enter sends`,
+  replyPlaceholderEnter: (thread) => `Reply in thread “${thread}” · Enter sends`,
+  replyPlaceholderModEnter: (thread) => `Reply in thread “${thread}” · Cmd/Ctrl+Enter sends`,
+  showMore: 'Show more',
+  showLess: 'Show less',
 
   // rd-pills: activity pills + detail card
   pillShell: 'Shell',
@@ -1098,6 +1126,20 @@ export const terminalDe: TerminalLabels = {
   justNow: 'jetzt',
 
   // rd-threads: thread tabs + composer target
+  tabMain: 'Main',
+  tabWaitingForYou: 'Wartet auf dich',
+  tabQueued: 'In der Warteschlange',
+  tabNoAnswer: (minutes) => `Keine Antwort · ${minutes} Min.`,
+  tabWorking: 'Arbeitet',
+  tabUnread: 'Ungelesen',
+  allThreads: (count) => `Alle Threads (${count})`,
+  toTarget: 'An:',
+  messagePlaceholderEnter: (agent) => `Nachricht ${agent} · Enter sendet`,
+  messagePlaceholderModEnter: (agent) => `Nachricht ${agent} · Cmd/Ctrl+Enter sendet`,
+  replyPlaceholderEnter: (thread) => `Antwort im Thread “${thread}” · Enter sendet`,
+  replyPlaceholderModEnter: (thread) => `Antwort im Thread “${thread}” · Cmd/Ctrl+Enter sendet`,
+  showMore: 'Mehr anzeigen',
+  showLess: 'Weniger anzeigen',
 
   // rd-pills: activity pills + detail card
   pillShell: 'Shell',

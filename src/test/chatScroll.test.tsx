@@ -234,15 +234,17 @@ function setup({ older = false, status = false }: { older?: boolean; status?: bo
 
 async function openThreadLog(s: ReturnType<typeof setup>) {
   for (let n = 0; n < 12; n++) s.push(...turn(n, at + n * 1000, T1.tag));
-  const panel = await waitFor(() => {
-    const el = document.querySelector<HTMLElement>('[data-threads-panel]');
+  const tab = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-thread-tab="t1"]');
     expect(el).not.toBeNull();
     return el!;
   });
-  const row = await within(panel).findByRole('button', { name: /Checkout/ });
-  fireEvent.click(row);
-  const section = await screen.findByRole('region', { name: /^Thread Shop · Checkout/ });
-  const list = section.querySelector<HTMLElement>('.overflow-y-auto')!;
+  fireEvent.click(tab);
+  const list = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-thread-panel="t1"] [role="log"]');
+    expect(el).not.toBeNull();
+    return el!;
+  });
   const geo = layout(list);
   // the log opened at its end
   list.scrollTop = list.scrollHeight;
@@ -371,7 +373,7 @@ describe('thread log scroll (AC-11)', () => {
     fireEvent.scroll(list);
     await settle();
     expect(atBottom(list)).toBe(true);
-    const section = screen.getByRole('region', { name: /^Thread Shop · Checkout/ });
+    const section = document.querySelector<HTMLElement>('[data-thread-panel="t1"]')!;
     expect(within(section).queryByRole('button', { name: /New messages/ })).toBeNull();
   });
 
@@ -407,7 +409,7 @@ describe('thread log scroll (AC-11)', () => {
     await s.ready();
     const { list } = await openThreadLog(s);
     wheelTo(list, 300);
-    const section = screen.getByRole('region', { name: /^Thread Shop · Checkout/ });
+    const section = document.querySelector<HTMLElement>('[data-thread-panel="t1"]')!;
     expect(within(section).queryByRole('button', { name: /New messages/ })).toBeNull();
     s.push(...turn(20, at + 20_000, T1.tag));
     await settle();
@@ -481,8 +483,8 @@ describe('main chat log scroll (AC-11)', () => {
     const s = setup({ status: true });
     await s.ready();
     await openThreadLog(s);
-    fireEvent.click(screen.getByRole('button', { name: 'Maximize threads' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Checkout\s*Shop/ }));
+    fireEvent.click(screen.getByRole('button', { name: /All threads/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Checkout\s*Shop/ }));
     await screen.findByTestId('host-status');
     // every log mounted from here on gets the layout of a 300 px view
     const tops = new WeakMap<Element, number>();
@@ -513,8 +515,11 @@ describe('main chat log scroll (AC-11)', () => {
     ];
     try {
       fireEvent.click(screen.getByRole('button', { name: 'Back to the thread (Esc)' }));
-      const section = await screen.findByRole('region', { name: /^Thread Shop · Checkout/ });
-      const list = section.querySelector<HTMLElement>('.overflow-y-auto')!;
+      const list = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>('[data-thread-panel="t1"] [role="log"]');
+        expect(el).not.toBeNull();
+        return el!;
+      });
       await settle();
       expect(max(list)).toBeGreaterThan(0);
       expect(list.scrollTop).toBe(max(list));
