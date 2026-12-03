@@ -106,6 +106,7 @@ import { QuestionCard } from './QuestionCard';
 import { ModelEffortPicker } from '../ModelEffortPicker';
 import { switchCommands } from '../../../utils/modelMatrix';
 import { splitImages } from '../../../utils/chatComposer';
+import { composerMaxHeight } from './composerMax';
 import { chatAgentState } from '../../../utils/chatActivity';
 import { extractNumberedChoices, screenPrompt } from '../../../utils/agentInput';
 import { dialogKeys, parseAgentDialog, type DialogAnswer } from '../../../utils/agentDialog';
@@ -223,18 +224,6 @@ const LOAD_OLDER_PX = 400;
 const NO_THREADS: never[] = [];
 const NO_ITEMS: never[] = [];
 
-/** Main input at most 40 % of the pane, and the chat log keeps MAIN_LOG_ROOM (short stacked panes) */
-const MAIN_LOG_ROOM = 100;
-const mainInputMax = (el: HTMLTextAreaElement) => {
-  const pane = el.closest('[data-chat-pane]');
-  const byPane = (pane?.clientHeight ?? window.innerHeight) * 0.4;
-  const log = pane?.querySelector('[role="log"]');
-  if (!pane || !log) return byPane;
-  // field + log share the free height: what the field takes, the log loses; content
-  // already past the pane's bottom (pane just got shorter) comes off as well
-  const overflow = Math.max(0, pane.scrollHeight - pane.clientHeight);
-  return Math.min(byPane, el.offsetHeight + log.clientHeight - MAIN_LOG_ROOM - overflow);
-};
 /** Below this pane width the header drops path, model and harness and puts its buttons on a second row, so the name stays readable */
 const NARROW_PANE = 640;
 
@@ -631,12 +620,24 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const submit = async () => {
     if (sending || !connected || (!text.trim() && images.length === 0)) return;
     setSending(true);
+    // the draft this send takes: the tab may change while uploads or a thread request run
+    const sentKey = activeTab ?? 'main';
+    const sentText = text;
+    const sentImages = images;
+    promoted.current = null;
     try {
-      if (await deliverPrompt(text, images)) {
-        setText('');
-        setImages([]);
-        setQuote(null);
-        (activeTab ? threadLog : mainLog).toEnd();
+      if (await deliverPrompt(sentText, sentImages)) {
+        drafts.current.delete(sentKey);
+        const now = latest.current;
+        const here = now.activeTab ?? 'main';
+        // the visible draft is cleared only when it is the one that was sent (a new thread
+        // opens in its own tab: the draft moved there) and was not edited since
+        if (here === sentKey || here === promoted.current) {
+          if (now.text === sentText) setText('');
+          if (now.images === sentImages) setImages([]);
+          setQuote(null);
+          (now.activeTab ? threadLog : mainLog).toEnd();
+        }
       }
     } finally {
       setSending(false);
@@ -679,14 +680,30 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const paneRef = useRef<HTMLDivElement>(null);
   // The composer is one, the drafts many: each target keeps its unsent text
   const drafts = useRef(new Map<string, { text: string; images: File[] }>());
+  // what is on screen right now: a tab change that waits for a request (open a thread from an
+  // answer, send) must save and restore the draft as it is then, not as it was at the click
+  const latest = useRef({ activeTab, text, images });
+  latest.current = { activeTab, text, images };
+  // the thread a send created from the new-thread draft (the draft moves there)
+  const promoted = useRef<string | null>(null);
+  // the question that waited when the user picked a tab by hand: that choice stays
+  const questionNow = useRef<string | null>(null);
+  const pickedFor = useRef<string | null>(null);
+  const pickTab = (id: string | null) => {
+    pickedFor.current = questionNow.current;
+    openThreadIn(id);
+  };
   const openThreadIn = (id: string | null) => {
-    drafts.current.set(activeTab ?? 'main', { text, images });
+    const now = latest.current;
+    drafts.current.set(now.activeTab ?? 'main', { text: now.text, images: now.images });
     const next = drafts.current.get(id ?? 'main');
     setText(next?.text ?? '');
     setImages(next?.images ?? []);
     setActiveTab(id);
     setQuote(null);
-    if (statusTask) closeStatus();
+    // a view over the thread (a report task, the host's Status view) would cover what the tab shows
+    setStatusTask(null);
+    setHostViewOff(true);
   };
   const openId =
     activeTab && activeTab !== DRAFT_THREAD
@@ -715,7 +732,11 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         setError(e instanceof Error ? e.message : t.threadsFailed);
         return false;
       }
-      setActiveTab(thread.id);
+      // the user may have left the draft meanwhile: the new thread stays a tab of the strip
+      if (latest.current.activeTab === DRAFT_THREAD) {
+        setActiveTab(thread.id);
+        promoted.current = thread.id;
+      }
     }
     const quoted = quote ? quoteHeader(quote.ts, quote.text) : '';
     const command = threadCommand(body, state.commands);
@@ -761,13 +782,18 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             enter: t.replyPlaceholderEnter(threadTitle(openThread.name)),
             modEnter: t.replyPlaceholderModEnter(threadTitle(openThread.name)),
           }
-        : threads.enabled
+        : activeTab === DRAFT_THREAD
           ? {
+              enter: t.replyPlaceholderEnter(t.newThread),
+              modEnter: t.replyPlaceholderModEnter(t.newThread),
+            }
+          : threads.enabled
+            ? {
               enter: t.messagePlaceholderEnter(pane.name),
               modEnter: t.messagePlaceholderModEnter(pane.name),
             }
           : undefined,
-    [openThread, threads.enabled, pane.name, t]
+    [openThread, activeTab, threads.enabled, pane.name, t]
   );
   // The running turn: its answer (or the working card) shows where its last item went
   const lastItem = items.at(-1);
@@ -775,15 +801,24 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const lastThread = (lastItem && routed.threadOfItem.get(lastItem)) || null;
   const isLive = (item: ChatItem) => busy && item.kind === 'answer' && item === lastItem;
   const workingCard = busy && pending.length === 0 && lastItem?.kind === 'user';
-  // The question waits where the turn runs: the card in that tab, a hint with Open in the others
-  const turnTab = lastThread ?? null;
-  const turnName = lastThread
-    ? threadTitle(listed.find((x) => x.id === lastThread)?.name ?? { project: '', task: '' })
-    : null;
+  // One owner tab for the question that waits: where the turn runs (a dialog), or the tab of the
+  // last answer (a question from the answer text or a job). null = the main chat, undefined = none.
+  // The card, the hint, the tab badge and the first navigation all use it.
+  const question = !dialog && agent?.question ? agent.question : null;
+  const lastAnswer = question ? items.filter((x) => x.kind === 'answer').at(-1) : undefined;
+  const questionOwner: string | null | undefined = dialog
+    ? lastThread
+    : question
+      ? (lastAnswer && routed.threadOfItem.get(lastAnswer)) || null
+      : undefined;
+  const ownerName =
+    questionOwner === null || questionOwner === undefined
+      ? null
+      : threadTitle(listed.find((x) => x.id === questionOwner)?.name ?? { project: '', task: '' });
   const questionSlot = (tab: string | null) => {
-    if (!dialog) return null;
-    if (tab === turnTab)
-      return (
+    if (questionOwner === undefined) return null;
+    if (tab === questionOwner)
+      return dialog ? (
         <div className="shrink-0 px-2 pt-1">
           <QuestionCard
             dialog={dialog}
@@ -792,18 +827,20 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             onAnswer={answerDialog}
           />
         </div>
-      );
+      ) : null;
     return (
       <div
         data-question-hint
         role="status"
         className="mx-2 mb-1 flex shrink-0 items-center gap-2 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-200"
       >
-        <span className="min-w-0 truncate">{turnName === null ? t.waitingInMain : t.waitingInThread(turnName)}</span>
+        <span className="min-w-0 truncate">
+          {ownerName === null ? t.waitingInMain : t.waitingInThread(ownerName)}
+        </span>
         <span aria-hidden>·</span>
         <button
           type="button"
-          onClick={() => openThreadIn(turnTab)}
+          onClick={() => pickTab(questionOwner)}
           className="shrink-0 font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-blue-400"
         >
           {t.openThreadAction}
@@ -812,22 +849,30 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     );
   };
   // The tab of the question opens once per question, when the pane is on screen; a later manual
-  // choice of tab stays
+  // choice of tab stays (a new-thread draft is not taken from the user)
   const questionKey = dialogId ?? agent?.question?.text ?? null;
   const switchedFor = useRef<string | null>(null);
+  questionNow.current = questionKey;
   useEffect(() => {
-    if (!active || !questionKey || !lastThread || switchedFor.current === questionKey) return;
-    if (!listed.some((x) => x.id === lastThread && !x.closed)) return;
+    // the threads and the transcript decide the owner: before they are in, every question
+    // looks like Main's
+    if (
+      !active ||
+      items.length === 0 ||
+      !questionKey ||
+      questionOwner === undefined ||
+      switchedFor.current === questionKey ||
+      pickedFor.current === questionKey ||
+      (threads.enabled && threads.status === 'loading')
+    )
+      return;
+    if (questionOwner && !listed.some((x) => x.id === questionOwner && !x.closed)) return;
     switchedFor.current = questionKey;
-    openThreadIn(lastThread);
-    // openThreadIn is a plain closure over the current drafts; the effect keys on the question only
+    if (latest.current.activeTab !== questionOwner && latest.current.activeTab !== DRAFT_THREAD)
+      openThreadIn(questionOwner);
+    // openThreadIn reads the current draft through a ref; the effect keys on the question only
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, questionKey, lastThread, listed]);
-  // A question that came from the answer text (or a job) waits above the composer of the tab of
-  // the last answer; a dialog has its card
-  const question = !dialog && agent?.question ? agent.question : null;
-  const lastAnswer = question ? items.filter((x) => x.kind === 'answer').at(-1) : undefined;
-  const questionTab = (lastAnswer && routed.threadOfItem.get(lastAnswer)) || null;
+  }, [active, questionKey, questionOwner, listed, threads.enabled, threads.status, items.length]);
   const viewTab = openId === DRAFT_THREAD ? null : (openId ?? null);
   // The pills above the composer belong to the tab: the messages of its items only
   const tabMessages = useMemo((): ChatMessage[] => {
@@ -863,13 +908,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           threadTabState({
             thread,
             items: routed.byThread.get(thread.id) ?? NO_ITEMS,
-            questionHere: !!dialog && lastThread === thread.id,
+            questionHere: questionOwner === thread.id,
             workingHere: busy && lastThread === thread.id,
             queued: heldByTab.get(thread.id)?.length ?? 0,
           })
         )
       ),
-    [tabThreads, routed.byThread, dialog, lastThread, busy, heldByTab]
+    [tabThreads, routed.byThread, questionOwner, lastThread, busy, heldByTab]
   );
   // Read what the open thread shows, while the pane is on screen
   const { update: updateThread } = threads;
@@ -1125,7 +1170,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           tasks={threads.tasks}
           activeId={activeTab}
           draft={activeTab === DRAFT_THREAD}
-          onSelect={openThreadIn}
+          onSelect={pickTab}
           onRetry={() => threads.reload()}
           onNewTask={(task) =>
             threads
@@ -1133,7 +1178,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               .then((made) => openThreadIn(made.id))
               .catch((e: Error) => setError(e.message))
           }
-          onNewFree={() => openThreadIn(DRAFT_THREAD)}
+          onNewFree={() => pickTab(DRAFT_THREAD)}
           onClose={(id, closed) =>
             threads.update(id, { closed }).catch((e: Error) => setError(e.message))
           }
@@ -1146,6 +1191,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             (() => threads.undoTidy?.().catch((e: Error) => setError(e.message)))
           }
           onShowStatus={statusAvailable ? setStatusTask : undefined}
+          mainQuestion={questionOwner === null}
         />
       )}
 
@@ -1406,7 +1452,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               )}
             </div>
           )}
-          {question && questionTab === viewTab && (
+          {question && questionOwner === viewTab && (
             <button
               type="button"
               data-question-banner
@@ -1451,7 +1497,11 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             <div data-composer-target className="mb-1 truncate text-[11px] text-gray-500">
               {t.toTarget}{' '}
               <strong className="font-semibold text-gray-300">
-                {openThread ? threadTitle(openThread.name) : t.tabMain}
+                {openThread
+                  ? threadTitle(openThread.name)
+                  : activeTab === DRAFT_THREAD
+                    ? t.newThread
+                    : t.tabMain}
               </strong>
             </div>
           )}
@@ -1473,7 +1523,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               suggestionCut={suggestion?.truncated}
               takeSuggestion={() => takePaneSuggestion(pane.id)}
               inputRef={inputRef}
-              pinMax={mainInputMax}
+              pinMax={composerMaxHeight}
             />
             <button
               type="button"

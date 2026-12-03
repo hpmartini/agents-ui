@@ -101,7 +101,8 @@ describe('question card in the UI view', () => {
   it('a real permission dialog and a real AskUserQuestion still show the card', async () => {
     const view = renderPane(fixture('claude-permission-bash'));
     expect(await screen.findByText('Do you want to proceed?')).toBeTruthy();
-    expect(screen.getByText('Waiting for you')).toBeTruthy();
+    // the card's header and the main tab's mark
+    expect(screen.getAllByText('Waiting for you').length).toBeGreaterThan(0);
     view.unmount();
     renderPane(fixture('claude-question-single'));
     expect(await screen.findByText('Wohin deployen?')).toBeTruthy();
@@ -111,7 +112,7 @@ describe('question card in the UI view', () => {
     renderPane(fixture('claude-permission-bash'));
     await screen.findByText('Do you want to proceed?');
     await screen.findByRole('tablist');
-    expect(screen.getByRole('tab', { name: 'Main' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: /^Main/ }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByText('Do you want to proceed?')).toBeTruthy();
   });
 });

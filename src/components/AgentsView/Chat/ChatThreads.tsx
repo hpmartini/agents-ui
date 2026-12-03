@@ -689,6 +689,8 @@ export interface ThreadTabsProps {
   onUndo?: () => void;
   /** the host shows the details of a report task */
   onShowStatus?: (task: StatusTask) => void;
+  /** the agent waits for the user in the main chat */
+  mainQuestion?: boolean;
 }
 
 /**
@@ -712,6 +714,7 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
   canUndo,
   onUndo,
   onShowStatus,
+  mainQuestion = false,
 }) => {
   const t = useLabels().terminal;
   const [newOpen, setNewOpen] = useState(false);
@@ -802,6 +805,7 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
     thread: ChatThread | null
   ) => {
     // a narrow strip shows the state as a symbol: the words go to the name and the title
+    const asking = id === 'main' && mainQuestion;
     const words = compact && state ? stateWords(state, t) : null;
     const named = words ? `${label} – ${words}` : undefined;
     return (
@@ -849,6 +853,7 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
           >
             <MessageSquare size={12} aria-hidden className="shrink-0 text-blue-300" />
             <span className="min-w-0 truncate">{label}</span>
+            {asking && <TabState need="question" noAnswerAt={null} unread={0} compact={compact} />}
             {state && (
               <TabState
                 need={state.need}

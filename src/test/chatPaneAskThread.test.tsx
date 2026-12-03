@@ -214,8 +214,9 @@ describe('a text question of the omp form has its own field', () => {
     fireEvent.click(within(panelOf('t2')).getByRole('button', { name: 'Send' }));
     const dialog = parseAgentDialog(screenText, null)!;
     const row = dialog.options.findIndex((o) => o.role === 'text');
-    await waitFor(() => expect(pty.pressed.length).toBeGreaterThan(0));
-    expect(pty.pressed[0]).toBe(dialogKeys(dialog, { type: 'text', row, text: 'retry-queue-eu' }));
-    expect(pty.pressed[0]).toBe('retry-queue-eu\r');
+    // the text and Enter go out as two writes
+    await waitFor(() => expect(pty.pressed.length).toBeGreaterThanOrEqual(2));
+    expect(pty.pressed).toEqual(dialogKeys(dialog, { type: 'text', row, text: 'retry-queue-eu' }));
+    expect(pty.pressed).toEqual(['retry-queue-eu', '\r']);
   });
 });
