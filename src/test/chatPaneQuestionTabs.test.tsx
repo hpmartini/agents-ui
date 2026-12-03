@@ -164,3 +164,24 @@ describe('the state of a tab comes from its turn', () => {
     await waitFor(() => expect(within(tabOf('t1')).getByText('Working')).toBeTruthy());
   });
 });
+
+describe('the tab of a waiting question opens once', () => {
+  const selected = (id: string) => tabOf(id)?.getAttribute('aria-selected') === 'true';
+
+  it('opens the tab of the thread, and a later choice of tab stays', async () => {
+    renderPane();
+    await waitFor(() => expect(selected('t1')).toBe(true));
+    fireEvent.click(tabOf('main'));
+    await waitFor(() => expect(selected('main')).toBe(true));
+    // the same question polled again does not pull the user back
+    await act(() => new Promise((r) => setTimeout(r, 1200)));
+    expect(selected('main')).toBe(true);
+  });
+
+  it('stays on Main when the question belongs to the turn of Main', async () => {
+    renderPane({ events: [{ type: 'devorbit_user', text: 'a plain question', ts: 2 }] });
+    await waitFor(() => expect(tabOf('main')).toBeTruthy());
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(selected('main')).toBe(true);
+  });
+});

@@ -801,6 +801,18 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       </div>
     );
   };
+  // The tab of the question opens once per question, when the pane is on screen; a later manual
+  // choice of tab stays
+  const questionKey = dialogId ?? agent?.question?.text ?? null;
+  const switchedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!active || !questionKey || !lastThread || switchedFor.current === questionKey) return;
+    if (!listed.some((x) => x.id === lastThread && !x.closed)) return;
+    switchedFor.current = questionKey;
+    openThreadIn(lastThread);
+    // openThreadIn is a plain closure over the current drafts; the effect keys on the question only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, questionKey, lastThread, listed]);
   // The threads that get a tab: open, used, and not merged into another one
   const tabThreads = useMemo(
     () => visibleThreadTabs(listed, routed.byThread),
