@@ -268,3 +268,35 @@ describe('no answer, and messages the agent holds', () => {
     ).toBeTruthy();
   });
 });
+
+describe('the pills belong to the tab of their turn', () => {
+  it('a subagent started in a thread turn shows in that thread only', async () => {
+    renderPane({
+      screen: '',
+      agent: { displayState: 'working' },
+      events: [
+        { type: 'devorbit_user', text: `${TAG}\nlook around`, ts: 2 },
+        {
+          type: 'assistant',
+          message: {
+            id: 'a1',
+            content: [
+              {
+                type: 'tool_use',
+                id: 'ag1',
+                name: 'Agent',
+                input: { subagent_type: 'Explore', description: 'Find the form' },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
+    fireEvent.click(tabOf('main'));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(screen.queryByText('Find the form')).toBeNull();
+    fireEvent.click(tabOf('t1'));
+    expect(await screen.findByText('Find the form')).toBeTruthy();
+  });
+});

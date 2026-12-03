@@ -33,6 +33,7 @@ import {
   reduceChat,
   type ChatAnswer,
   type ChatItem,
+  type ChatMessage,
   type ChatState,
   type ChatSubmitKey,
 } from '../../../utils/chatEvents';
@@ -822,6 +823,19 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     ? ([...routed.byThread].find(([, xs]) => xs.includes(lastAnswer))?.[0] ?? null)
     : null;
   const viewTab = openId === DRAFT_THREAD ? null : (openId ?? null);
+  // The pills above the composer belong to the tab: the messages of its items only
+  const tabMessages = useMemo((): ChatMessage[] => {
+    if (!threads.enabled) return state.messages;
+    if (activeTab === DRAFT_THREAD) return [];
+    const own = viewTab ? (routed.byThread.get(viewTab) ?? NO_ITEMS) : routed.main;
+    return own.flatMap((item): ChatMessage[] =>
+      item.kind === 'thread'
+        ? []
+        : item.kind === 'answer'
+          ? [...item.parts, ...(item.result ? [item.result] : [])]
+          : [item]
+    );
+  }, [threads.enabled, state.messages, activeTab, viewTab, routed]);
   // The threads that get a tab: open, used, and not merged into another one
   const tabThreads = useMemo(
     () => visibleThreadTabs(listed, routed.byThread),
@@ -1378,7 +1392,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           {chatId && (
             <ChatActivity
               chatId={chatId}
-              messages={state.messages}
+              messages={tabMessages}
               sub={state.sub}
               busy={busy}
               endedTasks={state.endedTasks}
