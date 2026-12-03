@@ -378,19 +378,24 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     const rail = useRailPreferences(settings.grouping, contextId);
     const { arrange, toggleCollapsed, moveGroup, moveSession, toggleFavoriteGroup, toggleFavoriteSession, favoriteGroups, } = rail;
     const collapsed = useMemo(() => (filterActive ? new Set() : rail.collapsed), [rail.collapsed, filterActive]);
-    const groups = useMemo(() => 
-    // Orchestrators stay pinned above everything, favorites included
-    withOrchestratorSessions(arrange(groupSessions(shownSessions, settings.grouping, {
-        // Filtering for Completed means the user wants all of them, not "… N more"
-        expandedCompleted: expandedCompleted || quickFilters.has('completed'),
-        sort,
-        lookup,
-        apps,
-        // A filter asks for agents: empty fixed projects would only be in the way
-        fixedProjects: filterActive ? [] : rail.fixedProjects,
-    }), sort.key === 'manual'), settings.orchestrators
-    // Built-in groups carry their `en` title: the locale's replaces it
-    ).map((g) => (t.groupTitles[g.key] ? { ...g, title: t.groupTitles[g.key] } : g)), [
+    const groups = useMemo(() => {
+        const arranged = arrange(groupSessions(shownSessions, settings.grouping, {
+            // Filtering for Completed means the user wants all of them, not "… N more"
+            expandedCompleted: expandedCompleted || quickFilters.has('completed'),
+            sort,
+            lookup,
+            apps,
+            // A filter asks for agents: empty fixed projects would only be in the way
+            fixedProjects: filterActive ? [] : rail.fixedProjects,
+        }), sort.key === 'manual');
+        // The triage rail keeps orchestrators as ordinary rows with a tag; the other groupings pin
+        // them above everything, favorites included
+        const withOrchestrators = settings.grouping === 'state'
+            ? arranged
+            : withOrchestratorSessions(arranged, settings.orchestrators);
+        // Built-in groups carry their `en` title: the locale's replaces it
+        return withOrchestrators.map((g) => t.groupTitles[g.key] ? { ...g, title: t.groupTitles[g.key] } : g);
+    }, [
         shownSessions,
         filterActive,
         settings.grouping,
@@ -2327,7 +2332,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                                                     : 'text-gray-200'}`, children: hint?.text || t.dispatching })) })] }), _jsx("div", { className: active ? 'hidden' : 'flex-1 min-w-0 min-h-0 relative', children: _jsx(PullRequestsDataContext.Provider, { value: pullsData, children: _jsx(RailOutletContext.Provider, { value: outletShown ? outlet : null, children: children }) }) }), _jsxs("div", { className: `flex-1 min-w-0 min-h-0 ${active ? (narrowWorkspace ? 'flex flex-col' : 'hidden md:flex') : 'hidden'} md:flex-row overflow-hidden`, children: [_jsxs("button", { type: "button", onClick: () => setNarrowWorkspace(false), className: "md:hidden flex items-center gap-1.5 px-3 py-2 text-sm text-blue-300 border-b border-gray-800 shrink-0", children: [_jsx(ArrowLeft, { size: 16, "aria-hidden": true }), " Agents"] }), _jsx("div", { className: "flex-1 min-w-0 min-h-0", children: [...Object.entries(parked), [contextId ?? '', workspace]].map(([id, ws]) => {
                                             const live = id === (contextId ?? '');
                                             const allSessions = allPanes;
-                                            return (_jsx("div", { className: live ? 'h-full' : 'hidden', children: _jsx(AgentWorkspace, { hidden: !live, 
+                                            return (_jsx("div", { className: live ? 'h-full' : 'hidden', children: _jsx(AgentWorkspace, { hidden: !live, rowActions: rowActions, 
                                                     // A session open in the live workspace attaches there only, not twice
                                                     sessions: live ? allSessions : allSessions.filter((x) => !openIdSet.has(x.id)), workspace: ws, onActivateTab: live ? workspaceActions.activateTab : noop, onFocusPane: live ? workspaceActions.focusPane : noop, onClosePane: live ? closePane : noop, onCloseTab: live ? workspaceActions.closeTab : noop, contexts: contexts, handoffResetTokens: settings.handoffResetTokens, chatSubmitKey: settings.chatSubmitKey, chatShowSteps: settings.chatShowSteps, onToggleChatSteps: () => updateSettings({ chatShowSteps: !settings.chatShowSteps }), views: paneViews, onSetView: live ? setPaneView : noop, onMoveTab: live ? workspaceActions.moveTab : noop, onSplit: live ? workspaceActions.split : noop, onDetach: live ? workspaceActions.detach : noop, onOpenLink: live ? workspaceActions.openBrowser : undefined, onSetLayout: live ? workspaceActions.setLayout : noop, onPeek: !peekAvailable ? undefined : live ? (sid) => setPeekId(sid) : noop, focusZone: focusZone, renderPaneMeta: (pane) => {
                                                         // A harness pane started here is represented by the server row that

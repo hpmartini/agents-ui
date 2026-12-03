@@ -1,6 +1,7 @@
 import React from 'react';
 import { type AgentSession } from '../../../types';
 import { type ChatSubmitKey } from '../../../utils/chatEvents';
+import type { AgentRowAction } from '../AgentList';
 import { type StatusTask } from './ChatThreads';
 interface ChatPaneProps {
     /** Terminal pane whose agent this view shows; input is typed into its PTY */
@@ -46,6 +47,11 @@ interface ChatPaneProps {
     renderStatus?: (task: StatusTask, onClose: () => void) => React.ReactNode;
     /** Linked PRs, issues and running servers (same items as a terminal pane's header) */
     meta?: React.ReactNode;
+    /**
+     * The row's context-menu actions: a failed agent's card offers the ones that help after a failure
+     * (respawn, open a terminal in its folder). Absent: only the log
+     */
+    rowActions?: AgentRowAction[];
 }
 /**
  * UI view of an agent pane (#189): renders the agent's transcript and types into the pane's

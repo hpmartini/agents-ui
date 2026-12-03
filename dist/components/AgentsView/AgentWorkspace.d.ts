@@ -2,6 +2,7 @@ import React from 'react';
 import type { AgentContext, AgentSession } from '../../types';
 import type { PaneView } from '../../hooks/useAgentWorkspace';
 import { type DropZone, type InsertPosition, type PaneLayout, type Workspace } from '../../utils/agentWorkspace';
+import type { AgentRowAction } from './AgentList';
 import type { ChatSubmitKey } from '../../utils/chatEvents';
 import type { FocusZone } from '../../hooks/useAgentFocusZone';
 interface AgentWorkspaceProps {
@@ -62,6 +63,8 @@ interface AgentWorkspaceProps {
      * pane never gets a terminal, so no process starts for it.
      */
     renderCustomPane?: (session: AgentSession, pane: CustomPaneProps) => React.ReactNode | null;
+    /** Context-menu actions of a row: a failed agent's pane offers its respawn and terminal */
+    rowActions?: (session: AgentSession) => AgentRowAction[];
     /** Shown while no tab is open */
     emptyState?: React.ReactNode;
     /** What a tab of three or more panes counts ("3 chats"); agents by default */

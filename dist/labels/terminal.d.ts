@@ -234,6 +234,8 @@ export interface TerminalLabels {
     stopTurn: string;
     terminalViewTitle: string;
     terminalView: string;
+    /** Failure card: the terminal view holds the log of what ran */
+    showLog: string;
     startPrompts: (count: number) => string;
     startPromptsHint: string;
     chatLog: (name: string) => string;
