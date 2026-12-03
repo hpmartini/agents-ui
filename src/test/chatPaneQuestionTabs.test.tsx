@@ -185,3 +185,31 @@ describe('the tab of a waiting question opens once', () => {
     expect(selected('main')).toBe(true);
   });
 });
+
+describe('a question from the answer text waits above the composer of its thread', () => {
+  const ask = { text: 'Soll ich den Checkout mergen?', source: 'prose' as const };
+  const bannerIn = (id: string) =>
+    within(panelOf(id)).queryByText(ask.text) ?? screen.queryByText(ask.text);
+
+  it('shows in the tab of the last answer, labelled, and a click focuses the composer', async () => {
+    renderPane({ screen: '', agent: { question: ask } });
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
+    fireEvent.click(tabOf('t1'));
+    const text = await screen.findByText(ask.text);
+    expect(screen.getByText('from the answer text')).toBeTruthy();
+    fireEvent.click(text);
+    expect(document.activeElement?.tagName).toBe('TEXTAREA');
+    fireEvent.click(tabOf('main'));
+    await waitFor(() => expect(screen.queryByText(ask.text)).toBeNull());
+    expect(bannerIn('main')).toBeNull();
+  });
+
+  it('a question of a job has no source note', async () => {
+    renderPane({
+      screen: '',
+      agent: { question: { text: 'Welche Branch?', source: 'job' } },
+    });
+    await screen.findByText('Welche Branch?');
+    expect(screen.queryByText('from the answer text')).toBeNull();
+  });
+});

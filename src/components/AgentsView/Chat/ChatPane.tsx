@@ -813,6 +813,14 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     // openThreadIn is a plain closure over the current drafts; the effect keys on the question only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, questionKey, lastThread, listed]);
+  // A question that came from the answer text (or a job) waits above the composer of the tab of
+  // the last answer; a dialog has its card
+  const question = !dialog && agent?.question ? agent.question : null;
+  const lastAnswer = question ? items.filter((x) => x.kind === 'answer').at(-1) : undefined;
+  const questionTab = lastAnswer
+    ? ([...routed.byThread].find(([, xs]) => xs.includes(lastAnswer))?.[0] ?? null)
+    : null;
+  const viewTab = openId === DRAFT_THREAD ? null : (openId ?? null);
   // The threads that get a tab: open, used, and not merged into another one
   const tabThreads = useMemo(
     () => visibleThreadTabs(listed, routed.byThread),
@@ -1348,6 +1356,20 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                 </div>
               )}
             </div>
+          )}
+          {question && questionTab === viewTab && (
+            <button
+              type="button"
+              data-question-banner
+              onClick={() => inputRef.current?.focus()}
+              className="mb-2 flex w-full items-start gap-2 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-left text-xs text-amber-100 hover:bg-amber-500/15 focus-visible:outline-2 focus-visible:outline-blue-400"
+            >
+              <MessageSquare size={13} aria-hidden className="mt-0.5 shrink-0 text-amber-300" />
+              <span className="min-w-0 flex-1 whitespace-pre-wrap">{question.text}</span>
+              {question.source === 'prose' && (
+                <span className="shrink-0 text-gray-500">{t.fromAnswerText}</span>
+              )}
+            </button>
           )}
           {chatId && (
             <ChatActivity
