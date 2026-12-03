@@ -462,7 +462,7 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
                             e.preventDefault();
                             move(index, -1);
                         }
-                    }, className: `flex ${compact ? 'max-w-[11rem]' : 'max-w-[16rem]'} items-center gap-1.5 rounded-t-md px-2 py-1 text-xs ${focusRing} ${selected
+                    }, className: `flex ${compact ? 'max-w-[11rem]' : 'max-w-[16rem]'} items-center gap-1.5 rounded-t-md py-1 pl-2 ${thread ? 'pr-7' : 'pr-2'} text-xs ${focusRing} ${selected
                         ? 'border-b-2 border-blue-400 bg-gray-800/70 text-gray-100'
                         : 'text-gray-400 hover:bg-gray-800/60 hover:text-gray-200'}`, children: [_jsx(MessageSquare, { size: 12, "aria-hidden": true, className: "shrink-0 text-blue-300" }), _jsx("span", { className: "min-w-0 truncate", children: label }), asking && _jsx(TabState, { need: "question", noAnswerAt: null, unread: 0, compact: compact }), state && (_jsx(TabState, { need: state.need, noAnswerAt: state.noAnswerAt, unread: state.unread, compact: compact }))] })), renaming !== id && thread && (_jsx(ThreadMenu, { items: {
                         onRename: () => setRenaming(id),
@@ -501,16 +501,16 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
                             top: overflowAt.top,
                             width: OVERFLOW_W,
                             maxHeight: overflowAt.maxHeight,
-                        }, className: "fixed z-50 overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40", children: [[...rest.map((s) => s.thread), ...closed].map((thread) => (_jsxs("div", { className: "flex items-center gap-1 px-2", children: [_jsx("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
-                                            setOverflowAt(null);
-                                            if (thread.closed)
-                                                onClose(thread.id, false);
-                                            else
-                                                onSelect(thread.id);
-                                        }, className: "min-w-0 flex-1 truncate px-1.5 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none", children: threadName(thread) }), thread.closed && (_jsx("button", { type: "button", onClick: () => {
-                                            setOverflowAt(null);
-                                            onClose(thread.id, false);
-                                        }, className: smallBtn, children: t.reopenThread }))] }, thread.id))), statusAvailable && (_jsxs("div", { className: "border-t border-gray-800 py-1 text-xs", children: [_jsxs("div", { className: "flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-gray-400", children: [_jsx(Layers, { size: 11, "aria-hidden": true, className: "shrink-0" }), t.statusList] }), tasks.map((x) => (_jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
+                        }, className: "fixed z-50 overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40", children: [[...rest.map((s) => s.thread), ...closed].map((thread, i, list) => (_jsxs(React.Fragment, { children: [thread.closed && !list[i - 1]?.closed && (_jsx("div", { "data-menu-heading": true, className: "flex items-center gap-1.5 border-t border-gray-800 px-3 pb-1 pt-2 text-[11px] font-medium text-gray-400 first:border-t-0", children: t.closedThreads })), _jsxs("div", { className: "flex items-center gap-1 px-2", children: [_jsx("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
+                                                    setOverflowAt(null);
+                                                    if (thread.closed)
+                                                        onClose(thread.id, false);
+                                                    else
+                                                        onSelect(thread.id);
+                                                }, className: "min-w-0 flex-1 truncate px-1.5 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none", children: threadName(thread) }), thread.closed && (_jsx("button", { type: "button", onClick: () => {
+                                                    setOverflowAt(null);
+                                                    onClose(thread.id, false);
+                                                }, className: smallBtn, children: t.reopenThread }))] })] }, thread.id))), statusAvailable && (_jsxs("div", { className: "border-t border-gray-800 py-1 text-xs", children: [_jsxs("div", { className: "flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-gray-400", children: [_jsx(Layers, { size: 11, "aria-hidden": true, className: "shrink-0" }), t.statusList] }), tasks.map((x) => (_jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
                                             setOverflowAt(null);
                                             onShowStatus?.({ project: x.project, task: x.task });
                                         }, className: "block w-full px-3 py-1.5 text-left hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none", children: [_jsx("span", { className: "block truncate text-sm text-gray-200", children: x.title }), _jsxs("span", { className: "mt-0.5 block truncate text-[11px] text-gray-500", children: [x.projectName, x.state && ` · ${t.taskState(x.state)}`] })] }, `${x.project}/${x.task}`)))] })), canUndo && onUndo && (_jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {

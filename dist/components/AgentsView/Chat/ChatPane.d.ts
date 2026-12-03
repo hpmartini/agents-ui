@@ -35,6 +35,11 @@ interface ChatPaneProps {
     /** Closes that host view through the host (`host.closePaneView`), so its toggle follows */
     onClosePaneView?: () => void;
     /**
+     * Counts the user's explicit asks to see this pane's question (a click on its Needs-you row, the
+     * N key): each one opens the tab that owns the question, also after a manual choice of tab
+     */
+    revealSeq?: number;
+    /**
      * Details of one report task from the host (`host.renderPaneView` with `statusTask`), shown in
      * the maximised threads panel; null when the host has no Status view
      */

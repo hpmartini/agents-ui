@@ -138,7 +138,7 @@ const NewMessages = ({ onClick }) => {
  * UI view of an agent pane (#189): renders the agent's transcript and types into the pane's
  * terminal. The terminal process is the agent; this view never starts or stops a process.
  */
-export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focused, submitKey, showSteps, onToggleSteps, onFocus, onClose, onMaximize, onShowTerminal, headerProps, hostActions, contextTokens, handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens, paneView = null, onClosePaneView, renderStatus, meta, }) => {
+export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focused, submitKey, showSteps, onToggleSteps, onFocus, onClose, onMaximize, onShowTerminal, headerProps, hostActions, contextTokens, handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens, paneView = null, onClosePaneView, revealSeq = 0, renderStatus, meta, }) => {
     const [state, dispatch] = useReducer(reducer, initialChatState);
     const { chat, uploads } = useTransport();
     const labels = useLabels();
@@ -648,6 +648,30 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         // openThreadIn reads the current draft through a ref; the effect keys on the question only
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [active, questionKey, questionOwner, listed, threads.settled, items.length]);
+    // An explicit ask to see the question beats an earlier manual choice of tab; the draft stays
+    // stored and comes back with its tab
+    const revealed = useRef(revealSeq);
+    useEffect(() => {
+        if (revealed.current === revealSeq)
+            return;
+        // no question to show (or none yet): the passive rule above covers a later one
+        if (questionOwner === undefined) {
+            revealed.current = revealSeq;
+            return;
+        }
+        if (questionOwner && !listed.some((x) => x.id === questionOwner && !x.closed))
+            return;
+        revealed.current = revealSeq;
+        if (latest.current.activeTab !== questionOwner)
+            openThreadIn(questionOwner);
+        else {
+            setStatusTask(null);
+            if (hostViewShown.current)
+                onClosePaneView?.();
+        }
+        // same reasons as the effect above
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [revealSeq, questionOwner, listed]);
     const viewTab = openId === DRAFT_THREAD ? null : (openId ?? null);
     // A stop in another tab ends the task of this one: the ends come from the whole transcript,
     // the launches and details from the tab's own messages

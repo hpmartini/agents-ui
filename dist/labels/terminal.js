@@ -204,6 +204,7 @@ export const terminalEn = {
     threadActions: 'Thread actions',
     threadNameField: 'Thread name (Enter saves, Esc cancels)',
     reopenThread: 'Reopen',
+    closedThreads: 'Closed',
     statusList: 'Status',
     statusOf: (title) => `Status · ${title}`,
     taskState: (state) => (state === 'waiting' ? 'waiting for you' : state),
@@ -541,6 +542,7 @@ export const terminalDe = {
     threadActions: 'Thread-Aktionen',
     threadNameField: 'Thread-Name (Enter speichert, Esc bricht ab)',
     reopenThread: 'Wieder öffnen',
+    closedThreads: 'Geschlossen',
     statusList: 'Status',
     statusOf: (title) => `Status · ${title}`,
     taskState: (state) => ({

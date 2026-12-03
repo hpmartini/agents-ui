@@ -200,6 +200,7 @@ export interface TerminalLabels {
     threadActions: string;
     threadNameField: string;
     reopenThread: string;
+    closedThreads: string;
     /** The report tasks in the overflow menu of the tabs, and their details */
     statusList: string;
     statusOf: (title: string) => string;

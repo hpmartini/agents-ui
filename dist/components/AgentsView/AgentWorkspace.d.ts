@@ -42,6 +42,11 @@ interface AgentWorkspaceProps {
     }) => React.ReactNode;
     /** Closes the host view of a pane (`host.closePaneView`) */
     closePaneView?: (session: AgentSession) => void;
+    /** The user asked to see the question of this pane: a click on its row or the N key */
+    reveal?: {
+        paneId: string;
+        seq: number;
+    } | null;
     /** Parked workspace of another context: terminals stay connected but never count as visible */
     hidden?: boolean;
     /** UI views (#189): key that sends a message */

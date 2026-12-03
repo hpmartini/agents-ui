@@ -246,7 +246,7 @@ export const shellEn = {
     // ProjectsRail
     groupModes: {
         project: 'Project',
-        state: 'Needs you / Running / Finished',
+        state: 'Status',
         directory: 'Directory',
         none: 'None',
     },
@@ -740,7 +740,7 @@ export const shellDe = {
     // ProjectsRail
     groupModes: {
         project: 'Projekt',
-        state: 'Braucht dich / Läuft / Fertig',
+        state: 'Status',
         directory: 'Verzeichnis',
         none: 'Keine',
     },
@@ -901,7 +901,7 @@ export const shellDe = {
         panels: 'Panels',
     },
     addFixedProject: 'Festes Projekt hinzufügen…',
-    groupByCommand: (mode) => `Agents gruppieren nach ${{ project: 'Projekt', state: 'Braucht dich / Läuft / Fertig', directory: 'Verzeichnis', none: 'nichts' }[mode]}`,
+    groupByCommand: (mode) => `Agents gruppieren nach ${{ project: 'Projekt', state: 'Status', directory: 'Verzeichnis', none: 'nichts' }[mode]}`,
     sortByCommand: (label) => `Agents sortieren nach: ${label}`,
     filterCommand: (on, label) => `Filter ${on ? 'entfernen' : 'hinzufügen'}: ${label}`,
     splitLayout: (layout) => `Geteiltes Layout: ${{ columns: 'Spalten', rows: 'Zeilen', grid: 'Raster' }[layout]}`,

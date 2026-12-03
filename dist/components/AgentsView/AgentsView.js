@@ -836,8 +836,12 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     }, [sessions, allPanes, openIdSet]);
     const railOpenIds = useMemo(() => new Set([...openIdSet, ...paneOfRow.keys()]), [openIdSet, paneOfRow]);
     // Single click on an already attached agent: switch to its tab/pane and put the cursor in the terminal
+    const [reveal, setReveal] = useState(null);
     const focusOpen = useCallback((id) => {
-        attach(paneOfRow.get(id) ?? id);
+        const paneId = paneOfRow.get(id) ?? id;
+        attach(paneId);
+        // the pane may sit on another tab than its question: this click is the user's ask to see it
+        setReveal((r) => ({ paneId, seq: (r?.seq ?? 0) + 1 }));
         setSelectedKey(id);
         requestAnimationFrame(() => moveFocus('terminal'));
     }, [attach, moveFocus, paneOfRow]);
@@ -2328,7 +2332,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                                                         const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
                                                         return (_jsx(SessionLinks, { session: withBranchPullRequests(x, contexts[x.id]), ctx: contexts[x.id], servers: (servers.get(x.id) || []).filter((srv) => srv.running), issueKeys: issuesByAgent?.get(x.id) || [], onOpenIssue: renderIssueModal ? setIssueModalKey : undefined, onOpenPr: setPrModal }));
                                                     }, renderPaneActions: host.renderPaneActions &&
-                                                        ((pane) => host.renderPaneActions?.(paneInfo(pane))), closePaneView: host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane))), renderPaneView: host.renderPaneView &&
+                                                        ((pane) => host.renderPaneActions?.(paneInfo(pane))), reveal: reveal, closePaneView: host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane))), renderPaneView: host.renderPaneView &&
                                                         ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status })) }) }, id));
                                         }) }), peekSession && (_jsx("div", { className: "w-[400px] xl:w-[460px] shrink-0 min-h-0", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) }))] })] })] }), peekSession && (_jsx("div", { className: "md:hidden fixed inset-0 z-40 bg-gray-950", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) })), mainAgentOpen && (_jsx(MainAgentDialog, { session: sessions.find((s) => s.kind === 'background' &&
                     s.name === settings.mainAgent.name &&
