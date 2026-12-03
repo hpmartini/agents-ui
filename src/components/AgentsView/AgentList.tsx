@@ -65,6 +65,7 @@ import {
   orchestratorRole,
   ORCHESTRATORS_GROUP_KEY,
   isNeedsYou,
+  railTotals,
 } from '../../utils/agentSessions';
 import { FAVORITES_GROUP_KEY, groupNeighbour } from '../../hooks/useRailPreferences';
 import type { AgentConfigLike } from './types';
@@ -371,20 +372,9 @@ export const AgentList: React.FC<AgentListProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a selection change counts
   }, [selectedId]);
   const comfortable = cardDensity === 'comfortable';
-  // The rail header counts the agents of the list and those that need you (#rd-rail)
-  const railCount = items.reduce(
-    (n, item) =>
-      n + (item.type === 'group' ? item.group.sessions.length + item.group.hidden.length : 0),
-    0
-  );
-  const needsYouCount = items.reduce(
-    (n, item) =>
-      n +
-      (item.type === 'group' && item.group.key === 'needs-you'
-        ? item.group.sessions.length + item.group.hidden.length
-        : 0),
-    0
-  );
+  // The rail header counts the agents of the rail and those that need you (#rd-rail): from the
+  // groups, so the flat list and collapsed groups count as well
+  const { total: railCount, needsYou: needsYouCount } = railTotals(items);
 
   // Keep the selected row in view
   useEffect(() => {
@@ -1068,14 +1058,18 @@ export const AgentList: React.FC<AgentListProps> = ({
                       role="option"
                       aria-selected={selected}
                       aria-current={isActive || undefined}
-                      onClick={() => {
+                      onClick={(e) => {
                         setClickedId(session.id);
                         onSelectIndex(index);
-                        // an agent that waits for you: one click gets you to the question
-                        if (isNeedsYou(session)) onActivate(item);
-                        else if (isOpen) onFocusOpen?.(session.id);
+                        // an agent that waits for you: one click gets you to the question; the
+                        // second click of a double-click is part of the same gesture
+                        if (isNeedsYou(session)) {
+                          if (e.detail <= 1) onActivate(item);
+                        } else if (isOpen) onFocusOpen?.(session.id);
                       }}
-                      onDoubleClick={() => onActivate(item)}
+                      onDoubleClick={() => {
+                        if (!isNeedsYou(session)) onActivate(item);
+                      }}
                       onContextMenu={(e) => openMenu(index, e)}
                       draggable={onMoveSession && item.group.sessions.length > 1 ? true : undefined}
                       onDragStart={(e) => {

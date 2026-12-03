@@ -94,6 +94,7 @@ import {
   withoutOrchestratorRole,
   ORCHESTRATORS_GROUP_KEY,
   nextNeedsYouSession,
+  groupsOf,
 } from '../../utils/agentSessions';
 import { AgentList, AgentRowAction } from './AgentList';
 import {
@@ -1961,9 +1962,12 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const focusNextNeedsYou = useCallback(() => {
     const next = nextNeedsYouSession(items, selectedSession?.id ?? null);
     if (!next) return;
+    // a collapsed group hides its row: open it, the selection must be seen
+    const group = groupsOf(items).find((g) => g.sessions.includes(next) || g.hidden.includes(next));
+    if (group && collapsed.has(group.key)) toggleCollapsed(group.key);
     setSelectedKey(next.id);
     openSession(next);
-  }, [items, selectedSession, setSelectedKey, openSession]);
+  }, [items, selectedSession, setSelectedKey, openSession, collapsed, toggleCollapsed]);
 
   useEffect(() => {
     if (!active) return;

@@ -92,4 +92,15 @@ describe('an agent that needs you opens with one click', () => {
     fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN' });
     expect(isOpen('s2')).toBe(true);
   });
+
+  it('the N key opens a collapsed Needs you group to show the row it selected', () => {
+    const header = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (el) => !el.dataset.sessionId && /Needs you/.test(el.textContent ?? '')
+    )!;
+    fireEvent.click(header);
+    expect(document.querySelector('[data-session-id="s2"]')).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN' });
+    expect(document.querySelector('[data-session-id="s2"]')).not.toBeNull();
+    expect(isOpen('s2')).toBe(true);
+  });
 });
