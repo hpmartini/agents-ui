@@ -139,13 +139,20 @@ const OPS_THREAD: ChatThread = { ...THREAD, id: 't2', name: OPS, tag: threadTag(
 
 /** omp: the prompt with the tag line, then an assistant message that is only the ask tool call */
 const ASK_TURN = [
-  { type: 'devorbit_user', text: `${OPS_THREAD.tag}\n[ASK] Please ask me your questions now.`, history: true, ts: 2 },
+  {
+    type: 'devorbit_user',
+    text: `${OPS_THREAD.tag}\n[ASK] Please ask me your questions now.`,
+    history: true,
+    ts: 2,
+  },
   {
     type: 'assistant',
     history: true,
     message: {
       id: 'a1',
-      content: [{ type: 'tool_use', id: 'call_ask1', name: 'ask', input: { html: '<form></form>' } }],
+      content: [
+        { type: 'tool_use', id: 'call_ask1', name: 'ask', input: { html: '<form></form>' } },
+      ],
     },
   },
 ];
@@ -153,7 +160,6 @@ const ASK_TURN = [
 const selected = (id: string) => tabOf(id)?.getAttribute('aria-selected') === 'true';
 
 describe('an ask started from a thread waits in that thread', () => {
-
   it('puts the card in the thread tab, and Main hints with the name of the thread', async () => {
     renderPane({
       screen: fixture('omp-ask-v19'),
@@ -178,7 +184,10 @@ describe('an ask started from a thread waits in that thread', () => {
     renderPane({
       screen: fixture('omp-ask-v19'),
       agent: { harness: 'omp' },
-      events: [{ type: 'devorbit_user', text: 'a plain question', history: true, ts: 2 }, ASK_TURN[1]],
+      events: [
+        { type: 'devorbit_user', text: 'a plain question', history: true, ts: 2 },
+        ASK_TURN[1],
+      ],
       threads: [OPS_THREAD],
     });
     await waitFor(() => expect(tabOf('t2')).toBeTruthy());

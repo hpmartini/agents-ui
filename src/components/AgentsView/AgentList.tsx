@@ -64,6 +64,7 @@ import {
   isOrchestrator,
   orchestratorRole,
   ORCHESTRATORS_GROUP_KEY,
+  isNeedsYou,
 } from '../../utils/agentSessions';
 import { FAVORITES_GROUP_KEY, groupNeighbour } from '../../hooks/useRailPreferences';
 import type { AgentConfigLike } from './types';
@@ -1070,7 +1071,9 @@ export const AgentList: React.FC<AgentListProps> = ({
                       onClick={() => {
                         setClickedId(session.id);
                         onSelectIndex(index);
-                        if (isOpen) onFocusOpen?.(session.id);
+                        // an agent that waits for you: one click gets you to the question
+                        if (isNeedsYou(session)) onActivate(item);
+                        else if (isOpen) onFocusOpen?.(session.id);
                       }}
                       onDoubleClick={() => onActivate(item)}
                       onContextMenu={(e) => openMenu(index, e)}

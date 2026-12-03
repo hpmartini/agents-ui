@@ -1962,8 +1962,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     const next = nextNeedsYouSession(items, selectedSession?.id ?? null);
     if (!next) return;
     setSelectedKey(next.id);
-    if (railOpenIds.has(next.id)) focusOpen(next.id);
-  }, [items, selectedSession, setSelectedKey, railOpenIds, focusOpen]);
+    openSession(next);
+  }, [items, selectedSession, setSelectedKey, openSession]);
 
   useEffect(() => {
     if (!active) return;
