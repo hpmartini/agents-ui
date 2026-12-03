@@ -131,6 +131,30 @@ describe('thread tabs', () => {
     expect(onClose).toHaveBeenCalledWith('old', false);
   });
 
+  it('the closed threads of the "All threads" menu sit under a Closed heading', () => {
+    strip({
+      tabs: [stateOf(thread('t1'))],
+      closed: [thread('old', { closed: true })],
+    });
+    fireEvent.click(screen.getByRole('button', { name: /All threads/ }));
+    const menu = screen.getByRole('menu', { name: /All threads/ });
+    const heading = within(menu).getByText('Closed');
+    expect(heading.closest('[role="menuitem"]')).toBeNull();
+    // the heading comes before the closed thread and after the open ones
+    const order = [...menu.querySelectorAll('[role="menuitem"], [data-menu-heading]')].map(
+      (x) => x.textContent
+    );
+    expect(order.indexOf('Closed')).toBeLessThan(order.indexOf('Shop · Task old'));
+  });
+
+  it('a thread tab reserves room for its hover menu, so the title is never covered', () => {
+    strip({ tabs: [stateOf(thread('t1'))], activeId: 't1' });
+    const open = document.querySelector<HTMLElement>('[data-thread-tab="t1"]')!;
+    const main = document.querySelector<HTMLElement>('[data-thread-tab="main"]')!;
+    expect(open.className).toMatch(/\bpr-7\b/);
+    expect(main.className).not.toMatch(/\bpr-7\b/);
+  });
+
   it('Undo tidy-up sits in the overflow menu only when the host can undo, and calls it', () => {
     const onUndo = vi.fn();
     const { unmount } = strip({ canUndo: true });

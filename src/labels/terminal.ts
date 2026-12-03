@@ -217,6 +217,7 @@ export interface TerminalLabels {
   threadActions: string;
   threadNameField: string;
   reopenThread: string;
+  closedThreads: string;
   /** The report tasks in the overflow menu of the tabs, and their details */
   statusList: string;
   statusOf: (title: string) => string;
@@ -594,6 +595,7 @@ export const terminalEn: TerminalLabels = {
   threadActions: 'Thread actions',
   threadNameField: 'Thread name (Enter saves, Esc cancels)',
   reopenThread: 'Reopen',
+  closedThreads: 'Closed',
   statusList: 'Status',
   statusOf: (title) => `Status · ${title}`,
   taskState: (state) => (state === 'waiting' ? 'waiting for you' : state),
@@ -980,6 +982,7 @@ export const terminalDe: TerminalLabels = {
   threadActions: 'Thread-Aktionen',
   threadNameField: 'Thread-Name (Enter speichert, Esc bricht ab)',
   reopenThread: 'Wieder öffnen',
+  closedThreads: 'Geschlossen',
   statusList: 'Status',
   statusOf: (title) => `Status · ${title}`,
   taskState: (state) =>

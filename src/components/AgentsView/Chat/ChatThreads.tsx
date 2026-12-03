@@ -858,7 +858,7 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
                 move(index, -1);
               }
             }}
-            className={`flex ${compact ? 'max-w-[11rem]' : 'max-w-[16rem]'} items-center gap-1.5 rounded-t-md px-2 py-1 text-xs ${focusRing} ${
+            className={`flex ${compact ? 'max-w-[11rem]' : 'max-w-[16rem]'} items-center gap-1.5 rounded-t-md py-1 pl-2 ${thread ? 'pr-7' : 'pr-2'} text-xs ${focusRing} ${
               selected
                 ? 'border-b-2 border-blue-400 bg-gray-800/70 text-gray-100'
                 : 'text-gray-400 hover:bg-gray-800/60 hover:text-gray-200'
@@ -1020,34 +1020,44 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
               }}
               className="fixed z-50 overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40"
             >
-              {[...rest.map((s) => s.thread), ...closed].map((thread) => (
-                <div key={thread.id} className="flex items-center gap-1 px-2">
-                  <button
-                    role="menuitem"
-                    type="button"
-                    tabIndex={-1}
-                    onClick={() => {
-                      setOverflowAt(null);
-                      if (thread.closed) onClose(thread.id, false);
-                      else onSelect(thread.id);
-                    }}
-                    className="min-w-0 flex-1 truncate px-1.5 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
-                  >
-                    {threadName(thread)}
-                  </button>
-                  {thread.closed && (
+              {[...rest.map((s) => s.thread), ...closed].map((thread, i, list) => (
+                <React.Fragment key={thread.id}>
+                  {thread.closed && !list[i - 1]?.closed && (
+                    <div
+                      data-menu-heading
+                      className="flex items-center gap-1.5 border-t border-gray-800 px-3 pb-1 pt-2 text-[11px] font-medium text-gray-400 first:border-t-0"
+                    >
+                      {t.closedThreads}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1 px-2">
                     <button
+                      role="menuitem"
                       type="button"
+                      tabIndex={-1}
                       onClick={() => {
                         setOverflowAt(null);
-                        onClose(thread.id, false);
+                        if (thread.closed) onClose(thread.id, false);
+                        else onSelect(thread.id);
                       }}
-                      className={smallBtn}
+                      className="min-w-0 flex-1 truncate px-1.5 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
                     >
-                      {t.reopenThread}
+                      {threadName(thread)}
                     </button>
-                  )}
-                </div>
+                    {thread.closed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOverflowAt(null);
+                          onClose(thread.id, false);
+                        }}
+                        className={smallBtn}
+                      >
+                        {t.reopenThread}
+                      </button>
+                    )}
+                  </div>
+                </React.Fragment>
               ))}
               {statusAvailable && (
                 <div className="border-t border-gray-800 py-1 text-xs">
