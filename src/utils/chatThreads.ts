@@ -47,6 +47,8 @@ export interface ChatThread {
   } | null;
   /** The host named the thread itself (the user did not): it names it again after a rename */
   autoName?: boolean;
+  /** The user made it (the composer's create): it stays in the strip before its first prompt */
+  createdBy?: 'user';
 }
 
 /** The orchestrator's tidy-up layer over the transcript (`orkumo thread move/merge`) */
@@ -497,6 +499,7 @@ export function visibleThreadTabs(
         !t.origin?.text &&
         !t.agents.length &&
         !t.parentKey &&
+        t.createdBy !== 'user' &&
         keep?.active !== t.id &&
         !keep?.held?.get(t.id)?.length
       )

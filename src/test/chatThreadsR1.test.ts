@@ -136,4 +136,9 @@ describe('the tab strip keeps the threads the user can reach', () => {
   it('one with a held message stays', () => {
     expect(visibleThreadTabs([auto], none, { held: new Map([['t9', [{}]]]) })).toEqual([auto]);
   });
+  it('a thread the user created stays after a reload, an equally fresh automatic one does not', () => {
+    const user = { ...auto, id: 'u1', createdBy: 'user' as const, createdAt: Date.now() };
+    const automatic = { ...auto, id: 'a1', createdAt: Date.now() };
+    expect(visibleThreadTabs([user, automatic], none).map((t) => t.id)).toEqual(['u1']);
+  });
 });

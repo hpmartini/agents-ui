@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import { agentMessage } from '../utils/chatEvents';
-import { UserMessage } from '../components/AgentsView/Chat/ChatMessages';
+import { ChatTagsContext, UserMessage } from '../components/AgentsView/Chat/ChatMessages';
 import { ViewActionsContext } from '../viewActions';
 import { renderWithAgents } from './agents';
 
@@ -86,5 +86,21 @@ describe('own message with a slash command', () => {
     expect(screen.getByText(/Update: die Screens/)).toBeTruthy();
     renderWithAgents(<UserMessage text="/Users/anna/notiz.md erklär das" />);
     expect(document.querySelectorAll('[data-command]')).toHaveLength(1);
+  });
+});
+
+describe('a held message of another agent', () => {
+  it('shows the sender like a delivered one, not the raw header line', () => {
+    renderWithAgents(
+      <ChatTagsContext.Provider value={new Set(['[Thread: Shop · Checkout]'])}>
+        <UserMessage
+          queued
+          text={'[from agent omp-u3 "playmaker" via orkumo send]\n[Thread: Shop · Checkout]\nbitte prüfen'}
+        />
+      </ChatTagsContext.Provider>
+    );
+    expect(screen.queryByText(/via orkumo send/)).toBeNull();
+    expect(screen.getByText('playmaker')).toBeTruthy();
+    expect(screen.getByText('bitte prüfen')).toBeTruthy();
   });
 });

@@ -203,20 +203,24 @@ export const AssistantBlock: React.FC<{ block: ChatBlock }> = ({ block }) => {
   return <ToolBlock block={block} />;
 };
 
-/** `queued`: typed while the agent works, not taken by its turn yet */
-/** Message another agent sent with `orkumo send`: not the user's bubble, the sender links to it */
-const AgentMessage: React.FC<{ id: string | null; name: string | null; body: string }> = ({
-  id,
-  name,
-  body,
-}) => {
+/** Message another agent sent with `orkumo send`: not the user's bubble, the sender links to it; `queued`: held until the agent's turn ends */
+const AgentMessage: React.FC<{
+  id: string | null;
+  name: string | null;
+  body: string;
+  queued?: boolean;
+}> = ({ id, name, body, queued }) => {
   const actions = React.useContext(ViewActionsContext);
   const t = useLabels().terminal;
   const label = name || id || t.unknownAgent;
   const text = stripTag(body, React.useContext(ChatTagsContext));
   return (
-    <div className="flex flex-col items-start my-3" data-agent-message>
-      <div className="max-w-[60ch] rounded-lg border border-violet-800/60 bg-violet-950/40 px-3 py-2 text-sm text-gray-100">
+    <div className="flex flex-col items-start my-3" data-agent-message data-queued={queued || undefined}>
+      <div
+        className={`max-w-[60ch] rounded-lg border bg-violet-950/40 px-3 py-2 text-sm text-gray-100 ${
+          queued ? 'border-dashed border-violet-700/70' : 'border-violet-800/60'
+        }`}
+      >
         <div className="mb-1 flex items-center gap-1.5 text-xs text-violet-300">
           <Bot size={12} aria-hidden />
           <span>{t.messageFrom}</span>
@@ -240,8 +244,8 @@ const AgentMessage: React.FC<{ id: string | null; name: string | null; body: str
 };
 
 export const UserMessage: React.FC<{ text: string; queued?: boolean }> = ({ text, queued }) => {
-  const fromAgent = queued ? null : agentMessage(text);
-  if (fromAgent) return <AgentMessage {...fromAgent} />;
+  const fromAgent = agentMessage(text);
+  if (fromAgent) return <AgentMessage {...fromAgent} queued={queued} />;
   return <OwnMessage text={text} queued={queued} />;
 };
 
