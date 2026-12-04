@@ -1132,6 +1132,63 @@ export interface ThreadLogProps {
   held?: { id: string; text: string }[];
 }
 
+const excerptOf = (text: string) => {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > 60 ? `${flat.slice(0, 59)}…` : flat;
+};
+
+/**
+ * A queued bubble of a message the agent holds, with a Withdraw button when the transport can take
+ * it back. It hides at once; the next row refresh drops it from `held`. A refusal shows its reason
+ * and the bubble stays.
+ */
+const HeldMessage: React.FC<{ id: string; text: string }> = ({ id, text }) => {
+  const withdrawHeld = useTransport().messaging?.withdrawHeld;
+  const t = useLabels().terminal;
+  const [hidden, setHidden] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  if (hidden) return null;
+  const withdraw = async () => {
+    if (!withdrawHeld) return;
+    setFailure(null);
+    setHidden(true);
+    try {
+      const result = await withdrawHeld(id);
+      if (!result.ok) {
+        setHidden(false);
+        setFailure(t.withdrawFailed(result.state));
+      }
+    } catch (error) {
+      setHidden(false);
+      setFailure(error instanceof Error ? error.message : t.withdrawFailed('error'));
+    }
+  };
+  return (
+    <div data-held-message={id}>
+      <UserMessage text={text} queued />
+      {withdrawHeld && (
+        <div className="-mt-2 mb-3 flex flex-col items-end gap-1">
+          <button
+            type="button"
+            data-withdraw
+            onClick={() => void withdraw()}
+            aria-label={t.withdrawLabel(excerptOf(text))}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-gray-400 hover:bg-white/10 hover:text-gray-200 focus-visible:outline-2 focus-visible:outline-blue-400"
+          >
+            <Undo2 size={12} aria-hidden />
+            {t.withdraw}
+          </button>
+          {failure && (
+            <span role="alert" data-withdraw-error className="text-xs text-red-400">
+              {failure}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 /**
  * The log of one tab: the main chat with its thread markers, or the messages of a thread below
  * the request that opened it.
@@ -1222,7 +1279,7 @@ export const ThreadLog: React.FC<ThreadLogProps> = ({
         );
       })}
       {held?.map((message) => (
-        <UserMessage key={message.id} text={message.text} queued />
+        <HeldMessage key={message.id} id={message.id} text={message.text} />
       ))}
     </>
   );

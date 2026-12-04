@@ -174,6 +174,9 @@ export interface TerminalLabels {
   thinkingHidden: string;
   unknownAgent: string;
   messageFrom: string;
+  withdraw: string;
+  withdrawLabel: (excerpt: string) => string;
+  withdrawFailed: (state: string) => string;
   openAgent: (id: string) => string;
   attachedImage: string;
   imageRef: (path: string) => string;
@@ -555,6 +558,12 @@ export const terminalEn: TerminalLabels = {
   thinkingHidden: '(not shown by the CLI)',
   unknownAgent: 'unknown agent',
   messageFrom: 'Message from',
+  withdraw: 'Withdraw',
+  withdrawLabel: (excerpt) => `Withdraw the held message: ${excerpt}`,
+  withdrawFailed: (state) =>
+    state === 'in-flight' || state === 'already-delivered'
+      ? 'Too late: the agent already has this message.'
+      : `Could not withdraw the message (${state}).`,
   openAgent: (id) => `Open agent ${id}`,
   attachedImage: 'Attached image',
   imageRef: (path) => `[Image: ${path}]`,
@@ -942,6 +951,12 @@ export const terminalDe: TerminalLabels = {
   thinkingHidden: '(von der CLI nicht gezeigt)',
   unknownAgent: 'unbekannter Agent',
   messageFrom: 'Nachricht von',
+  withdraw: 'Zurückziehen',
+  withdrawLabel: (excerpt) => `Gehaltene Nachricht zurückziehen: ${excerpt}`,
+  withdrawFailed: (state) =>
+    state === 'in-flight' || state === 'already-delivered'
+      ? 'Zu spät: der Agent hat diese Nachricht schon.'
+      : `Nachricht konnte nicht zurückgezogen werden (${state}).`,
   openAgent: (id) => `Agent ${id} öffnen`,
   attachedImage: 'Angehängtes Bild',
   imageRef: (path) => `[Bild: ${path}]`,
