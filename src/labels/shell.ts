@@ -18,6 +18,7 @@ export interface ShellLabels {
   awaitingInputFilterTitle: string;
   awaitingInput: string;
   workingCount: string;
+  waitingCount: string;
   completedCount: string;
   cacheExpiringCount: string;
   failedCount: string;
@@ -374,6 +375,22 @@ export interface ShellLabels {
   editPromptTitle: string;
   editPromptKeys: string;
   usePrompt: string;
+
+  // rd-rail: rail + status vocabulary
+  /** Rail header: the agents of the rail */
+  railHeading: string;
+  /** Rail header hint: the N key jumps to the next agent that needs you */
+  railNextNeedsYou: string;
+  /** A waiting agent without a question of its own */
+  statusWaitingForAnswer: string;
+  /** The question came from the agent's last answer, not from a dialog */
+  statusFromAnswerText: string;
+  /** Background tasks the agent waits for */
+  statusTasks: (n: number) => string;
+  /** Threads of the agent's last answer without a reply */
+  statusThreadsWithoutAnswer: (n: number) => string;
+  /** Messages held back until the agent's turn ends */
+  statusQueued: (n: number) => string;
 }
 
 export const shellEn: ShellLabels = {
@@ -382,9 +399,10 @@ export const shellEn: ShellLabels = {
   supervisor: (running) => `Supervisor ${running ? 'running' : 'idle'}`,
   supervisorMismatch: 'Supervisor version mismatch',
   awaitingInputFilterTitle: 'Filter: agents waiting for your input',
-  awaitingInput: 'awaiting input',
+  awaitingInput: 'waiting for you',
   workingCount: 'working',
-  completedCount: 'completed',
+  waitingCount: 'waiting on tasks',
+  completedCount: 'done',
   cacheExpiringCount: 'cache expiring',
   failedCount: 'failed',
   openPrsTitle: 'List open pull requests across all agents',
@@ -422,9 +440,10 @@ export const shellEn: ShellLabels = {
     manual: 'Manual',
   },
   quickFilters: {
-    'needs-input': { label: 'Needs input', title: 'Agents waiting for your input' },
+    'needs-input': { label: 'Waiting for you', title: 'Agents waiting for you' },
     working: { label: 'Working', title: 'Agents currently working' },
-    completed: { label: 'Completed', title: 'Agents that finished without failing' },
+    waiting: { label: 'Waiting on tasks', title: 'Agents waiting for their tasks' },
+    completed: { label: 'Done', title: 'Agents that finished without failing' },
     failed: { label: 'Failed', title: 'Agents that failed' },
     pr: { label: 'Open PR', title: 'Agents with an open pull request' },
     server: { label: 'Server', title: 'Agents with a running dev server in their directory' },
@@ -440,25 +459,22 @@ export const shellEn: ShellLabels = {
   ageUnits: { s: 's', m: 'm', h: 'h', d: 'd' },
   displayStates: {
     working: 'Working',
-    'needs-input': 'Needs input',
-    waiting: 'Waiting on background task',
+    'needs-input': 'Waiting for you',
+    waiting: 'Waiting on tasks',
     idle: 'Idle',
-    completed: 'Completed',
+    completed: 'Done',
     failed: 'Failed',
-    stopped: 'Stopped',
-    loop: 'Loop (sleeping)',
+    stopped: 'Idle',
+    loop: 'Looping',
     interactive: 'Interactive',
     unknown: 'Unknown',
   },
-  documentTitle: (n) => (n > 0 ? `${n} awaiting input · claude agents` : 'claude agents'),
+  documentTitle: (n) => (n > 0 ? `${n} waiting for you · claude agents` : 'claude agents'),
   groupTitles: {
     pinned: 'Pinned',
-    review: 'Ready for review',
-    'needs-input': 'Needs input',
-    working: 'Working',
-    completed: 'Completed',
-    app: 'Claude App',
-    interactive: 'Interactive',
+    'needs-you': 'Needs you',
+    running: 'Running',
+    finished: 'Finished',
     all: 'All',
     orchestrators: 'Orchestrators',
     'project:none': 'No project',
@@ -478,7 +494,7 @@ export const shellEn: ShellLabels = {
     harness: 'Harness (Claude Code, Codex, …)',
   },
   cardSlots: {
-    left: 'Left, under the status icon',
+    left: 'Status line, after the state word',
     title: 'After the name',
     row2: 'Row 2',
     row3: 'Row 3 (joins row 2 when compact)',
@@ -607,7 +623,7 @@ export const shellEn: ShellLabels = {
     orchestrator: 'New orchestrator',
   },
   newMenuHints: {
-    task: 'N',
+    task: '⌘N / Ctrl+N',
     agent: 'interactive, attached',
     chat: 'agent in the UI view',
     issue: 'GitHub',
@@ -616,14 +632,19 @@ export const shellEn: ShellLabels = {
   roleGeneral: 'general',
   role: 'role',
   create: 'Create',
-  newTaskTitle: (shortcut) => `New task (N or ${shortcut})`,
+  newTaskTitle: (shortcut) => `New task (${shortcut})`,
   newMoreLabel: 'More: new agent, chat, issue or orchestrator',
   newMoreTitle: 'New agent, chat, issue or orchestrator',
   whatToCreate: 'What to create',
   newKinds: { task: 'Task', agent: 'Agent', chat: 'Chat', issue: 'Issue' },
   imagesNote: 'Stays local, handed to the agent by path',
   // ProjectsRail
-  groupModes: { project: 'Project', state: 'Status', directory: 'Directory', none: 'None' },
+  groupModes: {
+    project: 'Project',
+    state: 'Status',
+    directory: 'Directory',
+    none: 'None',
+  },
   groupAgentsByTitle: 'Group agents by (Ctrl+S)',
   groupAgentsBy: 'Group agents by',
   expandAllGroups: 'Expand all groups',
@@ -636,9 +657,9 @@ export const shellEn: ShellLabels = {
   // useAgentSessions
   loadAgentsFailed: 'Failed to load agents',
   saveSettingsFailed: 'Failed to save agent view settings',
-  notifyNeedsInput: (name) => `${name} needs input`,
-  notifyFinished: (name) => `${name} finished`,
-  notifyFailed: (name) => `${name} failed`,
+  notifyNeedsInput: (name) => `${name} is waiting for you`,
+  notifyFinished: (name) => `${name} · Done`,
+  notifyFailed: (name) => `${name} · Failed`,
   notificationTitle: 'Claude agents',
   // agentDelete
   confirmDeleteSession: (name) =>
@@ -793,7 +814,8 @@ export const shellEn: ShellLabels = {
     panels: 'Panels',
   },
   addFixedProject: 'Add fixed project…',
-  groupByCommand: (mode) => `Group agents by ${mode === 'state' ? 'status' : mode}`,
+  groupByCommand: (mode) =>
+    `Group agents by ${mode === 'state' ? 'needs you / running / finished' : mode}`,
   sortByCommand: (label) => `Sort agents by ${label.toLowerCase()}`,
   filterCommand: (on, label) => `${on ? 'Remove' : 'Add'} filter: ${label}`,
   splitLayout: (layout) => `Split layout: ${layout}`,
@@ -861,6 +883,15 @@ export const shellEn: ShellLabels = {
   editPromptTitle: 'Edit dispatch prompt',
   editPromptKeys: 'Ctrl+Enter to apply · Esc to cancel',
   usePrompt: 'Use prompt',
+
+  // rd-rail: rail + status vocabulary
+  railHeading: 'Agents',
+  railNextNeedsYou: 'next that needs you',
+  statusWaitingForAnswer: 'Waiting for your answer',
+  statusFromAnswerText: 'from the answer text',
+  statusTasks: (n) => `${n} ${n === 1 ? 'task' : 'tasks'}`,
+  statusThreadsWithoutAnswer: (n) => `${n} ${n === 1 ? 'thread' : 'threads'} without answer`,
+  statusQueued: (n) => `${n} queued`,
 };
 
 export const shellDe: ShellLabels = {
@@ -869,8 +900,9 @@ export const shellDe: ShellLabels = {
   supervisor: (running) => `Supervisor ${running ? 'läuft' : 'inaktiv'}`,
   supervisorMismatch: 'Supervisor-Version passt nicht',
   awaitingInputFilterTitle: 'Filter: Agents, die auf deine Eingabe warten',
-  awaitingInput: 'warten auf Eingabe',
+  awaitingInput: 'warten auf dich',
   workingCount: 'arbeiten',
+  waitingCount: 'wartet auf Aufgaben',
   completedCount: 'fertig',
   cacheExpiringCount: 'Cache läuft ab',
   failedCount: 'fehlgeschlagen',
@@ -909,8 +941,9 @@ export const shellDe: ShellLabels = {
     manual: 'Manuell',
   },
   quickFilters: {
-    'needs-input': { label: 'Braucht Eingabe', title: 'Agents, die auf deine Eingabe warten' },
+    'needs-input': { label: 'Wartet auf dich', title: 'Agents, die auf dich warten' },
     working: { label: 'Arbeitet', title: 'Agents, die gerade arbeiten' },
+    waiting: { label: 'Wartet auf Aufgaben', title: 'Agents, die auf ihre Aufgaben warten' },
     completed: { label: 'Fertig', title: 'Agents, die ohne Fehler fertig sind' },
     failed: { label: 'Fehlgeschlagen', title: 'Agents, die fehlgeschlagen sind' },
     pr: { label: 'Offener PR', title: 'Agents mit offenem Pull Request' },
@@ -930,25 +963,22 @@ export const shellDe: ShellLabels = {
   ageUnits: { s: 's', m: 'min', h: 'h', d: 'T' },
   displayStates: {
     working: 'Arbeitet',
-    'needs-input': 'Braucht Eingabe',
-    waiting: 'Wartet auf Hintergrundaufgabe',
+    'needs-input': 'Wartet auf dich',
+    waiting: 'Wartet auf Aufgaben',
     idle: 'Untätig',
     completed: 'Fertig',
     failed: 'Fehlgeschlagen',
-    stopped: 'Gestoppt',
-    loop: 'Schleife (schläft)',
+    stopped: 'Untätig',
+    loop: 'Schleife',
     interactive: 'Interaktiv',
     unknown: 'Unbekannt',
   },
-  documentTitle: (n) => (n > 0 ? `${n} warten auf Eingabe · claude agents` : 'claude agents'),
+  documentTitle: (n) => (n > 0 ? `${n} warten auf dich · claude agents` : 'claude agents'),
   groupTitles: {
     pinned: 'Angeheftet',
-    review: 'Bereit zum Review',
-    'needs-input': 'Braucht Eingabe',
-    working: 'Arbeitet',
-    completed: 'Fertig',
-    app: 'Claude App',
-    interactive: 'Interaktiv',
+    'needs-you': 'Braucht dich',
+    running: 'Läuft',
+    finished: 'Fertig',
     all: 'Alle',
     orchestrators: 'Orchestratoren',
     'project:none': 'Kein Projekt',
@@ -968,7 +998,7 @@ export const shellDe: ShellLabels = {
     harness: 'Harness (Claude Code, Codex, …)',
   },
   cardSlots: {
-    left: 'Links, unter dem Status-Icon',
+    left: 'Statuszeile, nach dem Statuswort',
     title: 'Nach dem Namen',
     row2: 'Zeile 2',
     row3: 'Zeile 3 (rückt in kompakter Ansicht in Zeile 2)',
@@ -1102,7 +1132,7 @@ export const shellDe: ShellLabels = {
     orchestrator: 'Neuer Orchestrator',
   },
   newMenuHints: {
-    task: 'N',
+    task: '⌘N / Ctrl+N',
     agent: 'interaktiv, verbunden',
     chat: 'Agent in der UI-Ansicht',
     issue: 'GitHub',
@@ -1111,14 +1141,19 @@ export const shellDe: ShellLabels = {
   roleGeneral: 'allgemein',
   role: 'Rolle',
   create: 'Erstellen',
-  newTaskTitle: (shortcut) => `Neue Aufgabe (N oder ${shortcut})`,
+  newTaskTitle: (shortcut) => `Neue Aufgabe (${shortcut})`,
   newMoreLabel: 'Mehr: neuer Agent, Chat, Issue oder Orchestrator',
   newMoreTitle: 'Neuer Agent, Chat, Issue oder Orchestrator',
   whatToCreate: 'Was erstellen',
   newKinds: { task: 'Aufgabe', agent: 'Agent', chat: 'Chat', issue: 'Issue' },
   imagesNote: 'Bleibt lokal, der Agent bekommt den Pfad',
   // ProjectsRail
-  groupModes: { project: 'Projekt', state: 'Status', directory: 'Verzeichnis', none: 'Keine' },
+  groupModes: {
+    project: 'Projekt',
+    state: 'Status',
+    directory: 'Verzeichnis',
+    none: 'Keine',
+  },
   groupAgentsByTitle: 'Agents gruppieren nach (Ctrl+S)',
   groupAgentsBy: 'Agents gruppieren nach',
   expandAllGroups: 'Alle Gruppen aufklappen',
@@ -1131,9 +1166,9 @@ export const shellDe: ShellLabels = {
   // useAgentSessions
   loadAgentsFailed: 'Agents konnten nicht geladen werden',
   saveSettingsFailed: 'Einstellungen der Agent-Ansicht konnten nicht gespeichert werden',
-  notifyNeedsInput: (name) => `${name} braucht Eingabe`,
-  notifyFinished: (name) => `${name} ist fertig`,
-  notifyFailed: (name) => `${name} ist fehlgeschlagen`,
+  notifyNeedsInput: (name) => `${name} wartet auf dich`,
+  notifyFinished: (name) => `${name} · Fertig`,
+  notifyFailed: (name) => `${name} · Fehlgeschlagen`,
   notificationTitle: 'Claude Agents',
   // agentDelete
   confirmDeleteSession: (name) =>
@@ -1362,4 +1397,13 @@ export const shellDe: ShellLabels = {
   editPromptTitle: 'Start-Prompt bearbeiten',
   editPromptKeys: 'Ctrl+Enter übernimmt · Esc bricht ab',
   usePrompt: 'Prompt übernehmen',
+
+  // rd-rail: rail + status vocabulary
+  railHeading: 'Agents',
+  railNextNeedsYou: 'als Nächstes, das dich braucht',
+  statusWaitingForAnswer: 'Wartet auf deine Antwort',
+  statusFromAnswerText: 'aus dem Antworttext',
+  statusTasks: (n) => `${n} ${n === 1 ? 'Aufgabe' : 'Aufgaben'}`,
+  statusThreadsWithoutAnswer: (n) => `${n} ${n === 1 ? 'Thread' : 'Threads'} ohne Antwort`,
+  statusQueued: (n) => `${n} wartend`,
 };

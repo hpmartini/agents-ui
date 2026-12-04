@@ -42,7 +42,14 @@ function session(partial: Partial<AgentSession>): AgentSession {
     pinned: false,
     order: null,
     links: [],
-    displayState: partial.state === 'working' ? 'working' : 'completed',
+    displayState:
+      partial.state === 'working'
+        ? 'working'
+        : partial.state === 'blocked'
+          ? 'needs-input'
+          : partial.state === 'failed'
+            ? 'failed'
+            : 'completed',
     ...partial,
   };
 }
@@ -57,7 +64,7 @@ const openPr = {
 };
 
 describe('groupSessions (state)', () => {
-  it('places sessions into pinned / review / needs input / working / completed', () => {
+  it('places sessions into needs you, running and finished', () => {
     const sessions = [
       session({ id: 'pinned', pinned: true, state: 'working' }),
       session({ id: 'review', links: [openPr] }),
@@ -69,24 +76,28 @@ describe('groupSessions (state)', () => {
     ];
     const groups = groupSessions(sessions, 'state');
     const byKey = Object.fromEntries(groups.map((g) => [g.key, g.sessions.map((s) => s.id)]));
+    expect(groups.map((g) => g.key)).toEqual(['pinned', 'needs-you', 'running', 'finished']);
     expect(byKey.pinned).toEqual(['pinned']);
-    expect(byKey.review).toEqual(['review']);
-    expect(byKey['needs-input']).toEqual(['blocked']);
-    expect(byKey.working).toEqual(['working']);
-    expect(byKey.completed).toEqual(['done']);
-    expect(byKey.interactive).toEqual(['tty']);
-    expect(byKey.app).toEqual(['phone']);
-    expect(groups.find((g) => g.key === 'app')?.title).toBe('Claude App');
+    expect(byKey['needs-you']).toEqual(['blocked']);
+    expect(byKey.running).toEqual(['working']);
+    expect(byKey.finished).toEqual(['review', 'done', 'tty', 'phone']);
   });
 
-  it('leaves out the Claude App and Interactive groups while they are empty', () => {
+  it('shows the three state groups even when they are empty', () => {
     const keys = (sessions: AgentSession[]) =>
       railItems(groupSessions(sessions, 'state'), new Set(), 'state')
         .filter((item) => item.type === 'group')
         .map((item) => (item.type === 'group' ? item.group.key : ''));
-    expect(keys([session({ id: 'w', state: 'working' })])).not.toContain('app');
-    expect(keys([session({ id: 'w', state: 'working' })])).not.toContain('interactive');
-    expect(keys([session({ id: 'p', kind: 'app', state: null })])).toContain('app');
+    expect(keys([session({ id: 'w', state: 'working' })])).toEqual([
+      'needs-you',
+      'running',
+      'finished',
+    ]);
+    expect(keys([session({ id: 'p', kind: 'app', state: null })])).toEqual([
+      'needs-you',
+      'running',
+      'finished',
+    ]);
   });
 
   it('labels a Claude app session by where it was started', () => {
@@ -101,29 +112,36 @@ describe('groupSessions (state)', () => {
     expect(appOriginLabel(session({ kind: 'interactive' }))).toBeNull();
   });
 
-  it('puts a finished harness session into Completed, a running one into Interactive', () => {
-    const omp = (id: string, state: AgentSession['state']) =>
-      session({ id, kind: 'interactive', ptyCommand: 'omp', ptyArgs: ['-r', id], state });
-    const groups = groupSessions([omp('done', 'done'), omp('live', null)], 'state');
+  it('puts a finished harness session into Finished, a running one into Running', () => {
+    const groups = groupSessions(
+      [
+        session({ id: 'done', kind: 'interactive', ptyCommand: 'omp', ptyArgs: ['-r', 'done'] }),
+        session({
+          id: 'live',
+          kind: 'interactive',
+          ptyCommand: 'omp',
+          ptyArgs: ['-r', 'live'],
+          state: null,
+          displayState: 'working',
+        }),
+      ],
+      'state'
+    );
     const byKey = Object.fromEntries(groups.map((g) => [g.key, g.sessions.map((s) => s.id)]));
-    expect(byKey.completed).toEqual(['done']);
-    expect(byKey.interactive).toEqual(['live']);
+    expect(byKey.finished).toEqual(['done']);
+    expect(byKey.running).toEqual(['live']);
   });
 
-  it('folds completed sessions but keeps failures and open PRs visible', () => {
-    const sessions = [
-      ...Array.from({ length: COMPLETED_VISIBLE_LIMIT + 4 }, (_, i) =>
-        session({ id: `done-${i}`, startedAt: i })
-      ),
-      session({ id: 'failed', state: 'failed', startedAt: -1 }),
-    ];
-    const completed = groupSessions(sessions, 'state').find((g) => g.key === 'completed')!;
-    expect(completed.sessions).toHaveLength(COMPLETED_VISIBLE_LIMIT);
-    expect(completed.sessions.some((s) => s.id === 'failed')).toBe(true);
-    expect(completed.hidden).toHaveLength(5);
+  it('folds the finished group', () => {
+    const sessions = Array.from({ length: COMPLETED_VISIBLE_LIMIT + 4 }, (_, i) =>
+      session({ id: `done-${i}`, startedAt: i })
+    );
+    const finished = groupSessions(sessions, 'state').find((g) => g.key === 'finished')!;
+    expect(finished.sessions).toHaveLength(COMPLETED_VISIBLE_LIMIT);
+    expect(finished.hidden).toHaveLength(4);
 
     const expanded = groupSessions(sessions, 'state', { expandedCompleted: true }).find(
-      (g) => g.key === 'completed'
+      (g) => g.key === 'finished'
     )!;
     expect(expanded.hidden).toHaveLength(0);
   });
@@ -134,7 +152,7 @@ describe('groupSessions (state)', () => {
       session({ id: 'ordered-second', state: 'working', startedAt: 100, order: 1 }),
       session({ id: 'ordered-first', state: 'working', startedAt: 50, order: 0 }),
     ];
-    const working = groupSessions(sessions, 'state').find((g) => g.key === 'working')!;
+    const working = groupSessions(sessions, 'state').find((g) => g.key === 'running')!;
     expect(working.sessions.map((s) => s.id)).toEqual([
       'ordered-first',
       'ordered-second',
@@ -162,23 +180,37 @@ describe('flattenGroups', () => {
       session({ id: `s${i}` })
     );
     const groups = groupSessions([...sessions, session({ id: 'w', state: 'working' })], 'state');
-    const items = flattenGroups(groups, new Set(['working']));
+    const items = flattenGroups(groups, new Set(['running']));
     expect(items.filter((i) => i.type === 'more')).toHaveLength(1);
-    const workingIndex = items.findIndex((i) => i.type === 'group' && i.group.key === 'working');
+    const workingIndex = items.findIndex((i) => i.type === 'group' && i.group.key === 'running');
     expect(items[workingIndex + 1].type).toBe('group');
   });
 });
 
 describe('summaries and formatting', () => {
-  it('counts awaiting input / working / completed / failed', () => {
+  it('counts the rows of the rail by their shown state, orchestrators and terminals too', () => {
     const counts = summarizeSessions([
       session({ state: 'blocked' }),
       session({ state: 'working' }),
       session({ state: 'done' }),
       session({ state: 'failed' }),
-      session({ kind: 'interactive', state: null }),
+      // an orchestrator and a terminal agent: rows of the rail like any other
+      session({ kind: 'interactive', state: null, displayState: 'working' }),
+      session({ kind: 'interactive', state: null, displayState: 'needs-input' }),
+      session({ kind: 'interactive', state: null, displayState: 'waiting' }),
+      session({ kind: 'interactive', state: null, displayState: 'waiting' }),
+      session({ kind: 'interactive', state: null, displayState: 'idle' }),
     ]);
-    expect(counts).toEqual({ awaitingInput: 1, working: 1, completed: 1, failed: 1 });
+    expect(counts).toEqual({ awaitingInput: 2, working: 2, waiting: 2, completed: 1, failed: 1 });
+  });
+
+  it('the quick filters of the summary bar match what the rail shows', () => {
+    const waiting = session({ kind: 'interactive', state: null, displayState: 'waiting' });
+    const asks = session({ kind: 'interactive', state: null, displayState: 'needs-input' });
+    expect(matchesQuickFilter('waiting', waiting)).toBe(true);
+    expect(matchesQuickFilter('waiting', asks)).toBe(false);
+    // a prose question has no blocked state, the rail still lists it under Needs you
+    expect(matchesQuickFilter('needs-input', asks)).toBe(true);
   });
 
   it('freezes the age of finished sessions', () => {
@@ -209,7 +241,7 @@ describe('summaries and formatting', () => {
 
   it('builds the document title', () => {
     expect(documentTitle(0)).toBe('claude agents');
-    expect(documentTitle(2)).toBe('2 awaiting input · claude agents');
+    expect(documentTitle(2)).toBe('2 waiting for you · claude agents');
   });
 });
 

@@ -65,7 +65,7 @@ describe('isOrchestrator / marking keys', () => {
 });
 
 describe('withOrchestratorSessions', () => {
-  it.each<AgentGrouping>(['state', 'project', 'directory', 'none'])(
+  it.each<AgentGrouping>(['project', 'directory', 'none'])(
     'pins orchestrators in a leading group with the %s grouping',
     (grouping) => {
       const groups = withOrchestratorSessions(groupSessions(all, grouping), marked);
@@ -92,7 +92,7 @@ describe('withOrchestratorSessions', () => {
 
   it('keeps state groups (they always show) and leaves lists without marks alone', () => {
     const groups = withOrchestratorSessions(groupSessions([orch], 'state'), ['job-o']);
-    expect(groups.find((g) => g.key === 'working')?.sessions).toEqual([]);
+    expect(groups.find((g) => g.key === 'running')?.sessions).toEqual([]);
     const plain = groupSessions(all, 'state');
     expect(withOrchestratorSessions(plain, [])).toBe(plain);
     expect(withOrchestratorSessions(plain, ['nobody'])).toBe(plain);

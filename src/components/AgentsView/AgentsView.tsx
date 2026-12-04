@@ -93,6 +93,8 @@ import {
   orchestratorRole,
   withoutOrchestratorRole,
   ORCHESTRATORS_GROUP_KEY,
+  nextNeedsYouSession,
+  groupsOf,
 } from '../../utils/agentSessions';
 import { AgentList, AgentRowAction } from './AgentList';
 import {
@@ -127,6 +129,7 @@ import { ShortcutsHelp } from './ShortcutsHelp';
 import { AgentSettingsPanel } from './AgentSettingsPanel';
 import {
   composerStartCwd,
+  railTargetCwd,
   issueDraftToTask,
   promptWithAttachments,
   taskToIssueDraft,
@@ -247,6 +250,21 @@ function isInsideTerminal(target: EventTarget | null): boolean {
 export function isNewTaskKey(e: KeyboardEvent): boolean {
   if (e.code !== 'KeyN' || e.altKey || e.shiftKey) return false;
   return isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey && !isInsideTerminal(e.target);
+}
+
+/**
+ * The next agent that needs you: the plain N key (#rd-rail). It stays out of text fields, selects,
+ * editable elements and terminals, where the key types.
+ */
+export function isNextNeedsYouKey(e: KeyboardEvent): boolean {
+  if (e.key !== 'n' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+  const el = e.target as HTMLElement | null;
+  if (!el) return true;
+  if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return false;
+  if (el.isContentEditable === true) return false;
+  const editable = el.getAttribute('contenteditable');
+  if (editable === '' || editable === 'true') return false;
+  return !isInsideTerminal(el);
 }
 
 /**
@@ -650,40 +668,43 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     () => (filterActive ? new Set<string>() : rail.collapsed),
     [rail.collapsed, filterActive]
   );
-  const groups = useMemo(
-    () =>
-      // Orchestrators stay pinned above everything, favorites included
-      withOrchestratorSessions(
-        arrange(
-          groupSessions(shownSessions, settings.grouping, {
-            // Filtering for Completed means the user wants all of them, not "… N more"
-            expandedCompleted: expandedCompleted || quickFilters.has('completed'),
-            sort,
-            lookup,
-            apps,
-            // A filter asks for agents: empty fixed projects would only be in the way
-            fixedProjects: filterActive ? [] : rail.fixedProjects,
-          }),
-          sort.key === 'manual'
-        ),
-        settings.orchestrators
-        // Built-in groups carry their `en` title: the locale's replaces it
-      ).map((g) => (t.groupTitles[g.key] ? { ...g, title: t.groupTitles[g.key] } : g)),
-    [
-      shownSessions,
-      filterActive,
-      settings.grouping,
-      settings.orchestrators,
-      expandedCompleted,
-      quickFilters,
-      sort,
-      lookup,
-      apps,
-      arrange,
-      rail.fixedProjects,
-      t,
-    ]
-  );
+  const groups = useMemo(() => {
+    const arranged = arrange(
+      groupSessions(shownSessions, settings.grouping, {
+        // Filtering for Completed means the user wants all of them, not "… N more"
+        expandedCompleted: expandedCompleted || quickFilters.has('completed'),
+        sort,
+        lookup,
+        apps,
+        // A filter asks for agents: empty fixed projects would only be in the way
+        fixedProjects: filterActive ? [] : rail.fixedProjects,
+      }),
+      sort.key === 'manual'
+    );
+    // The triage rail keeps orchestrators as ordinary rows with a tag; the other groupings pin
+    // them above everything, favorites included
+    const withOrchestrators =
+      settings.grouping === 'state'
+        ? arranged
+        : withOrchestratorSessions(arranged, settings.orchestrators);
+    // Built-in groups carry their `en` title: the locale's replaces it
+    return withOrchestrators.map((g) =>
+      t.groupTitles[g.key] ? { ...g, title: t.groupTitles[g.key] } : g
+    );
+  }, [
+    shownSessions,
+    filterActive,
+    settings.grouping,
+    settings.orchestrators,
+    expandedCompleted,
+    quickFilters,
+    sort,
+    lookup,
+    apps,
+    arrange,
+    rail.fixedProjects,
+    t,
+  ]);
   // Session of the active workspace tab: marked and revealed in the rail
   const activeSessionId = useMemo(() => {
     const id = workspace.tabs.find((t) => t.id === workspace.activeTabId)?.activeSessionId;
@@ -714,35 +735,42 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const peekSession = peekId ? (sessions.find((s) => s.id === peekId) ?? null) : null;
 
   // Item that was selected when a directory was chosen explicitly: that choice beats the selection's cwd until the selection changes
-  const [cwdPickedFor, setCwdPickedFor] = useState<string | null>(null);
+  const [cwdPick, setCwdPick] = useState<{ for: string | null } | null>(null);
   const selectedItemKey = selectedItem ? itemKey(selectedItem) : null;
   const pickDispatchCwd = useCallback(
     (cwd: string | null) => {
       setDispatchCwd(cwd);
-      setCwdPickedFor(selectedItemKey);
+      setCwdPick({ for: selectedItemKey });
     },
     [selectedItemKey]
   );
 
-  const targetCwd: string | null = useMemo(() => {
-    if (
-      (settings.grouping === 'directory' || settings.grouping === 'project') &&
-      selectedItem &&
-      cwdPickedFor !== selectedItemKey
-    ) {
-      if (selectedItem.type === 'group' && selectedItem.group.cwd) return selectedItem.group.cwd;
-      if (selectedItem.type === 'session') return selectedItem.session.cwd;
-    }
-    return dispatchCwd || settings.scopeCwd || defaultCwd;
-  }, [
-    settings.grouping,
-    selectedItem,
-    selectedItemKey,
-    cwdPickedFor,
-    dispatchCwd,
-    settings.scopeCwd,
-    defaultCwd,
-  ]);
+  // The state grouping has no directory in its group headers: the first agent names the start (#rd-rail)
+  const firstRailSession = items.find((item) => item.type === 'session');
+  const firstSessionCwd =
+    firstRailSession?.type === 'session' ? firstRailSession.session.cwd : null;
+  const pickedForSelection = cwdPick !== null && cwdPick.for === selectedItemKey;
+  const targetCwd: string | null = useMemo(
+    () =>
+      railTargetCwd({
+        selected: selectedItem,
+        pickedForSelection,
+        dispatchCwd,
+        firstSessionCwd,
+        stateGrouping: settings.grouping === 'state',
+        scopeCwd: settings.scopeCwd,
+        defaultCwd,
+      }),
+    [
+      settings.grouping,
+      firstSessionCwd,
+      selectedItem,
+      pickedForSelection,
+      dispatchCwd,
+      settings.scopeCwd,
+      defaultCwd,
+    ]
+  );
 
   // Start directory of new tasks (settings `taskCwd`, `~` = home); unset: the rail selection decides
   const taskCwd = settings.taskCwd?.replace(/^~(?=\/|$)/, homeDir ?? '~') || null;
@@ -1287,9 +1315,16 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
    * Opens a rail session the way its kind needs (rail Enter / double-click, peek's open button),
    * in the preferred view ("Open agents in": UI view or terminal). Either view is the same process.
    */
+  // The pane may sit on another tab than its question: opening the session by hand (rail click,
+  // Enter, the N key) is the user's ask to see it
+  const [reveal, setReveal] = useState<{ paneId: string; seq: number } | null>(null);
   const openSession = useCallback(
     (session: AgentSession) => {
       const plan = openPlan(session, allPanes, openIdSet, targets);
+      if (plan.type === 'focus' || plan.type === 'reattach' || plan.type === 'attach') {
+        const paneId = plan.type === 'attach' ? session.id : plan.paneId;
+        setReveal((r) => ({ paneId, seq: (r?.seq ?? 0) + 1 }));
+      }
       // A Claude app session runs on claude.ai: a resume here would fork it (#236)
       if (plan.type === 'app') return plan.url ? openInSystemBrowser(plan.url) : undefined;
       const view = preferredView(session);
@@ -1939,6 +1974,17 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     run: () => void;
   } | null>(null);
 
+  // The next agent that needs you: the plain N key opens it like a click on its row (#rd-rail)
+  const focusNextNeedsYou = useCallback(() => {
+    const next = nextNeedsYouSession(items, selectedSession?.id ?? null);
+    if (!next) return;
+    // a collapsed group hides its row: open it, the selection must be seen
+    const group = groupsOf(items).find((g) => g.sessions.includes(next) || g.hidden.includes(next));
+    if (group && collapsed.has(group.key)) toggleCollapsed(group.key);
+    setSelectedKey(next.id);
+    openSession(next);
+  }, [items, selectedSession, setSelectedKey, openSession, collapsed, toggleCollapsed]);
+
   useEffect(() => {
     if (!active) return;
     const handler = (e: KeyboardEvent) => {
@@ -1960,6 +2006,12 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       }
       if (isInsideTerminal(e.target)) return;
       const target = e.target as HTMLElement | null;
+      // The next agent that needs you: the plain N key (#rd-rail)
+      if (isNextNeedsYouKey(e)) {
+        e.preventDefault();
+        focusNextNeedsYou();
+        return;
+      }
       // Explicit type: an inferred alias would narrow `target` to never below
       const inOtherInput: boolean = isEditableTarget(target);
       const key = e.key.toLowerCase();
@@ -2068,11 +2120,6 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         case 'Escape':
           if (peekId) setPeekId(null);
           break;
-        case 'n':
-          if (e.ctrlKey || e.metaKey || e.altKey) break;
-          e.preventDefault();
-          openComposer('task');
-          break;
         case 'F': // Shift+F: plain F is the app-wide "open favorites" shortcut
           if (e.ctrlKey || e.metaKey || e.altKey || !selectedItem) break;
           if (selectedItem.type === 'group') {
@@ -2113,6 +2160,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     handleReorder,
     toggleFavoriteGroup,
     toggleFavoriteSession,
+    focusNextNeedsYou,
     moveSelection,
     activateItem,
     toggleGroup,
@@ -3258,6 +3306,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                     <div key={id} className={live ? 'h-full' : 'hidden'}>
                       <AgentWorkspace
                         hidden={!live}
+                        rowActions={rowActions}
                         // A session open in the live workspace attaches there only, not twice
                         sessions={
                           live ? allSessions : allSessions.filter((x) => !openIdSet.has(x.id))
@@ -3301,6 +3350,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                         renderPaneActions={
                           host.renderPaneActions &&
                           ((pane) => host.renderPaneActions?.(paneInfo(pane)))
+                        }
+                        reveal={reveal}
+                        closePaneView={
+                          host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane)))
                         }
                         renderPaneView={
                           host.renderPaneView &&

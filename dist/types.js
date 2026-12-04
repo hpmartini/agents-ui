@@ -31,7 +31,7 @@ export const DEFAULT_AGENT_CARD_FIELDS = {
     harness: 'title',
 };
 export const DEFAULT_AGENT_VIEW_SETTINGS = {
-    grouping: 'project',
+    grouping: 'state',
     layout: 'tabs',
     scopeCwd: null,
     taskCwd: null,

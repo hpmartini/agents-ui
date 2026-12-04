@@ -9,6 +9,7 @@ export interface ShellLabels {
     awaitingInputFilterTitle: string;
     awaitingInput: string;
     workingCount: string;
+    waitingCount: string;
     completedCount: string;
     cacheExpiringCount: string;
     failedCount: string;
@@ -354,6 +355,20 @@ export interface ShellLabels {
     editPromptTitle: string;
     editPromptKeys: string;
     usePrompt: string;
+    /** Rail header: the agents of the rail */
+    railHeading: string;
+    /** Rail header hint: the N key jumps to the next agent that needs you */
+    railNextNeedsYou: string;
+    /** A waiting agent without a question of its own */
+    statusWaitingForAnswer: string;
+    /** The question came from the agent's last answer, not from a dialog */
+    statusFromAnswerText: string;
+    /** Background tasks the agent waits for */
+    statusTasks: (n: number) => string;
+    /** Threads of the agent's last answer without a reply */
+    statusThreadsWithoutAnswer: (n: number) => string;
+    /** Messages held back until the agent's turn ends */
+    statusQueued: (n: number) => string;
 }
 export declare const shellEn: ShellLabels;
 export declare const shellDe: ShellLabels;

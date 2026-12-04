@@ -1,18 +1,17 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  ArrowLeft,
-  ArrowUp,
   ChevronRight,
-  Layers,
-  ChevronUp,
+  Clock,
   FolderGit2,
+  Inbox,
+  Layers,
   Loader2,
-  Expand,
+  MessageCircleQuestion,
+  MessageSquare,
   MessagesSquare,
   MoreHorizontal,
   Pencil,
-  Shrink,
-  PanelLeft,
   Plus,
   Quote,
   RotateCcw,
@@ -22,28 +21,22 @@ import {
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
 import type { ChatThreadList, ChatThreadTask } from '../../../transport';
+import type { ChatItem } from '../../../utils/chatEvents';
 import {
-  agentMessage,
-  type ChatCommand,
-  type ChatItem,
-  type ChatSubmitKey,
-} from '../../../utils/chatEvents';
-import { splitImages } from '../../../utils/chatComposer';
-import { attachableFiles } from '../../../utils/composer';
-import {
-  answerText,
+  entryKey,
   hhmm,
   itemTime,
+  noAnswerSince,
   stripTag,
+  threadNeed,
   threadTitle,
   unreadCount,
   type ChatThread,
+  type ChatThreadMarker,
+  type ThreadNeed,
 } from '../../../utils/chatThreads';
 import { clampMenuPosition } from '../../../utils/menuPosition';
-import { isMac } from '../../../utils/platform';
-import { ImageAttachments, imageDropHandlers } from '../../ImageAttachments';
-import { ChatTagsContext, type ChatQuote } from './ChatMessages';
-import { ChatComposer } from './ChatComposer';
+import { ChatItemView, ChatTagsContext, UserMessage, type ChatQuote } from './ChatMessages';
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-blue-400';
 const smallBtn = `inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-gray-400 hover:bg-gray-800 hover:text-white ${focusRing}`;
@@ -142,10 +135,12 @@ export function useChatThreads(session: string | null | undefined, active = fals
     // an undo answered after a tab switch belongs to the session before
     if (current.current === session) keep(l);
   }, [undoApi, session, keep]);
-  // only a known orchestrator chat gets the panel: other panes never flash it while loading
+  // only a known orchestrator chat gets the tabs: other panes never flash them while loading
   const enabled = !!list?.orchestrator;
   return {
     enabled,
+    /** The routing is known: the first list is in (or there is no host list to wait for) */
+    settled: !api || !session || list !== null,
     status,
     threads: list?.threads ?? [],
     tasks: list?.tasks ?? [],
@@ -158,22 +153,6 @@ export function useChatThreads(session: string | null | undefined, active = fals
     update,
   };
 }
-
-/** What a thread list row shows of an item */
-function itemPreview(item: ChatItem, tags: ReadonlySet<string>): string {
-  if (item.kind === 'answer') return stripTag(answerText(item), tags);
-  if (item.kind !== 'user') return '';
-  const sent = agentMessage(item.text);
-  return splitImages(stripTag(sent ? sent.body : item.text, tags)).text;
-}
-
-const lastTime = (thread: ChatThread, items: ChatItem[]) => {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const ts = itemTime(items[i]);
-    if (ts !== undefined) return ts;
-  }
-  return thread.createdAt;
-};
 
 const threadName = (t: ChatThread) => threadTitle(t.name);
 
@@ -222,7 +201,6 @@ const RenameField: React.FC<{
           e.preventDefault();
           finish(e.currentTarget.value);
         } else if (e.key === 'Escape') {
-          // taken: the maximised panel and the drawer stay
           e.preventDefault();
           finish(null);
         }
@@ -233,58 +211,231 @@ const RenameField: React.FC<{
   );
 };
 
-const MENU_W = 160;
+/** What a tab of a thread shows: its state and what is waiting for the user */
+export interface ThreadTabState {
+  thread: ChatThread;
+  /** what the thread needs from the user (question, queued, no-answer, working, unread) */
+  need: ThreadNeed | null;
+  /** ms of the own message that no answer follows */
+  noAnswerAt: number | null;
+  /** answers and worker messages after readAt */
+  unread: number;
+}
 
-/** "…" beside a thread name: its actions (Rename) */
-const ThreadMenu: React.FC<{ onRename: () => void; className?: string }> = ({
-  onRename,
-  className = 'relative',
-}) => {
+/**
+ * The state of one thread's tab: what it needs from the user, how long its own message waits
+ * without an answer, and how many messages the user has not read.
+ */
+export function threadTabState(input: {
+  thread: ChatThread;
+  /** the messages of the thread */
+  items: ChatItem[];
+  /** the agent asks the user in this thread */
+  questionHere: boolean;
+  /** a turn of the thread runs right now */
+  workingHere: boolean;
+  /** messages wait in the queue of the thread */
+  queued: number;
+  /** the tags of the session's threads (a reply of a tag alone is none) */
+  tags?: ReadonlySet<string>;
+}): ThreadTabState {
+  const { thread, items, questionHere, workingHere, queued, tags } = input;
+  return {
+    thread,
+    need: threadNeed({ questionHere, workingHere, items, readAt: thread.readAt, queued, tags }),
+    noAnswerAt: noAnswerSince(items, tags),
+    unread: unreadCount(items, thread.readAt, tags),
+  };
+}
+
+/** What the user waits for first: a question, then the queue, then the missing answer */
+const NEED_RANK: Record<ThreadNeed, number> = {
+  question: 0,
+  queued: 1,
+  'no-answer': 2,
+  working: 3,
+  unread: 4,
+};
+
+/**
+ * The tabs in the order they ask for attention: what waits for the user first, the rest in the
+ * order they were created.
+ */
+export function sortThreadTabs(tabs: ThreadTabState[]): ThreadTabState[] {
+  return [...tabs].sort((a, b) => {
+    const ra = a.need === null ? NEED_RANK.unread + 1 : NEED_RANK[a.need];
+    const rb = b.need === null ? NEED_RANK.unread + 1 : NEED_RANK[b.need];
+    if (ra !== rb) return ra - rb;
+    return a.thread.createdAt - b.thread.createdAt;
+  });
+}
+
+const minutesSince = (at: number) => Math.max(0, Math.floor((Date.now() - at) / 60_000));
+
+/** Whole minutes since `at` (ms), counted on; 0 without a time */
+function useMinutesSince(at: number | null): number {
+  const [minutes, setMinutes] = useState(() => (at === null ? 0 : minutesSince(at)));
+  useEffect(() => {
+    if (at === null) return;
+    const tick = () => setMinutes(minutesSince(at));
+    tick();
+    const id = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(id);
+  }, [at]);
+  return minutes;
+}
+
+/** Under the newest own message of a thread that no answer follows */
+const NoAnswerNote: React.FC<{ at: number }> = ({ at }) => {
   const t = useLabels().terminal;
-  // fixed at the button: the list scrolls and would cut a menu that drops below its last row
-  const [open, setOpen] = useState<{ left: number; top: number } | null>(null);
+  const minutes = useMinutesSince(at);
+  return (
+    <div
+      data-no-answer
+      className="-mt-2 mb-3 flex items-center justify-end gap-1 text-[11px] text-amber-300"
+    >
+      <Clock size={11} aria-hidden /> {t.noAnswerYet(minutes)}
+    </div>
+  );
+};
+
+/**
+ * The state of a tab: its word, its spinner, its dot. The minutes of a waiting answer tick in
+ * this tab alone, so the pane does not redraw every minute.
+ */
+const TabState = React.memo(function TabState({
+  need,
+  noAnswerAt,
+  unread,
+  compact = false,
+}: {
+  need: ThreadNeed | null;
+  noAnswerAt: number | null;
+  unread: number;
+  /** A narrow strip: a symbol (the minutes of a missing answer) instead of the words */
+  compact?: boolean;
+}) {
+  const t = useLabels().terminal;
+  const minutes = useMinutesSince(noAnswerAt);
+  if (compact && need === 'question')
+    return <MessageCircleQuestion size={13} aria-hidden className="shrink-0 text-amber-300" />;
+  if (compact && need === 'queued')
+    return <Inbox size={12} aria-hidden className="shrink-0 text-gray-400" />;
+  if (compact && need === 'no-answer')
+    return (
+      <span className="flex shrink-0 items-center gap-0.5 text-[11px] text-amber-300">
+        <Clock size={11} aria-hidden />
+        {t.tabNoAnswerShort(minutes)}
+      </span>
+    );
+  if (compact && need === 'working')
+    return (
+      <Loader2
+        size={12}
+        aria-hidden
+        className="shrink-0 animate-spin text-blue-300 motion-reduce:animate-none"
+      />
+    );
+  if (need === 'question')
+    return <span className="shrink-0 text-[11px] text-amber-300">{t.tabWaitingForYou}</span>;
+  if (need === 'queued')
+    return <span className="shrink-0 text-[11px] text-gray-400">{t.tabQueued}</span>;
+  if (need === 'no-answer')
+    return <span className="shrink-0 text-[11px] text-amber-300">{t.tabNoAnswer(minutes)}</span>;
+  if (need === 'working')
+    return (
+      <span className="flex shrink-0 items-center gap-1 text-[11px] text-blue-300">
+        <Loader2 size={11} aria-hidden className="animate-spin motion-reduce:animate-none" />
+        {t.tabWorking}
+      </span>
+    );
+  if (need === 'unread' || unread > 0)
+    return (
+      <span
+        aria-label={t.tabUnread}
+        title={t.tabUnread}
+        className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-400"
+      />
+    );
+  return null;
+});
+
+const MENU_W = 180;
+
+/** The actions of a thread: rename it, close it, and show its status task */
+export interface ThreadMenuItems {
+  onRename: () => void;
+  onClose?: () => void;
+  onShowStatus?: () => void;
+}
+
+/**
+ * The menu of a thread: "…" beside its name (on hover, on focus and on the right mouse button).
+ */
+const ThreadMenu: React.FC<{
+  items: ThreadMenuItems;
+  className?: string;
+  /** where the menu opens (the right mouse button) */
+  at: { left: number; top: number } | null;
+  onAt: (at: { left: number; top: number } | null) => void;
+}> = ({ items, className = 'relative', at, onAt }) => {
+  const t = useLabels().terminal;
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (!open) return;
+    if (!at) return;
     box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [at]);
+  useEffect(() => {
+    if (!at) return;
     const away = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(null);
+      if (!box.current?.contains(e.target as Node)) onAt(null);
     };
     document.addEventListener('mousedown', away);
     return () => document.removeEventListener('mousedown', away);
-  }, [open]);
-  const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (open) return setOpen(null);
-    const r = e.currentTarget.getBoundingClientRect();
-    setOpen(clampMenuPosition(r.right - MENU_W, r.bottom + 4, MENU_W, 40, innerWidth, innerHeight));
-  };
+  }, [at, onAt]);
+  const item =
+    'flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none';
   return (
     <span
       ref={box}
       className={`shrink-0 ${className}`}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && open) {
+        if (e.key === 'Escape' && at) {
           e.preventDefault();
-          setOpen(null);
+          onAt(null);
         }
       }}
     >
       <button
         type="button"
-        onClick={toggle}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          onAt(
+            at
+              ? null
+              : clampMenuPosition(
+                  r.right - MENU_W,
+                  r.bottom + 4,
+                  MENU_W,
+                  40,
+                  innerWidth,
+                  innerHeight
+                )
+          );
+        }}
         aria-haspopup="menu"
-        aria-expanded={!!open}
+        aria-expanded={!!at}
         aria-label={t.threadActions}
         title={t.threadActions}
         className={`${smallBtn} bg-gray-950 px-1`}
       >
         <MoreHorizontal size={12} aria-hidden />
       </button>
-      {open && (
+      {at && (
         <div
           role="menu"
           aria-label={t.threadActions}
-          style={{ ...open, width: MENU_W }}
+          style={{ left: at.left, top: at.top, width: MENU_W }}
           className="fixed z-50 rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40"
         >
           <button
@@ -292,14 +443,44 @@ const ThreadMenu: React.FC<{ onRename: () => void; className?: string }> = ({
             type="button"
             tabIndex={-1}
             onClick={() => {
-              setOpen(null);
-              onRename();
+              onAt(null);
+              items.onRename();
             }}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
+            className={item}
           >
             <Pencil size={12} aria-hidden />
             {t.renameThread}
           </button>
+          {items.onShowStatus && (
+            <button
+              role="menuitem"
+              type="button"
+              tabIndex={-1}
+              onClick={() => {
+                onAt(null);
+                items.onShowStatus?.();
+              }}
+              className={item}
+            >
+              <Layers size={12} aria-hidden />
+              {t.showInStatus}
+            </button>
+          )}
+          {items.onClose && (
+            <button
+              role="menuitem"
+              type="button"
+              tabIndex={-1}
+              onClick={() => {
+                onAt(null);
+                items.onClose?.();
+              }}
+              className={item}
+            >
+              <X size={12} aria-hidden />
+              {t.closeThread}
+            </button>
+          )}
         </div>
       )}
     </span>
@@ -337,6 +518,14 @@ export const QuoteChip: React.FC<{ quote: ChatQuote; onRemove: () => void }> = (
   );
 };
 
+const lastTime = (thread: ChatThread, items: ChatItem[]) => {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const ts = itemTime(items[i]);
+    if (ts !== undefined) return ts;
+  }
+  return thread.createdAt;
+};
+
 /** In the main chat where a thread starts: "3 replies in thread Shop · Checkout" */
 export const ThreadMarkerRow: React.FC<{
   thread: ChatThread;
@@ -344,7 +533,7 @@ export const ThreadMarkerRow: React.FC<{
   onOpen: () => void;
 }> = ({ thread, items, onOpen }) => {
   const t = useLabels().terminal;
-  const unread = unreadCount(items, thread.readAt);
+  const unread = unreadCount(items, thread.readAt, React.useContext(ChatTagsContext));
   return (
     <button
       type="button"
@@ -371,183 +560,6 @@ export const ThreadMarkerRow: React.FC<{
   );
 };
 
-/** Below this height the panel shows list or open thread, not both */
-const SHORT_PANEL = 520;
-/**
- * The thread input beside its log: dragged at most 40 % of the chat pane's height, and in a short
- * (stacked) pane 40 % of the thread view, so header, log and Attach stay inside the panel
- */
-/** Room the open thread keeps above its input: thread header, binding line, a few log lines */
-const THREAD_VIEW_ROOM = 230;
-const threadInputMax = (el: HTMLTextAreaElement) =>
-  Math.min(
-    (el.closest('[data-chat-pane]')?.clientHeight ?? window.innerHeight) * 0.4,
-    (el.closest('section')?.clientHeight ?? window.innerHeight) - THREAD_VIEW_ROOM
-  );
-/** Unsent thread input per chat and thread: hiding the panel unmounts the composer */
-const threadDrafts = new Map<string, string>();
-const threadFiles = new Map<string, File[]>();
-export const THREAD_COMPOSER_HEIGHT_KEY = 'devOrbitChatThreadComposerHeight';
-
-/**
- * Composer of the open thread: the main chat's composer (send key from the settings, height grip,
- * `/` commands and skills, `@` files) plus quote, images and files. A command goes out without
- * the tag line (ChatPane `sendInThread`).
- */
-export const ThreadComposer: React.FC<{
-  chatId: string | null;
-  submitKey: ChatSubmitKey;
-  /** The thread's sent messages, oldest first (Arrow up walks them) */
-  history: string[];
-  agents: { name: string; description: string }[];
-  /** The chat's commands and skills, as the main composer lists them */
-  commands: ChatCommand[];
-  quote: ChatQuote | null;
-  onClearQuote: () => void;
-  onSend: (text: string, files: File[]) => Promise<boolean>;
-  disabled?: boolean;
-  /** Focus the input when this changes (thread opened, quote added, panel maximised) */
-  focusKey?: unknown;
-  /** The open thread (its unsent text survives hiding the panel) */
-  draftKey?: string | null;
-}> = ({
-  chatId,
-  submitKey,
-  history,
-  agents,
-  commands,
-  quote,
-  onClearQuote,
-  onSend,
-  disabled,
-  focusKey,
-  draftKey,
-}) => {
-  const t = useLabels().terminal;
-  const uploads = useTransport().uploads;
-  const storeKey = `${chatId}:${draftKey ?? ''}`;
-  const [text, setTextState] = useState(() => threadDrafts.get(storeKey) ?? '');
-  useEffect(() => setTextState(threadDrafts.get(storeKey) ?? ''), [storeKey]);
-  const setText = useCallback(
-    (value: string) => {
-      if (value) threadDrafts.set(storeKey, value);
-      else threadDrafts.delete(storeKey);
-      setTextState(value);
-    },
-    [storeKey]
-  );
-  const currentKey = useRef(storeKey);
-  currentKey.current = storeKey;
-  const [files, setFilesState] = useState<File[]>(() => threadFiles.get(storeKey) ?? []);
-  useEffect(() => setFilesState(threadFiles.get(storeKey) ?? []), [storeKey]);
-  const setFiles = useCallback(
-    (next: File[] | ((prev: File[]) => File[])) =>
-      setFilesState((prev) => {
-        const value = typeof next === 'function' ? next(prev) : next;
-        if (value.length) threadFiles.set(storeKey, value);
-        else threadFiles.delete(storeKey);
-        return value;
-      }),
-    [storeKey]
-  );
-  const [sending, setSending] = useState(false);
-  const input = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    // a field being typed in keeps the cursor: the rename field opens together with the thread
-    const at = document.activeElement;
-    if (
-      at !== input.current &&
-      (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement)
-    )
-      return;
-    input.current?.focus();
-  }, [focusKey, quote]);
-  const empty = !text.trim() && files.length === 0;
-  const send = async () => {
-    if (empty || sending || disabled) return;
-    setSending(true);
-    const sentKey = storeKey;
-    try {
-      if (await onSend(text.trim(), files)) {
-        // another thread opened meanwhile: only the sent thread's draft goes
-        if (sentKey === currentKey.current) {
-          setText('');
-          setFiles([]);
-        } else {
-          threadDrafts.delete(sentKey);
-          threadFiles.delete(sentKey);
-        }
-      }
-    } finally {
-      setSending(false);
-      input.current?.focus();
-    }
-  };
-  return (
-    <div
-      className="shrink-0 border-t border-gray-800 p-2"
-      onKeyDown={(e) => {
-        // after the composer: an Esc that closed its picker is taken already
-        if (e.key === 'Escape' && !e.defaultPrevented && quote) {
-          e.preventDefault();
-          onClearQuote();
-        }
-      }}
-      {...(uploads &&
-        imageDropHandlers(
-          (picked) => setFiles((prev) => [...prev, ...picked]),
-          (list) => attachableFiles(list, uploads.attachmentExtensions)
-        ))}
-    >
-      {quote && <QuoteChip quote={quote} onRemove={onClearQuote} />}
-      <div className="flex items-end gap-1.5">
-        <ChatComposer
-          chatId={chatId}
-          value={text}
-          onChange={setText}
-          onSubmit={() => void send()}
-          onStop={noop}
-          busy={false}
-          disabled={!!disabled}
-          submitKey={submitKey}
-          history={history}
-          commands={commands}
-          agents={agents}
-          inputRef={input}
-          label={t.replyInThread}
-          placeholders={{ enter: t.threadPlaceholderEnter, modEnter: t.threadPlaceholderModEnter }}
-          heightKey={THREAD_COMPOSER_HEIGHT_KEY}
-          pinMax={threadInputMax}
-        />
-        <button
-          type="button"
-          aria-label={t.sendMessage}
-          title={t.sendMessage}
-          onClick={() => void send()}
-          disabled={empty || sending || disabled}
-          className={`mb-0.5 rounded-md bg-blue-600 p-1.5 text-white hover:bg-blue-500 disabled:bg-gray-800 disabled:text-gray-500 ${focusRing}`}
-        >
-          {sending ? (
-            <Loader2 size={15} aria-hidden className="animate-spin motion-reduce:animate-none" />
-          ) : (
-            <ArrowUp size={15} aria-hidden />
-          )}
-        </button>
-      </div>
-      {uploads && (
-        <ImageAttachments
-          images={files}
-          onChange={setFiles}
-          disabled={sending || disabled}
-          files={uploads.attachmentExtensions}
-        />
-      )}
-    </div>
-  );
-};
-
-const noop = () => {};
-
 const NewThreadMenu: React.FC<{
   tasks: ChatThreadTask[];
   onTask: (task: { project: string; task: string }) => void;
@@ -556,6 +568,12 @@ const NewThreadMenu: React.FC<{
 }> = ({ tasks, onTask, onFree, onDismiss }) => {
   const t = useLabels().terminal;
   const menu = useRef<HTMLDivElement>(null);
+  // The strip is one row high: the menu is as tall as the window has room for below its top
+  const [maxHeight, setMaxHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const top = menu.current?.getBoundingClientRect().top ?? 0;
+    setMaxHeight(Math.max(120, window.innerHeight - top - 8));
+  }, []);
   useEffect(() => {
     menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const away = (e: MouseEvent) => {
@@ -565,7 +583,8 @@ const NewThreadMenu: React.FC<{
     return () => document.removeEventListener('mousedown', away);
   }, [onDismiss]);
   const projects = [...new Set(tasks.map((x) => x.project))];
-  const item = `block w-full px-3 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none`;
+  const item =
+    'block w-full px-3 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none';
   return (
     <div
       ref={menu}
@@ -573,7 +592,6 @@ const NewThreadMenu: React.FC<{
       aria-label={t.newThread}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
-          // taken: the maximised panel must not restore on the same key
           e.preventDefault();
           return onDismiss();
         }
@@ -583,7 +601,8 @@ const NewThreadMenu: React.FC<{
         const i = items.indexOf(document.activeElement as HTMLElement);
         items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
       }}
-      className="absolute right-2 top-8 z-30 max-h-[70%] w-72 max-w-[calc(100%-1rem)] overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40"
+      style={maxHeight === null ? undefined : { maxHeight }}
+      className="absolute right-2 top-8 z-30 w-72 max-w-[calc(100%-1rem)] overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40"
     >
       <div className="px-3 pb-1 pt-1.5 text-[11px] text-gray-500">
         {tasks.length ? t.bindToTask : t.noReportTasks}
@@ -627,312 +646,264 @@ const NewThreadMenu: React.FC<{
   );
 };
 
-const ThreadListRow: React.FC<{
-  thread: ChatThread;
-  items: ChatItem[];
-  open: boolean;
-  onOpen: () => void;
-  /** The name field instead of the row */
-  renaming: boolean;
-  onRename: (name: ThreadNameParts | null | 'start') => void;
-}> = ({ thread, items, open, onOpen, renaming, onRename }) => {
-  const t = useLabels().terminal;
-  const unread = unreadCount(items, thread.readAt);
-  const tags = React.useContext(ChatTagsContext);
-  const first = items.map((i) => itemPreview(i, tags)).find(Boolean);
-  if (renaming)
-    return (
-      <li className="flex border-l-2 border-blue-400 px-3 py-1.5">
-        <RenameField thread={thread} onDone={onRename} />
-      </li>
-    );
-  return (
-    <li className="group relative">
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-current={open || undefined}
-        data-thread-row={thread.id}
-        className={`block w-full border-l-2 px-3 py-2 text-left ${focusRing} ${
-          open ? 'border-blue-400 bg-blue-500/10' : 'border-transparent hover:bg-gray-800/60'
-        }`}
-      >
-        <span className="flex items-center gap-1.5 text-sm">
-          <span
-            onDoubleClick={() => onRename('start')}
-            className={`min-w-0 truncate ${unread ? 'font-semibold text-white' : 'text-gray-200'}`}
-          >
-            {threadName(thread)}
-          </span>
-          {unread > 0 && (
-            <span
-              className="shrink-0 rounded-full bg-blue-500 px-1.5 text-[10px] font-semibold leading-4 text-white tabular-nums"
-              title={t.unreadCount(unread)}
-            >
-              {t.unreadNew(unread)}
-            </span>
-          )}
-          <span className="ml-auto shrink-0 text-[11px] tabular-nums text-gray-500">
-            {hhmm(lastTime(thread, items))}
-          </span>
-        </span>
-        {thread.repo && (
-          <span className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-gray-500">
-            <FolderGit2 size={10} aria-hidden className="shrink-0" />
-            <span className="truncate">{thread.repo}</span>
-          </span>
-        )}
-        {thread.summary && (
-          <span className="mt-0.5 block truncate text-xs text-gray-400">{thread.summary}</span>
-        )}
-        {first && <span className="mt-0.5 block truncate text-xs text-gray-500">{first}</span>}
-      </button>
-      <ThreadMenu
-        onRename={() => onRename('start')}
-        className="absolute right-1 top-1.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100"
-      />
-    </li>
-  );
-};
-
-export interface ThreadsPanelProps {
-  status: ThreadsStatus;
-  threads: ChatThread[];
-  tasks: ChatThreadTask[];
-  byThread: Map<string, ChatItem[]>;
-  /** Open thread id; `DRAFT_THREAD` for a thread without task before its first message */
-  openId: string | null;
-  onOpen: (id: string | null) => void;
-  onRetry: () => void;
-  onNewTask: (task: { project: string; task: string }) => void;
-  onNewFree: () => void;
-  onClose: (id: string, closed: boolean) => void;
-  /** New display name of a thread (its tag, and so its routing, stays) */
-  onRename: (id: string, name: ThreadNameParts) => void;
-  /** Messages and composer of the open thread (null: the draft) */
-  renderThread: (thread: ChatThread | null) => React.ReactNode;
-  /** Over the whole pane, the main chat hidden */
-  maximized: boolean;
-  onMaximize: (maximized: boolean) => void;
-  /** Hide the whole panel (the pane header's threads button shows it again) */
-  onHide: () => void;
-  /** A tidy-up of the orchestrator can be undone */
-  canUndo?: boolean;
-  /** Undo the last tidy-up; absent when the host cannot */
-  onUndo?: () => void;
-  /**
-   * Details of a report task from the host (its Status view); without it no Status list and no
-   * "Show in Status" in a bound thread
-   */
-  onShowStatus?: (task: StatusTask) => void;
-  /** The task whose details `statusView` shows (null: the host's whole status) */
-  statusTask?: StatusTask | null;
-  /** Host view in the main area in place of the open thread (maximised panel) */
-  statusView?: React.ReactNode;
-  /** Back from `statusView` to the thread (Esc, Back) */
-  onCloseStatus?: () => void;
+/** The words of a tab's state, for its title when the strip shows a symbol */
+function stateWords(state: ThreadTabState, t: ReturnType<typeof useLabels>['terminal']) {
+  switch (state.need) {
+    case 'question':
+      return t.tabWaitingForYou;
+    case 'queued':
+      return t.tabQueued;
+    case 'no-answer':
+      return t.tabNoAnswer(state.noAnswerAt === null ? 0 : minutesSince(state.noAnswerAt));
+    case 'working':
+      return t.tabWorking;
+    case 'unread':
+      return t.tabUnread;
+    default:
+      return state.unread > 0 ? t.tabUnread : null;
+  }
 }
 
 export type StatusTask = { project: string; task: string };
 
-export const THREADS_SIDEBAR_KEY = 'agents-ui:threads-sidebar';
-/** Mod+Shift+M: maximise or restore the threads panel of the active pane */
-export const isThreadsMaxKey = (e: {
-  code: string;
-  shiftKey: boolean;
-  altKey: boolean;
-  metaKey: boolean;
-  ctrlKey: boolean;
-}) => e.code === 'KeyM' && e.shiftKey && !e.altKey && (isMac ? e.metaKey : e.ctrlKey);
-export const THREADS_MAX_SHORTCUT = isMac ? '⌘⇧M' : 'Ctrl+Shift+M';
-
 export const DRAFT_THREAD = 'draft';
 
-/** Right panel of an orchestrator chat: its threads, below them the open one */
-export const ThreadsPanel: React.FC<ThreadsPanelProps> = ({
+/** Tabs above the log: more threads than this do not fit into the strip */
+const MAX_TABS = 8;
+// What a tab takes in the strip (px): with the state in words, with a symbol, Main, and the
+// overflow and + buttons with the padding
+const FULL_TAB_PX = 190;
+const COMPACT_TAB_PX = 170;
+const MAIN_TAB_PX = 64;
+const STRIP_CHROME_PX = 170;
+const OVERFLOW_W = 288;
+
+export interface ThreadTabsProps {
+  status: ThreadsStatus;
+  /** the threads that get a tab, in the order they ask for attention */
+  tabs: ThreadTabState[];
+  /** the closed threads (they live in the overflow menu) */
+  closed: ChatThread[];
+  /** the report tasks of the host (the status list of the overflow menu) */
+  tasks: ChatThreadTask[];
+  /** the open tab: null = the main chat */
+  activeId: string | null;
+  /** a thread without a task is being written (its tab is a draft) */
+  draft: boolean;
+  onSelect: (id: string | null) => void;
+  onRetry: () => void;
+  onNewTask: (task: { project: string; task: string }) => void;
+  onNewFree: () => void;
+  onClose: (id: string, closed: boolean) => void;
+  onRename: (id: string, name: ThreadNameParts) => void;
+  /** a tidy-up of the orchestrator can be undone */
+  canUndo?: boolean;
+  /** Undo the last tidy-up; absent when the host cannot */
+  onUndo?: () => void;
+  /** the host shows the details of a report task */
+  onShowStatus?: (task: StatusTask) => void;
+  /** the agent waits for the user in the main chat */
+  mainQuestion?: boolean;
+}
+
+/**
+ * The tabs of an orchestrator chat: the main chat first, then one tab per thread with its state.
+ * Threads that do not fit, the closed ones, the report tasks and the undo wait in the overflow
+ * menu.
+ */
+export const ThreadTabs: React.FC<ThreadTabsProps> = ({
   status,
-  threads,
+  tabs,
+  closed,
   tasks,
-  byThread,
-  openId,
-  onOpen,
+  activeId,
+  draft,
+  onSelect,
   onRetry,
   onNewTask,
   onNewFree,
   onClose,
   onRename,
-  renderThread,
-  maximized,
-  onMaximize,
-  onHide,
   canUndo,
   onUndo,
   onShowStatus,
-  statusTask = null,
-  statusView = null,
-  onCloseStatus,
+  mainQuestion = false,
 }) => {
   const t = useLabels().terminal;
-  const [menu, setMenu] = useState(false);
-  // `list:<id>` or `header:<id>`: where the name field is open
+  const [newOpen, setNewOpen] = useState(false);
+  // where the "All threads" popup stands: fixed to the window, sized by it (the strip is one line)
+  const [overflowAt, setOverflowAt] = useState<{
+    left: number;
+    top: number;
+    maxHeight: number;
+  } | null>(null);
+  const overflow = overflowAt !== null;
+  const overflowButton = useRef<HTMLButtonElement>(null);
+  const overflowMenu = useRef<HTMLDivElement>(null);
+  const closeOverflow = useCallback((refocus = false) => {
+    setOverflowAt(null);
+    if (refocus) overflowButton.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (!overflow) return;
+    overflowMenu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const away = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (!overflowMenu.current?.contains(target) && !overflowButton.current?.contains(target))
+        closeOverflow();
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      closeOverflow(true);
+    };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [overflow, closeOverflow]);
+  // the strip's width decides how many tabs fit and whether their state is words or a symbol
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [stripWidth, setStripWidth] = useState(0);
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setStripWidth(el.clientWidth));
+    observer.observe(el);
+    setStripWidth(el.clientWidth);
+    return () => observer.disconnect();
+  }, []);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const rename = (where: string, id: string) => (name: ThreadNameParts | null | 'start') => {
-    if (name === 'start') return setRenaming(`${where}:${id}`);
+  const [menuAt, setMenuAt] = useState<{
+    thread: ChatThread;
+    at: { left: number; top: number };
+  } | null>(null);
+  const rename = (id: string) => (name: ThreadNameParts | null) => {
     setRenaming(null);
     if (name) onRename(id, name);
   };
-  const [sidebarPref, setSidebarPref] = useState(() => {
-    try {
-      // on by default: only a stored "off" hides the list on the left
-      return localStorage.getItem(THREADS_SIDEBAR_KEY) !== '0';
-    } catch {
-      return true;
-    }
-  });
-  const toggleSidebar = () => {
-    const next = !sidebarPref;
-    setSidebarPref(next);
-    try {
-      localStorage.setItem(THREADS_SIDEBAR_KEY, next ? '1' : '0');
-    } catch {
-      // not remembered
-    }
+  // The strip's room: all tabs with the state in words, else symbols and only as many as fit; the
+  // open tab always stays. Unknown width (0): all tabs, in words
+  const room = Math.max(
+    0,
+    stripWidth - STRIP_CHROME_PX - MAIN_TAB_PX - (draft ? COMPACT_TAB_PX : 0)
+  );
+  const compact = stripWidth > 0 && tabs.length * FULL_TAB_PX > room;
+  const limit = compact
+    ? Math.min(MAX_TABS, Math.max(1, Math.floor(room / COMPACT_TAB_PX)))
+    : MAX_TABS;
+  const openAt = tabs.findIndex((x) => x.thread.id === activeId);
+  const shown =
+    openAt >= limit ? [...tabs.slice(0, limit - 1), tabs[openAt]] : tabs.slice(0, limit);
+  const rest = tabs.filter((x) => !shown.includes(x));
+  const statusAvailable = !!onShowStatus && tasks.length > 0;
+  const overflowNeeded =
+    rest.length > 0 || closed.length > 0 || statusAvailable || !!(canUndo && onUndo);
+  const all = shown.length + rest.length + closed.length;
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const move = (from: number, step: number) => {
+    const count = 1 + shown.length + (draft ? 1 : 0);
+    if (!count) return;
+    const next = (from + step + count) % count;
+    tabRefs.current[next]?.focus();
   };
-  const sidebar = maximized && sidebarPref;
-  const [closedOpen, setClosedOpen] = useState(false);
-  const active = threads.filter((x) => !x.closed);
-  const closed = threads.filter((x) => x.closed);
-  const open = threads.find((x) => x.id === openId) ?? null;
-  const draft = openId === DRAFT_THREAD;
-  const dismissMenu = useCallback(() => setMenu(false), []);
-  // A short panel (stacked split) has no room for list and thread: the open thread takes it,
-  // "Back to the list" in its header brings the list back
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [short, setShort] = useState(false);
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => setShort(el.clientHeight < SHORT_PANEL));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  const unread = active.reduce((n, x) => n + unreadCount(byThread.get(x.id) ?? [], x.readAt), 0);
-  const statusListId = useId();
-  const statusList = maximized && !!onShowStatus && tasks.length > 0;
-  const statusShown = maximized && statusView !== null && statusView !== false;
-  const shownTask = statusTask
-    ? tasks.find((x) => x.project === statusTask.project && x.task === statusTask.task)
-    : undefined;
+  const tab = (
+    id: string,
+    label: string,
+    state: ThreadTabState | null,
+    index: number,
+    selected: boolean,
+    thread: ChatThread | null
+  ) => {
+    // a narrow strip shows the state as a symbol: the words go to the name and the title
+    const asking = id === 'main' && mainQuestion;
+    const words = compact && state ? stateWords(state, t) : null;
+    const named = words ? `${label} – ${words}` : undefined;
+    return (
+      <div key={id} className="group relative flex shrink-0 items-center">
+        {renaming === id ? (
+          <div className="flex items-center gap-1 px-1">
+            <RenameField thread={thread!} onDone={rename(id)} />
+          </div>
+        ) : (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            tabIndex={selected ? 0 : -1}
+            data-thread-tab={id}
+            ref={(el) => {
+              tabRefs.current[index] = el;
+            }}
+            title={named}
+            aria-label={named}
+            onClick={() => onSelect(id === 'main' ? null : id)}
+            onDoubleClick={() => thread && setRenaming(id)}
+            onContextMenu={(e) => {
+              if (!thread) return;
+              e.preventDefault();
+              setMenuAt({
+                thread,
+                at: clampMenuPosition(e.clientX, e.clientY, MENU_W, 40, innerWidth, innerHeight),
+              });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                move(index, 1);
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                move(index, -1);
+              }
+            }}
+            className={`flex ${compact ? 'max-w-[11rem]' : 'max-w-[16rem]'} items-center gap-1.5 rounded-t-md py-1 pl-2 ${thread ? 'pr-7' : 'pr-2'} text-xs ${focusRing} ${
+              selected
+                ? 'border-b-2 border-blue-400 bg-gray-800/70 text-gray-100'
+                : 'text-gray-400 hover:bg-gray-800/60 hover:text-gray-200'
+            }`}
+          >
+            <MessageSquare size={12} aria-hidden className="shrink-0 text-blue-300" />
+            <span className="min-w-0 truncate">{label}</span>
+            {asking && <TabState need="question" noAnswerAt={null} unread={0} compact={compact} />}
+            {state && (
+              <TabState
+                need={state.need}
+                noAnswerAt={state.noAnswerAt}
+                unread={state.unread}
+                compact={compact}
+              />
+            )}
+          </button>
+        )}
+        {renaming !== id && thread && (
+          <ThreadMenu
+            items={{
+              onRename: () => setRenaming(id),
+              onClose: () => onClose(id, true),
+              onShowStatus:
+                thread.binding && onShowStatus ? () => onShowStatus(thread.binding!) : undefined,
+            }}
+            className="absolute right-0 top-0.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100"
+            at={menuAt?.thread.id === id ? menuAt.at : null}
+            onAt={(at) => {
+              setMenuAt(at ? { thread, at } : null);
+            }}
+          />
+        )}
+      </div>
+    );
+  };
 
   return (
-    <div
-      ref={rootRef}
-      className="relative flex h-full min-h-0 flex-col bg-gray-950"
-      data-threads-panel
-      data-threads-short={short || undefined}
-      data-threads-maximized={maximized || undefined}
-      onKeyDown={(e) => {
-        // last in line: picker, quote and menu take their Esc first
-        if (e.key === 'Escape' && maximized && !e.defaultPrevented) {
-          e.preventDefault();
-          onMaximize(false);
-        }
-      }}
-    >
-      <div
-        data-testid="threads-header"
-        className="flex h-8 shrink-0 items-center gap-1.5 border-b border-gray-800 px-2 text-xs"
-      >
-        <MessagesSquare size={13} aria-hidden className="shrink-0 text-blue-300" />
-        <span className="font-medium text-gray-200">{t.threads}</span>
-        {active.length > 0 && <span className="tabular-nums text-gray-500">{active.length}</span>}
-        {unread > 0 && (
-          <span
-            className="shrink-0 rounded-full bg-blue-500 px-1.5 text-[10px] font-semibold leading-4 text-white tabular-nums"
-            title={t.unreadCount(unread)}
-          >
-            {t.unreadNew(unread)}
-          </span>
-        )}
-        <span className="flex-1" />
-        {canUndo && onUndo && (
-          // icon only: the header keeps its room in a 300 px panel
-          <button
-            type="button"
-            onClick={onUndo}
-            aria-label={t.undoTidy}
-            title={`${t.undoTidy}: ${t.undoTidyTitle}`}
-            className={`${smallBtn} px-1`}
-          >
-            <Undo2 size={12} aria-hidden />
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setMenu((m) => !m)}
-          aria-haspopup="menu"
-          aria-expanded={menu}
-          disabled={status !== 'ready'}
-          title={t.newThread}
-          // the only label that may shrink: × and maximise stay inside a 300 px panel
-          className={`${smallBtn} min-w-0 disabled:opacity-50`}
-        >
-          <Plus size={12} aria-hidden className="shrink-0" />
-          <span className="truncate">{t.newThread}</span>
-        </button>
-        {maximized && (
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            aria-pressed={sidebarPref}
-            aria-label={t.threadsSidebar}
-            title={t.threadsSidebar}
-            className={`${smallBtn} px-1 ${sidebarPref ? 'text-blue-300' : ''}`}
-          >
-            <PanelLeft size={12} aria-hidden />
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => onMaximize(!maximized)}
-          aria-pressed={maximized}
-          aria-label={maximized ? t.restoreThreads : t.maximizeThreads}
-          title={
-            maximized
-              ? t.restoreThreadsTitle(THREADS_MAX_SHORTCUT)
-              : t.maximizeThreadsTitle(THREADS_MAX_SHORTCUT)
-          }
-          className={`${smallBtn} px-1 ${maximized ? 'text-blue-300' : ''}`}
-        >
-          {maximized ? <Shrink size={12} aria-hidden /> : <Expand size={12} aria-hidden />}
-        </button>
-        <button
-          type="button"
-          onClick={onHide}
-          aria-label={t.hideThreadsPanel}
-          title={t.hideThreadsPanel}
-          className={`${smallBtn} px-1`}
-        >
-          <X size={12} aria-hidden />
-        </button>
-      </div>
-      {menu && (
-        <NewThreadMenu
-          tasks={tasks}
-          onDismiss={dismissMenu}
-          onTask={(task) => {
-            setMenu(false);
-            onNewTask(task);
-          }}
-          onFree={() => {
-            setMenu(false);
-            onNewFree();
-          }}
-        />
-      )}
-
+    <div ref={stripRef} className="relative shrink-0 border-b border-gray-800 bg-gray-900/40">
       {status === 'loading' && (
-        <div role="status" className="flex items-center gap-2 px-3 py-4 text-xs text-gray-500">
+        <div
+          role="status"
+          data-threads-status
+          className="flex items-center gap-2 border-b border-gray-800 px-3 py-1.5 text-xs text-gray-500"
+        >
           <Loader2 size={13} aria-hidden className="animate-spin motion-reduce:animate-none" />
           {t.loadingThreads}
         </div>
@@ -940,6 +911,7 @@ export const ThreadsPanel: React.FC<ThreadsPanelProps> = ({
       {status === 'error' && (
         <div
           role="alert"
+          data-threads-status
           className="m-2 rounded-md border border-red-500/30 bg-red-500/10 p-2.5 text-xs"
         >
           <div className="font-medium text-red-200">{t.threadsFailed}</div>
@@ -954,214 +926,361 @@ export const ThreadsPanel: React.FC<ThreadsPanelProps> = ({
           </button>
         </div>
       )}
-      {status === 'ready' && threads.length === 0 && !draft && (
-        <div className="px-3 py-4 text-xs text-gray-500">
-          <div className="font-medium text-gray-300">{t.noThreads}</div>
-          <p className="mt-1">{t.noThreadsHint}</p>
-        </div>
-      )}
       <div
-        data-threads-layout={sidebar ? 'sidebar' : 'top'}
-        className={`flex min-h-0 flex-1 ${sidebar ? 'flex-row' : 'flex-col'}`}
+        role="tablist"
+        aria-label={t.threads}
+        data-thread-tabs
+        className="flex items-center gap-1 overflow-x-auto px-2 pt-1"
       >
-        {status === 'ready' &&
-          (threads.length > 0 || statusList) &&
-          !(short && (open || draft || statusShown) && !sidebar) && (
+        {tab('main', t.tabMain, null, 0, activeId === null, null)}
+        {shown.map((s, i) =>
+          tab(s.thread.id, threadName(s.thread), s, i + 1, activeId === s.thread.id, s.thread)
+        )}
+        {draft &&
+          tab(DRAFT_THREAD, t.newThread, null, shown.length + 1, activeId === DRAFT_THREAD, null)}
+        <span className="flex-1" />
+        {overflowNeeded && (
+          <button
+            type="button"
+            ref={overflowButton}
+            onClick={(e) => {
+              if (overflow) return closeOverflow();
+              const r = e.currentTarget.getBoundingClientRect();
+              const at = clampMenuPosition(
+                r.right - OVERFLOW_W,
+                r.bottom + 4,
+                OVERFLOW_W,
+                40,
+                innerWidth,
+                innerHeight
+              );
+              setOverflowAt({ ...at, maxHeight: Math.max(120, innerHeight - at.top - 8) });
+            }}
+            aria-haspopup="menu"
+            aria-expanded={overflow}
+            data-thread-overflow
+            className={`${smallBtn} px-1`}
+          >
+            <ChevronRight size={12} aria-hidden className="rotate-90" />
+            <span className="whitespace-nowrap">{t.allThreads(all)}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setNewOpen((o) => !o)}
+          aria-haspopup="menu"
+          aria-expanded={newOpen}
+          aria-label={t.newThread}
+          title={t.newThread}
+          data-thread-new
+          className={`${smallBtn} px-1`}
+        >
+          <Plus size={12} aria-hidden />
+        </button>
+      </div>
+      {newOpen && (
+        <NewThreadMenu
+          tasks={tasks}
+          onDismiss={() => setNewOpen(false)}
+          onTask={(task) => {
+            setNewOpen(false);
+            onNewTask(task);
+          }}
+          onFree={() => {
+            setNewOpen(false);
+            onNewFree();
+          }}
+        />
+      )}
+      {overflowAt &&
+        createPortal(
+          <div className="agents-ui">
             <div
-              className={`shrink-0 overflow-y-auto border-gray-800 ${
-                sidebar
-                  ? 'w-72 max-w-[40%] border-r'
-                  : `border-b ${openId || statusShown ? 'max-h-[42%]' : 'flex-1'}`
-              }`}
+              ref={overflowMenu}
+              role="menu"
+              aria-label={t.allThreads(all)}
+              data-thread-overflow-menu
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+                e.preventDefault();
+                const items = [
+                  ...(overflowMenu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
+                    []),
+                ];
+                const i = items.indexOf(document.activeElement as HTMLElement);
+                items[
+                  (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+                ]?.focus();
+              }}
+              style={{
+                left: overflowAt.left,
+                top: overflowAt.top,
+                width: OVERFLOW_W,
+                maxHeight: overflowAt.maxHeight,
+              }}
+              className="fixed z-50 overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40"
             >
-              <ul className="py-1">
-                {active.map((x) => (
-                  <ThreadListRow
-                    key={x.id}
-                    thread={x}
-                    items={byThread.get(x.id) ?? []}
-                    open={x.id === openId && !statusShown}
-                    // the open one stays open (closing it moved the rows under a double-click);
-                    // over shown details a click brings the thread back
-                    onOpen={() => onOpen(x.id)}
-                    renaming={renaming === `list:${x.id}`}
-                    onRename={rename('list', x.id)}
-                  />
-                ))}
-              </ul>
-              {closed.length > 0 && (
-                <div className="border-t border-gray-800/70 py-1 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setClosedOpen((o) => !o)}
-                    aria-expanded={closedOpen}
-                    className={`flex w-full items-center gap-1 px-3 py-1 text-gray-500 hover:text-gray-300 ${focusRing}`}
-                  >
-                    <ChevronRight
-                      size={12}
-                      aria-hidden
-                      className={`transition-transform motion-reduce:transition-none ${closedOpen ? 'rotate-90' : ''}`}
-                    />
-                    {t.closedThreads(closed.length)}
-                  </button>
-                  {closedOpen && (
-                    <ul>
-                      {closed.map((x) =>
-                        renaming === `list:${x.id}` ? (
-                          <li key={x.id} className="flex px-3 py-1 pl-7">
-                            <RenameField thread={x} onDone={rename('list', x.id)} />
-                          </li>
-                        ) : (
-                          <li key={x.id} className="group flex items-center gap-2 px-3 py-1 pl-7">
-                            <button
-                              type="button"
-                              onClick={() => onOpen(x.id)}
-                              onDoubleClick={() => setRenaming(`list:${x.id}`)}
-                              className={`min-w-0 flex-1 truncate text-left text-gray-400 hover:text-gray-200 ${focusRing}`}
-                            >
-                              {threadName(x)}
-                            </button>
-                            <ThreadMenu
-                              onRename={() => setRenaming(`list:${x.id}`)}
-                              className="relative opacity-0 focus-within:opacity-100 group-hover:opacity-100"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => onClose(x.id, false)}
-                              className={smallBtn}
-                            >
-                              {t.reopenThread}
-                            </button>
-                          </li>
-                        )
-                      )}
-                    </ul>
+              {[...rest.map((s) => s.thread), ...closed].map((thread, i, list) => (
+                <React.Fragment key={thread.id}>
+                  {thread.closed && !list[i - 1]?.closed && (
+                    <div
+                      data-menu-heading
+                      className="flex items-center gap-1.5 border-t border-gray-800 px-3 pb-1 pt-2 text-[11px] font-medium text-gray-400 first:border-t-0"
+                    >
+                      {t.closedThreads}
+                    </div>
                   )}
-                </div>
-              )}
-              {statusList && (
-                <div className="border-t border-gray-800 py-1">
-                  <div
-                    id={statusListId}
-                    className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-gray-400"
-                  >
+                  <div className="flex items-center gap-1 px-2">
+                    <button
+                      role="menuitem"
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => {
+                        setOverflowAt(null);
+                        if (thread.closed) onClose(thread.id, false);
+                        else onSelect(thread.id);
+                      }}
+                      className="min-w-0 flex-1 truncate px-1.5 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
+                    >
+                      {threadName(thread)}
+                    </button>
+                    {thread.closed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOverflowAt(null);
+                          onClose(thread.id, false);
+                        }}
+                        className={smallBtn}
+                      >
+                        {t.reopenThread}
+                      </button>
+                    )}
+                  </div>
+                </React.Fragment>
+              ))}
+              {statusAvailable && (
+                <div className="border-t border-gray-800 py-1 text-xs">
+                  <div className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-gray-400">
                     <Layers size={11} aria-hidden className="shrink-0" />
                     {t.statusList}
                   </div>
-                  <ul aria-labelledby={statusListId}>
-                    {tasks.map((x) => {
-                      const shown =
-                        statusShown &&
-                        x.project === statusTask?.project &&
-                        x.task === statusTask.task;
-                      return (
-                        <li key={`${x.project}/${x.task}`}>
-                          <button
-                            type="button"
-                            onClick={() => onShowStatus?.({ project: x.project, task: x.task })}
-                            aria-current={shown || undefined}
-                            data-status-row={`${x.project}/${x.task}`}
-                            className={`block w-full border-l-2 px-3 py-1.5 text-left ${focusRing} ${
-                              shown
-                                ? 'border-blue-400 bg-blue-500/10'
-                                : 'border-transparent hover:bg-gray-800/60'
-                            }`}
-                          >
-                            <span className="block truncate text-sm text-gray-200">{x.title}</span>
-                            <span className="mt-0.5 block truncate text-[11px] text-gray-500">
-                              {x.projectName}
-                              {x.state && ` · ${t.taskState(x.state)}`}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  {tasks.map((x) => (
+                    <button
+                      key={`${x.project}/${x.task}`}
+                      role="menuitem"
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => {
+                        setOverflowAt(null);
+                        onShowStatus?.({ project: x.project, task: x.task });
+                      }}
+                      className="block w-full px-3 py-1.5 text-left hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
+                    >
+                      <span className="block truncate text-sm text-gray-200">{x.title}</span>
+                      <span className="mt-0.5 block truncate text-[11px] text-gray-500">
+                        {x.projectName}
+                        {x.state && ` · ${t.taskState(x.state)}`}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               )}
-            </div>
-          )}
-
-        {statusShown && (
-          <section
-            aria-label={shownTask ? t.statusOf(shownTask.title) : t.statusList}
-            data-threads-status
-            className="flex min-h-0 min-w-0 flex-1 flex-col"
-            onKeyDown={(e) => {
-              // a host view that took its Esc (its own back) leaves it alone
-              if (e.key !== 'Escape' || e.defaultPrevented) return;
-              e.preventDefault();
-              onCloseStatus?.();
-            }}
-          >
-            <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-gray-800 px-2 text-xs">
-              <button
-                type="button"
-                onClick={onCloseStatus}
-                aria-label={t.backToThread}
-                title={t.backToThread}
-                className={`${smallBtn} px-1`}
-              >
-                <ArrowLeft size={12} aria-hidden />
-              </button>
-              <Layers size={12} aria-hidden className="shrink-0 text-blue-300" />
-              <span className="min-w-0 truncate font-medium text-gray-200">
-                {shownTask ? t.statusOf(shownTask.title) : t.statusList}
-              </span>
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col">{statusView}</div>
-          </section>
-        )}
-        {!statusShown && (open || draft) && (
-          <section
-            aria-label={t.threadLog(open ? threadName(open) : t.newThread)}
-            className="flex min-h-0 min-w-0 flex-1 flex-col"
-          >
-            <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-gray-800 px-2 text-xs">
-              {open && renaming === `header:${open.id}` ? (
-                <RenameField thread={open} onDone={rename('header', open.id)} />
-              ) : (
-                <span
-                  onDoubleClick={open ? () => setRenaming(`header:${open.id}`) : undefined}
-                  className="min-w-0 truncate font-medium text-gray-200"
-                >
-                  {open ? threadName(open) : t.newThread}
-                </span>
-              )}
-              <span className="flex-1" />
-              {open?.binding && onShowStatus && (
+              {canUndo && onUndo && (
                 <button
+                  role="menuitem"
                   type="button"
-                  onClick={() => open.binding && onShowStatus(open.binding)}
-                  className={smallBtn}
+                  tabIndex={-1}
+                  onClick={() => {
+                    setOverflowAt(null);
+                    onUndo();
+                  }}
+                  title={t.undoTidyTitle}
+                  className="flex w-full items-center gap-2 border-t border-gray-800 px-3 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
                 >
-                  <Layers size={11} aria-hidden />
-                  {t.showInStatus}
+                  <Undo2 size={12} aria-hidden />
+                  {t.undoTidy}
                 </button>
               )}
-              {open && <ThreadMenu onRename={() => setRenaming(`header:${open.id}`)} />}
-              {open && !open.closed && (
-                <button type="button" onClick={() => onClose(open.id, true)} className={smallBtn}>
-                  {t.closeThread}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onOpen(null)}
-                aria-label={t.collapseThread}
-                title={t.collapseThread}
-                className={`${smallBtn} px-1`}
-              >
-                <ChevronUp size={12} aria-hidden />
-              </button>
             </div>
-            {renderThread(open)}
-          </section>
+          </div>,
+          document.body
         )}
-        {status === 'ready' && threads.length > 0 && !openId && !statusShown && (
-          <p className="px-3 py-2 text-[11px] text-gray-600">{t.pickThread}</p>
-        )}
-      </div>
     </div>
+  );
+};
+
+export interface ThreadLogProps {
+  /** the items of this log: the main chat (with its thread markers) or the messages of a thread */
+  items: (ChatItem | ChatThreadMarker)[];
+  /** the threads the markers name */
+  threads: ChatThread[];
+  /** the messages of every thread (the markers count them) */
+  byThread: Map<string, ChatItem[]>;
+  /** a marker in the main chat opens its thread */
+  onOpenThread: (threadId: string) => void;
+  showSteps: boolean;
+  harness: string;
+  model: string | null;
+  /** the answer that is written right now */
+  live?: (item: ChatItem) => boolean;
+  /** the request that opened the thread, above its messages */
+  origin?: ChatThread['origin'];
+  /** ms of the own message no answer follows: a note under it */
+  noAnswerAt?: number | null;
+  /** the messages the agent holds for this tab: queued bubbles at the end */
+  held?: { id: string; text: string }[];
+}
+
+const excerptOf = (text: string) => {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > 60 ? `${flat.slice(0, 59)}…` : flat;
+};
+
+/**
+ * A queued bubble of a message the agent holds, with a Withdraw button when the transport can take
+ * it back. It hides at once; the next row refresh drops it from `held`. A refusal shows its reason
+ * and the bubble stays.
+ */
+const HeldMessage: React.FC<{ id: string; text: string }> = ({ id, text }) => {
+  const withdrawHeld = useTransport().messaging?.withdrawHeld;
+  const t = useLabels().terminal;
+  const [hidden, setHidden] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  if (hidden) return null;
+  const withdraw = async () => {
+    if (!withdrawHeld) return;
+    setFailure(null);
+    setHidden(true);
+    try {
+      const result = await withdrawHeld(id);
+      if (!result.ok) {
+        setHidden(false);
+        setFailure(t.withdrawFailed(result.state));
+      }
+    } catch (error) {
+      setHidden(false);
+      setFailure(error instanceof Error ? error.message : t.withdrawFailed('error'));
+    }
+  };
+  return (
+    <div data-held-message={id}>
+      <UserMessage text={text} queued />
+      {withdrawHeld && (
+        <div className="-mt-2 mb-3 flex flex-col items-end gap-1">
+          <button
+            type="button"
+            data-withdraw
+            onClick={() => void withdraw()}
+            aria-label={t.withdrawLabel(excerptOf(text))}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-gray-400 hover:bg-white/10 hover:text-gray-200 focus-visible:outline-2 focus-visible:outline-blue-400"
+          >
+            <Undo2 size={12} aria-hidden />
+            {t.withdraw}
+          </button>
+          {failure && (
+            <span role="alert" data-withdraw-error className="text-xs text-red-400">
+              {failure}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/**
+ * The log of one tab: the main chat with its thread markers, or the messages of a thread below
+ * the request that opened it.
+ */
+export const ThreadLog: React.FC<ThreadLogProps> = ({
+  items,
+  threads,
+  byThread,
+  onOpenThread,
+  showSteps,
+  harness,
+  model,
+  live,
+  origin,
+  noAnswerAt = null,
+  held,
+}) => {
+  const t = useLabels().terminal;
+  const [expanded, setExpanded] = useState(false);
+  const tags = React.useContext(ChatTagsContext);
+  // the message that carries the origin request is the card above: by the host's key, else the
+  // first message when it says the same
+  const first = items[0];
+  const duplicate = !origin
+    ? undefined
+    : origin.entryKey
+      ? items.find((x) => x.kind !== 'thread' && entryKey(x) === origin.entryKey)
+      : first?.kind === 'user' && stripTag(first.text, tags).trim() === origin.text.trim()
+        ? first
+        : undefined;
+  const noAnswerItem =
+    noAnswerAt === null
+      ? undefined
+      : items.filter((x) => x.kind === 'user' && x.ts === noAnswerAt).at(-1);
+  return (
+    <>
+      {origin && (
+        <div
+          data-thread-origin
+          className="mb-2 rounded-md border border-gray-800 bg-gray-900/60 p-2"
+        >
+          <div
+            className={`whitespace-pre-wrap text-xs text-gray-300 ${expanded ? '' : 'line-clamp-3'}`}
+          >
+            {origin.text}
+          </div>
+          <button
+            type="button"
+            onClick={() => setExpanded((e) => !e)}
+            className={`${smallBtn} mt-1`}
+          >
+            {expanded ? t.showLess : t.showMore}
+          </button>
+        </div>
+      )}
+      {items.map((item) => {
+        if (item.kind === 'thread') {
+          const thread = threads.find((x) => x.id === item.threadId);
+          return thread ? (
+            <ThreadMarkerRow
+              key={item.key}
+              thread={thread}
+              items={byThread.get(thread.id) ?? []}
+              onOpen={() => onOpenThread(thread.id)}
+            />
+          ) : null;
+        }
+        return (
+          // content-visibility keeps long chats (hundreds of messages) cheap to scroll
+          <div
+            key={item.key}
+            data-chat-key={item.key}
+            className="[content-visibility:auto] [contain-intrinsic-size:auto_60px]"
+          >
+            {item !== duplicate && (
+              <ChatItemView
+                item={item}
+                showSteps={showSteps}
+                live={live?.(item) ?? false}
+                harness={harness}
+                model={model}
+              />
+            )}
+            {noAnswerAt !== null && item.kind === 'user' && item === noAnswerItem && (
+              <NoAnswerNote at={noAnswerAt} />
+            )}
+          </div>
+        );
+      })}
+      {held?.map((message) => (
+        <HeldMessage key={message.id} id={message.id} text={message.text} />
+      ))}
+    </>
   );
 };

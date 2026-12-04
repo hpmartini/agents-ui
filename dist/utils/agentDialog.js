@@ -10,6 +10,8 @@
  * Claude's question tabs: ←/→ move between them (stopping at the first tab and at Submit), an
  * answered tab marks its pick with ✔, a pick moves on to the next tab, a multi select moves on
  * with its "Next" row. omp shows all questions of one ask in one box, ↑/↓ run through all of them.
+ * omp v19 (19.3.0) opens one question of its form at a time and folds the rest to their question:
+ * the questions are the card's tabs, Tab walks them, the row behind the last one is Submit.
  */
 import { dialogRange, stripAnsi } from './agentInput';
 const OPTION_RE = /^\s*(❯\s*)?(\d+)\.\s(.*)$/;
@@ -24,7 +26,7 @@ export function parseAgentDialog(screen, activeTab) {
     const lines = stripAnsi(screen)
         .split(/\r?\n/)
         .map((l) => l.trimEnd());
-    return parseOmpAsk(lines) ?? parseClaude(lines, activeTab ?? null);
+    return parseOmpForm(lines) ?? parseOmpAsk(lines) ?? parseClaude(lines, activeTab ?? null);
 }
 function parseClaude(lines, activeTab) {
     // The input line's ghost text "❯ 1. …" is no dialog (see dialogRange)
@@ -210,40 +212,238 @@ const UP = '\x1b[A';
 const DOWN = '\x1b[B';
 const LEFT = '\x1b[D';
 const RIGHT = '\x1b[C';
+const TAB_KEY = '\t';
+const SHIFT_TAB = '\x1b[Z';
 const move = (from, to) => (to > from ? DOWN : UP).repeat(Math.abs(to - from));
-/** Text typed into a one-line field: a newline would submit early */
-const oneLine = (text) => text.replace(/\s*\r?\n\s*/g, ' ').trim();
-/** Keys that give `answer` to `dialog`, from where its cursor is */
+/**
+ * Text typed into a one-line field, as literal text: a newline would submit early, and any other
+ * control character (C0, DEL, C1: Ctrl+C, Esc sequences, …) would be a key of the TUI, not text.
+ * The keys the answer needs (cursor moves, Tab, Enter) are sent apart from it.
+ */
+const oneLine = (text) => text
+    .replace(/\s*[\r\n]+\s*/g, ' ')
+    .replace(/\t/g, ' ')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
+    .trim();
+/**
+ * omp's v19 form (omp 19.3.0): the ask box holds one form with several questions and opens one
+ * question at a time. The open question shows its rows (a radio `○`, a checkbox `☐`, an
+ * "Other: type your own" row), the other questions fold to their question with a mark (`○` open,
+ * `✓` answered) and their answers as pills. The questions are the form's tabs: Tab walks them, and
+ * the row behind the last question is Submit.
+ */
+const OMP_FORM_TITLE_RE = /^\s*╭─\s*Ask · (\d+) of (\d+) answered/;
+const OMP_FORM_FOLDED_RE = /^(○|✓|!) (.*)$/;
+const OMP_FORM_LABEL_RE = /^❯ (.*)$/;
+const OMP_FORM_OPTION_RE = /^(❯ | {2})([○◉☐☑]) (.*)$/;
+// an empty field is the bar alone: the box border took the space behind it
+const OMP_FORM_EDITOR_RE = /^ {2}│(?: (.*))?$/;
+// a dropdown shows its value and place: `‹ Berlin ›  1/7`
+const OMP_FORM_DROPDOWN_RE = /^‹ (.*) ›\s+(\d+)\/(\d+)$/;
+const OMP_FORM_SUBMIT_RE = /^(?:❯ )?Submit\b/;
+function parseOmpForm(lines) {
+    let start = -1;
+    for (let i = lines.length - 1; i >= 0 && start < 0; i--)
+        if (OMP_FORM_TITLE_RE.test(lines[i]))
+            start = i;
+    if (start < 0)
+        return null;
+    // the card ends at its bottom border; a card cut off by the pane ends at the next box
+    const end = lines.findIndex((l, i) => i > start && /^\s*[╰╭]/.test(l));
+    if (end < 0)
+        return null;
+    const tabs = [];
+    const options = [];
+    let open = -1;
+    let question = '';
+    let text = false;
+    let cursor = -1;
+    let submit = false;
+    /** The group's title, right above the question it opens */
+    let title = [];
+    const body = lines.slice(start + 1, end);
+    for (let i = 0; i < body.length; i++) {
+        const inner = body[i].replace(/^\s*│\s?/, '').replace(/\s*│\s*$/, '');
+        const trimmed = inner.trim();
+        if (!trimmed) {
+            title = [];
+            continue;
+        }
+        const folded = OMP_FORM_FOLDED_RE.exec(inner);
+        if (folded) {
+            tabs.push({ label: folded[2].trim(), done: folded[1] === '✓' });
+            title = [];
+            i++; // the folded question's answer row
+            continue;
+        }
+        if (OMP_FORM_SUBMIT_RE.test(trimmed)) {
+            submit = true;
+            title = [];
+            continue;
+        }
+        const row = OMP_FORM_OPTION_RE.exec(inner);
+        if (row) {
+            if (open < 0) {
+                // a radio group over its legend: the title above the rows is the question
+                question = title.join(' ');
+                open = tabs.length;
+                tabs.push({ label: question, done: false });
+            }
+            text = false;
+            const other = /^Other:\s*(.*)$/.exec(row[3]);
+            const typed = other?.[1].trim();
+            if (row[1] === '❯ ')
+                cursor = options.length;
+            options.push({
+                label: other ? 'Other' : row[3].trim(),
+                ...(typed && typed !== 'type your own' ? { description: typed } : {}),
+                role: other ? 'other' : 'option',
+                // a radio's dot is the pick so far, a box the toggle
+                ...(/[☐☑]/.test(row[2]) ? { checked: row[2] === '☑' } : row[2] === '◉' ? { selected: true } : {}),
+                number: null,
+            });
+            continue;
+        }
+        // the open question's label comes after its rows are ruled out: a row starts with the glyph
+        const label = OMP_FORM_LABEL_RE.exec(inner);
+        if (label) {
+            open = tabs.length;
+            question = label[1].trim();
+            tabs.push({ label: question, done: false });
+            text = false;
+            title = [];
+            continue;
+        }
+        const editor = OMP_FORM_EDITOR_RE.exec(inner);
+        if (editor) {
+            if (open < 0) {
+                question = title.join(' ');
+                open = tabs.length;
+                tabs.push({ label: question, done: false });
+            }
+            const dropdown = OMP_FORM_DROPDOWN_RE.exec(editor[1]?.trim() ?? '');
+            if (dropdown) {
+                // the other values are not on the screen: ←/→ step through them
+                options.push({
+                    label: question,
+                    role: 'dropdown',
+                    number: null,
+                    dropdown: { value: dropdown[1].trim(), at: Number(dropdown[2]), of: Number(dropdown[3]) },
+                });
+                cursor = options.length - 1;
+            }
+            else if (!text && !editor[1]?.includes('‹')) {
+                text = true;
+                options.push({ label: question, role: 'text', number: null });
+                cursor = options.length - 1;
+            }
+            title = [];
+            continue;
+        }
+        if (/^ {4}\S/.test(inner) && options.length) {
+            // a long option label wraps under itself
+            const last = options[options.length - 1];
+            last.label = `${last.label} ${trimmed}`;
+            continue;
+        }
+        title.push(trimmed);
+    }
+    if (!tabs.length)
+        return null;
+    const multi = options.some((o) => o.checked !== undefined);
+    if (submit)
+        options.push({ label: 'Submit', role: 'submit', number: null });
+    return {
+        kind: 'question',
+        harness: 'omp',
+        tabs,
+        tab: open,
+        groups: [],
+        title: '',
+        detail: '',
+        // a text question carries its label on the row itself
+        question: text ? '' : question,
+        multi,
+        options,
+        cursor: cursor < 0 ? 0 : cursor,
+    };
+}
+/** omp's form: the questions are tabs, Tab walks them (Shift+Tab back) */
+function formTabKeys(dialog, to) {
+    const count = dialog.tabs.length;
+    const from = dialog.tab;
+    if (to < 0 || to >= count || to === from)
+        return '';
+    // the Submit row has the focus: Shift+Tab walks back into the questions
+    if (from < 0)
+        return SHIFT_TAB.repeat(count - to);
+    const steps = to - from;
+    return steps > 0 ? TAB_KEY.repeat(steps) : SHIFT_TAB.repeat(-steps);
+}
+/**
+ * What to send to the terminal to give `answer` to `dialog`, from where its cursor is: key
+ * sequences (cursor moves, Tab, Enter) and literal text in separate chunks, in order. Text is
+ * stripped of terminal control characters and never shares a chunk with keys.
+ */
 export function dialogKeys(dialog, answer) {
+    const chunks = (...parts) => parts.filter(Boolean);
+    const form = dialog.harness === 'omp' && dialog.tabs.length > 0;
     if (answer.type === 'tab' || answer.type === 'step') {
+        if (form)
+            return chunks(formTabKeys(dialog, answer.type === 'step' ? dialog.tab + answer.by : answer.tab));
         if (dialog.harness !== 'claude' || dialog.tabs.length === 0)
-            return '';
+            return [];
         // ←/→ from the first row: on the free-text row they would move the text cursor instead
         const home = move(dialog.cursor, 0);
         if (answer.type === 'step')
-            return home + (answer.by < 0 ? LEFT : RIGHT);
+            return chunks(home + (answer.by < 0 ? LEFT : RIGHT));
         if (answer.tab < 0 || answer.tab > dialog.tabs.length || answer.tab === dialog.tab)
-            return '';
+            return [];
         // Unknown step: back to the first tab (← stops there), then forward
         const from = dialog.tab >= 0 ? dialog.tab : 0;
         const reset = dialog.tab >= 0 ? '' : LEFT.repeat(dialog.tabs.length);
-        return home + reset + (answer.tab < from ? LEFT : RIGHT).repeat(Math.abs(answer.tab - from));
+        return chunks(home + reset + (answer.tab < from ? LEFT : RIGHT).repeat(Math.abs(answer.tab - from)));
     }
     const option = dialog.options[answer.row];
     if (!option)
-        return '';
+        return [];
+    if (answer.type === 'dropdownTo') {
+        const at = option.dropdown?.at;
+        const of = option.dropdown?.of ?? 0;
+        if (at === undefined || answer.to < 1 || answer.to > of || answer.to === at)
+            return [];
+        // the arrows do not wrap: one write of as many steps as the value is away
+        return [(answer.to < at ? LEFT : RIGHT).repeat(Math.abs(answer.to - at))];
+    }
+    if (answer.type === 'dropdown')
+        return option.role === 'dropdown' ? [answer.by < 0 ? LEFT : RIGHT] : [];
     const to = move(dialog.cursor, answer.row);
     if (answer.type === 'text') {
         const text = oneLine(answer.text);
         if (option.role === 'deny')
-            return `${to}\t${text}\r`;
+            return chunks(`${to}\t`, text, '\r');
+        // the form's text field holds the focus: the text goes right into it
+        if (option.role === 'text')
+            return chunks(text, '\r');
         // Claude's multi select checks the typed row itself and waits for Next/Submit
-        return dialog.harness === 'claude' && dialog.multi ? `${to}${text}` : `${to}${text}\r`;
+        return dialog.harness === 'claude' && dialog.multi
+            ? chunks(to, text)
+            : chunks(to, text, '\r');
     }
-    if (option.role === 'submit')
-        return `${to}\r`;
+    // the dropdown's value on screen is the pick
+    if (option.role === 'dropdown')
+        return ['\r'];
+    if (option.role === 'submit') {
+        if (form) {
+            // Submit sits behind the last question: Tab there, then Enter
+            if (dialog.tab < 0)
+                return ['\r'];
+            return chunks(TAB_KEY.repeat(dialog.tabs.length - dialog.tab), '\r');
+        }
+        return chunks(to, '\r');
+    }
     if (dialog.harness === 'claude' && option.number !== null)
-        return String(option.number);
+        return [String(option.number)];
     // omp: Space toggles a checkbox, Enter picks a radio and moves to the next question
-    return option.checked !== undefined ? `${to} ` : `${to}\r`;
+    return chunks(to, option.checked !== undefined ? ' ' : '\r');
 }

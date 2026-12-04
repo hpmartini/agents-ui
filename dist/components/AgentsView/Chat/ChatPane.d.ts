@@ -1,18 +1,8 @@
 import React from 'react';
 import { type AgentSession } from '../../../types';
 import { type ChatSubmitKey } from '../../../utils/chatEvents';
+import type { AgentRowAction } from '../AgentList';
 import { type StatusTask } from './ChatThreads';
-/** Main chat beside the panel: answer footers, model chip and the host's usage bars fit uncut */
-export declare const CHAT_MAIN_MIN = 460;
-/**
- * Threads panel beside the main chat, which keeps CHAT_MAIN_MIN; a pane too narrow for both
- * (splits) gets the panel as a drawer over the chat, up to the pane's width. 0: not measured yet.
- */
-export declare function threadsLayout(row: number): {
-    overlay: boolean;
-    min: number;
-    max: number;
-};
 interface ChatPaneProps {
     /** Terminal pane whose agent this view shows; input is typed into its PTY */
     pane: AgentSession;
@@ -43,6 +33,13 @@ interface ChatPaneProps {
     handoffResetTokens?: number;
     /** Host view over the chat body (`host.renderPaneView`) */
     paneView?: React.ReactNode;
+    /** Closes that host view through the host (`host.closePaneView`), so its toggle follows */
+    onClosePaneView?: () => void;
+    /**
+     * Counts the user's explicit asks to see this pane's question (a click on its Needs-you row, the
+     * N key): each one opens the tab that owns the question, also after a manual choice of tab
+     */
+    revealSeq?: number;
     /**
      * Details of one report task from the host (`host.renderPaneView` with `statusTask`), shown in
      * the maximised threads panel; null when the host has no Status view
@@ -50,6 +47,11 @@ interface ChatPaneProps {
     renderStatus?: (task: StatusTask, onClose: () => void) => React.ReactNode;
     /** Linked PRs, issues and running servers (same items as a terminal pane's header) */
     meta?: React.ReactNode;
+    /**
+     * The row's context-menu actions: a failed agent's card offers the ones that help after a failure
+     * (respawn, open a terminal in its folder). Absent: only the log
+     */
+    rowActions?: AgentRowAction[];
 }
 /**
  * UI view of an agent pane (#189): renders the agent's transcript and types into the pane's

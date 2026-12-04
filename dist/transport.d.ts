@@ -285,6 +285,15 @@ export interface AgentsTransport {
             stopped: number;
         }>;
         /**
+         * Takes a message the agent still holds (`AgentSession.held`) back. `ok: false` carries the
+         * reason in `state` (`in-flight`, `already-delivered`, `not-found`, `forbidden`). Absent: the
+         * held bubbles offer no Withdraw button.
+         */
+        withdrawHeld?: (id: string) => Promise<{
+            ok: boolean;
+            state: string;
+        }>;
+        /**
          * Handoff + Reset: the agent writes a handoff, the pane is reset (/clear, /new) and continues.
          * Rejects with a readable message (unsupported harness, a job already running). All three
          * absent: the pane offers no such action.

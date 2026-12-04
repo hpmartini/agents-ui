@@ -1,0 +1,25 @@
+ Update Available
+ New version 19.4.1 is available. Run: omp update
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Connected to MCP server: api-anything.
+
+
+ Use your ask tool exactly once: one <form> with five questions. 1) a radio group named farbe with
+ legend "Welche Farbe?" and options Rot, Blau. 2) a radio group named ziel with legend "Wohin?" and
+ options Staging, Prod. 3) a checkbox group named tools with legend "Welche Tools?" and options
+ Git, Bun, Node. 4) a radio group named dauer with legend "Wie lange?" and options 7 Tage, 30 Tage.
+ 5) a text input named notiz with label "Notiz?" and placeholder "optional". Then echo my answer.
+ Nothing else.
+
+╭─ Ask · 1 of 2 answered ────────────────────────────────────────────────────────────────────────╮
+│ ❯ Ort?                                                                                         │
+│   │ ‹ Muenchen ›  3/7                                                                          │
+│                                                                                                │
+│ ○ Notiz?                                                                                       │
+│   type your answer                                                                             │
+│                                                                                                │
+│   Submit                                                                                       │
+╰────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ⎋ Asking location and note

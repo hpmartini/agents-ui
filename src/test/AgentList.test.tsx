@@ -130,7 +130,7 @@ describe('AgentList harness badge (#195, AC-6)', () => {
     expect(within(card()).queryByLabelText(/Harness:/)).toBeNull();
   });
 });
-// The details chevron (or its spacer) comes first, then the glyph column
+// The details chevron (or its spacer) comes first, then the column with the name, the state and the pills
 const leftColumn = () => card().children[1] as HTMLElement;
 
 describe('AgentList workflow card (#159, AC-3)', () => {
@@ -159,11 +159,10 @@ describe('AgentList workflow card (#159, AC-3)', () => {
     expect(card().querySelector('[data-card-details]')).toBeNull();
   });
 
-  it('a local agent keeps its full name and a narrow left column', () => {
+  it('a local agent keeps its full name', () => {
     renderList(session({ name: 'package.json build install' }));
     expect(within(card()).getByText('package.json build install')).toBeTruthy();
     expect(within(leftColumn()).queryAllByRole('button')).toHaveLength(0);
-    expect(leftColumn().className).toContain('w-4');
   });
 });
 
@@ -219,7 +218,9 @@ describe('AgentList card fields (#159, AC-7)', () => {
       ...opts,
       cardFields: { ...DEFAULT_AGENT_CARD_FIELDS, issue: 'title', branch: 'details' },
     });
-    expect(within(leftColumn()).queryByText('#159')).toBeNull();
+    // The issue pill left the state line for the title row (#rd-rail)
+    const stateLine = leftColumn().children[1] as HTMLElement;
+    expect(within(stateLine).queryByText('#159')).toBeNull();
     const titleRow = within(card()).getByText('x').parentElement as HTMLElement;
     expect(within(titleRow).getByText('#159')).toBeTruthy();
     const details = card().querySelector('[data-card-details]') as HTMLElement;
@@ -238,7 +239,7 @@ describe('AgentList card details chevron', () => {
         {
           type: 'session',
           session: s,
-          group: { key: 'g', title: 'Group', sessions: [s], hidden: 0 },
+          group: { key: 'g', title: 'Group', sessions: [s], hidden: [] },
         } as unknown as NavItem,
       ],
       selectedIndex: -1,
@@ -285,7 +286,7 @@ describe('AgentList card details chevron', () => {
 describe('AgentList card highlights (#210)', () => {
   // a = shown in the workspace, b = attached in a tab, c = neither
   const sessions = ['a', 'b', 'c'].map((id) => session({ id, name: `agent ${id}` }));
-  const group = { key: 'g', title: 'Group', sessions, hidden: 0 } as unknown as SessionGroup;
+  const group = { key: 'g', title: 'Group', sessions, hidden: [] } as unknown as SessionGroup;
   const items = sessions.map((s) => ({ type: 'session', session: s, group }) as NavItem);
 
   function List({

@@ -97,6 +97,56 @@ describe('QuestionCard', () => {
     expect(onAnswer).toHaveBeenCalledWith({ type: 'pick', row: 7 });
   });
 
+  it('omp v19 form: the questions are tabs, the open one has its rows', () => {
+    const onAnswer = card('omp-ask-v19');
+    const tabs = within(screen.getByRole('group', { name: 'Questions' }));
+    expect(tabs.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Welche Farbe?',
+      'Wohin?',
+      'Welche Tools?',
+      'Wie lange?',
+      'Notiz?',
+    ]);
+    // the open question shows its rows
+    fireEvent.click(screen.getByRole('button', { name: /^Rot/ }));
+    expect(onAnswer).toHaveBeenCalledWith({ type: 'pick', row: 0 });
+    // the other questions are tabs to jump to
+    fireEvent.click(tabs.getByRole('button', { name: 'Wohin?' }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ type: 'tab', tab: 1 });
+    // Submit sits behind the last question
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ type: 'pick', row: 3 });
+  });
+
+  it('omp v19 form: a text question is a free-text row', () => {
+    const onAnswer = card('omp-ask-v19-text');
+    fireEvent.change(screen.getByLabelText('Notiz?'), { target: { value: 'bald' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(onAnswer).toHaveBeenCalledWith({ type: 'text', row: 0, text: 'bald' });
+  });
+
+  it('omp v19 form: a dropdown shows its value, steps through the values and says where the list is', () => {
+    const onAnswer = card('omp-ask-v19-dropdown-mid');
+    expect(screen.getAllByText('Ort?').length).toBeGreaterThan(0);
+    expect(screen.getByText('Muenchen')).toBeTruthy();
+    expect(screen.getByText('3 / 7')).toBeTruthy();
+    // the other values are only in the terminal
+    expect(screen.getByText(/list is only in the terminal/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next value' }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ type: 'dropdown', row: 0, by: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Previous value' }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ type: 'dropdown', row: 0, by: -1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Use this value' }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ type: 'pick', row: 0 });
+  });
+
+  it('a dropdown does not step past its first value', () => {
+    card('omp-ask-v19-dropdown');
+    expect(
+      (screen.getByRole('button', { name: 'Previous value' }) as HTMLButtonElement).disabled
+    ).toBe(true);
+  });
+
   it('omp radio: the picked option shows as pressed', () => {
     const d = dialog('omp-ask-radio');
     d.options[1].selected = true;
@@ -121,5 +171,32 @@ describe('QuestionCard', () => {
     expect(screen.getByText(/Answer sent/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Prod/ }));
     expect(onAnswer).not.toHaveBeenCalled();
+  });
+});
+
+describe('QuestionCard: omp dropdown with the options known (M5)', () => {
+  const CITIES = ['Berlin', 'Hamburg', 'Muenchen', 'Koeln', 'Frankfurt', 'Stuttgart', 'Dresden'];
+
+  it('seven options: a search field, a pick steps to it', () => {
+    const onAnswer = vi.fn();
+    render(
+      <QuestionCard
+        dialog={dialog('omp-ask-v19-dropdown-mid')}
+        onAnswer={onAnswer}
+        dropdownOptions={[{ label: 'Ort?', options: CITIES }]}
+      />
+    );
+    fireEvent.click(document.querySelector('[aria-haspopup]') as HTMLElement);
+    fireEvent.change(screen.getByRole('combobox', { name: /Search/ }), { target: { value: 'dres' } });
+    fireEvent.click(screen.getByRole('option', { hidden: true }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ type: 'dropdownTo', row: 0, to: 7 });
+  });
+
+  it('an answer the pane rejected stays in the text field', () => {
+    const onAnswer = vi.fn(() => false);
+    render(<QuestionCard dialog={dialog('omp-ask-v19-text')} onAnswer={onAnswer} />);
+    fireEvent.change(screen.getByLabelText('Notiz?'), { target: { value: 'bald' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect((screen.getByLabelText('Notiz?') as HTMLInputElement).value).toBe('bald');
   });
 });

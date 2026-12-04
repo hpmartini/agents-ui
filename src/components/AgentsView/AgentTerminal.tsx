@@ -831,10 +831,10 @@ export const AgentTerminal: React.FC<AgentTerminalProps> = ({
         {!solo && (
           <>
             <span
-              className={`${glyph.className} shrink-0 ${glyph.animate ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+              className={`${glyph.className} shrink-0 ${glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}`}
               title={glyph.label}
             >
-              {glyph.glyph}
+              <glyph.Icon size={12} aria-hidden="true" />
             </span>
             <span className="font-medium text-gray-200 truncate min-w-0">{session.name}</span>
             <span className="text-gray-500 font-mono truncate min-w-0 hidden xl:inline">

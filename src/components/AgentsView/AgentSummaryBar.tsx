@@ -28,6 +28,7 @@ interface AgentSummaryBarProps {
   counts: {
     awaitingInput: number;
     working: number;
+    waiting: number;
     completed: number;
     failed: number;
     cacheExpiring: number;
@@ -91,25 +92,26 @@ export const AgentSummaryBar: React.FC<AgentSummaryBarProps> = ({
           aria-label={t.supervisorMismatch}
         />
       )}
-      {counts.awaitingInput > 0 ? (
+      {/* Counters without a number stay away (#rd-rail); the filter chips keep a filter reachable */}
+      {counts.awaitingInput > 0 && (
         <button
           onClick={() => onToggle('needs-input')}
           aria-pressed={active.has('needs-input')}
           title={t.awaitingInputFilterTitle}
-          className={`px-1.5 py-0.5 rounded font-semibold tabular-nums bg-yellow-500/15 text-yellow-300 hover:bg-yellow-500/25 ${
-            active.has('needs-input') ? 'ring-1 ring-inset ring-yellow-500/60' : ''
+          className={`px-1.5 py-0.5 rounded font-semibold tabular-nums bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 ${
+            active.has('needs-input') ? 'ring-1 ring-inset ring-amber-500/60' : ''
           }`}
         >
           {counts.awaitingInput} {t.awaitingInput}
         </button>
-      ) : (
-        toggle('needs-input', 0, t.awaitingInput, '')
       )}
-      {toggle('working', counts.working, t.workingCount, 'text-orange-300')}
-      {toggle('completed', counts.completed, t.completedCount, 'text-emerald-300')}
-      {toggle('cache-expiring', counts.cacheExpiring, t.cacheExpiringCount, 'text-amber-300')}
-      {(counts.failed > 0 || active.has('failed')) &&
-        toggle('failed', counts.failed, t.failedCount, 'text-red-300')}
+      {counts.working > 0 && toggle('working', counts.working, t.workingCount, 'text-sky-300')}
+      {counts.waiting > 0 && toggle('waiting', counts.waiting, t.waitingCount, 'text-sky-300')}
+      {counts.completed > 0 &&
+        toggle('completed', counts.completed, t.completedCount, 'text-emerald-300')}
+      {counts.cacheExpiring > 0 &&
+        toggle('cache-expiring', counts.cacheExpiring, t.cacheExpiringCount, 'text-amber-300')}
+      {counts.failed > 0 && toggle('failed', counts.failed, t.failedCount, 'text-red-300')}
       {onOpenPrs && onOpenServers && (
         <>
           <span className="text-gray-500 px-1" aria-hidden="true">
@@ -330,7 +332,7 @@ export const AgentFilterBar: React.FC<AgentFilterBarProps> = ({
   return (
     <div ref={barRef} className="px-3 py-2 border-b border-gray-800 space-y-1.5 shrink-0">
       {/* relative: the search panel spans the whole row */}
-      <div className="relative flex items-center gap-1 text-xs">
+      <div className="relative flex flex-wrap items-center gap-x-1 gap-y-1 text-xs">
         {leading}
         <Choice<AgentSortKey>
           label={t.sortAgents}
@@ -400,7 +402,7 @@ export const AgentFilterBar: React.FC<AgentFilterBarProps> = ({
         {trailing}
         <span className="flex-1" />
         <span className="shrink-0 text-gray-500 tabular-nums whitespace-nowrap" aria-live="polite">
-          {filtered ? t.shownOf(shown, total) : t.agentCount(total)}
+          {filtered && t.shownOf(shown, total)}
         </span>
         {filtered && (
           <button

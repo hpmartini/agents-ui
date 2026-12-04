@@ -118,7 +118,36 @@ const firstText = (a) => {
 };
 /** A sender id of the header (often shortened) names this linked agent */
 const MIN_ID = 8;
-const sameAgent = (linked, sender) => sender.length >= MIN_ID && (linked === sender || linked.startsWith(sender));
+/**
+ * The id of an agent without its harness prefix: `omp-<uuid>` and `<uuid>` name the same agent,
+ * so a lookup that compares one form against the other finds nothing
+ */
+export const agentKey = (id) => id.replace(/^omp-/, '');
+/**
+ * Do both ids name the same agent (either form; a shortened sender matches a prefix)? The same
+ * id in both forms is the same agent, however short it is; a prefix needs enough characters
+ */
+const sameAgent = (linked, sender) => {
+    const key = agentKey(sender);
+    const other = agentKey(linked);
+    return other === key || (sender.length >= MIN_ID && other.startsWith(key));
+};
+/**
+ * Does the answer carry anything to show? Its text, a tool step (the pills and steps read it), a
+ * failure, or the mark of a turn that is still writing. Only a turn with none of these is dropped:
+ * it would be an empty bubble (the host writes no entry for it either).
+ */
+const answerHasContent = (a, tags) => a.parts.some((p) => p.streaming || p.blocks.some((b) => b?.type === 'tool' || b?.type === 'thinking')) ||
+    stripTag(answerText(a), tags).trim() !== '' ||
+    (a.result !== null && !a.result.ok);
+const NO_TAGS = new Set();
+/**
+ * A reply the user reads: text without the routing tag (the renderer strips it), a failure, or a
+ * turn still writing; tool steps and thinking alone are none
+ */
+const isReply = (a, tags) => a.parts.some((p) => p.streaming) ||
+    stripTag(answerText(a), tags).trim() !== '' ||
+    (a.result !== null && !a.result.ok);
 /** Thread of one chat item, null when it stays in the main chat */
 export function threadOf(item, threads) {
     const byTag = (text) => {
@@ -209,6 +238,7 @@ complete = false,
 olderTs, 
 /** The orchestrator's tidy-up layer: decides before every other rule */
 overrides) {
+    const threadOfItem = new Map();
     const byThread = new Map();
     const main = [];
     const markers = new Map();
@@ -224,12 +254,14 @@ overrides) {
     const known = new Set(threads.map((t) => t.id));
     const target = (id) => id && threadTarget(id, threads, overrides);
     const commands = commandTurns(items, threads, complete, olderTs);
+    const tags = new Set(threads.map((t) => t.tag));
     let prev = null;
     for (const item of items) {
         // An answer without a tag (orchestrators started before the tag rule, tool steps only) is the
         // turn of the thread message before it; a tag of its own, known or not, decides instead
         const untagged = item.kind === 'answer' && !firstText(item).startsWith(TAG_START);
         // closed threads too: closing must not move their answers back into the main chat
+        // the turn of a peer message is its thread: the orchestrator answers the worker there
         const turn = prev;
         // a tidy-up move wins; one to a thread this list does not know falls back to the rules
         const moved = overrides?.entries[entryKey(item)];
@@ -245,6 +277,12 @@ overrides) {
                             ? (target(threadOf(item, threads)) ?? turn)
                             : target(threadOf(item, threads));
         prev = id;
+        threadOfItem.set(item, id);
+        // an answer with nothing to show belongs to no chat (the host writes no entry for it either).
+        // The turn still moves on: the answer after it keeps the thread. Tool steps and failures stay:
+        // the pills and the failure mark read them (the card draws no bubble for a turn without text)
+        if (item.kind === 'answer' && !answerHasContent(item, tags))
+            continue;
         if (id) {
             byThread.set(id, [...(byThread.get(id) ?? []), item]);
             const m = marker(id);
@@ -260,8 +298,79 @@ overrides) {
     }
     for (const [id, m] of markers)
         m.count = byThread.get(id)?.length ?? 0;
-    return { main, byThread };
+    return { main, byThread, threadOfItem };
 }
 /** Answers and worker messages of a thread after `readAt`; own prompts never count */
-export const unreadCount = (items, readAt) => items.filter((i) => (i.kind === 'answer' || (i.kind === 'user' && agentMessage(i.text))) &&
+export const unreadCount = (items, readAt, tags = NO_TAGS) => items.filter((i) => ((i.kind === 'answer' && isReply(i, tags)) || (i.kind === 'user' && agentMessage(i.text))) &&
     (itemTime(i) ?? 0) > readAt).length;
+/**
+ * The time of the newest own message of a thread that no answer follows: the orchestrator asked
+ * and nobody answered. A message of another agent is no own message; a prompt that is not sent
+ * yet asks nothing. Null when every own message has an answer after it.
+ */
+export function noAnswerSince(items, tags = NO_TAGS) {
+    let asked = -1;
+    let askedAt = null;
+    let answered = -1;
+    items.forEach((item, i) => {
+        if (item.kind === 'answer' && isReply(item, tags))
+            answered = i;
+        else if (item.kind === 'user' && !agentMessage(item.text) && item.ts !== undefined) {
+            asked = i;
+            askedAt = item.ts;
+        }
+    });
+    return asked > answered ? askedAt : null;
+}
+/**
+ * What a thread needs from the user: a question first, then the queued messages, then the working
+ * turn, then an own message no answer follows, then an answer that was not read yet
+ */
+export function threadNeed(input) {
+    if (input.questionHere)
+        return 'question';
+    if (input.queued > 0)
+        return 'queued';
+    // a running turn of the thread means the own message is being answered
+    if (input.workingHere)
+        return 'working';
+    if (noAnswerSince(input.items, input.tags) !== null)
+        return 'no-answer';
+    const readAt = input.readAt;
+    if (readAt === undefined || readAt === null)
+        return null;
+    const unread = input.items.some((item) => item.kind === 'answer' && isReply(item, input.tags ?? NO_TAGS) && (itemTime(item) ?? 0) > readAt);
+    return unread ? 'unread' : null;
+}
+/**
+ * The threads the tabs show: the open ones, minus the ones the host named and nobody used (no
+ * message, no request, no agent, not opened from an answer, no held message, not the open tab).
+ * The order of the list stays.
+ */
+export function visibleThreadTabs(threads, byThread, keep) {
+    return threads.filter((t) => !t.closed &&
+        !(t.autoName === true &&
+            !byThread.get(t.id)?.length &&
+            !t.origin?.text &&
+            !t.agents.length &&
+            !t.parentKey &&
+            t.createdBy !== 'user' &&
+            keep?.active !== t.id &&
+            !keep?.held?.get(t.id)?.length));
+}
+/**
+ * The held messages of every tab, resolved like the delivered message: the sender header
+ * (`[from agent … via orkumo send]`) comes first and the thread tag after it; a bound sender's
+ * message without a tag goes to its thread; merged threads route to the one that survives. The
+ * rest goes to the main chat.
+ */
+export function heldByThread(held, threads, overrides) {
+    const map = new Map();
+    held.forEach((message, i) => {
+        const at = message.createdAt ? Date.parse(message.createdAt) : NaN;
+        const found = threadOf({ kind: 'user', key: `held-${i}`, text: message.text, ...(Number.isNaN(at) ? {} : { ts: at }) }, threads);
+        const id = found ? threadTarget(found, threads, overrides) : 'main';
+        map.set(id, [...(map.get(id) ?? []), message]);
+    });
+    return map;
+}

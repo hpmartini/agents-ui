@@ -9,7 +9,7 @@ import React from 'react';
 /** At most this many options render as pills */
 export declare const CHOICE_PILL_MAX = 3;
 /** More options than this get a search field in the menu */
-export declare const CHOICE_SEARCH_THRESHOLD = 7;
+export declare const CHOICE_SEARCH_THRESHOLD = 5;
 export type ChoiceMode = 'pills' | 'menu' | 'search';
 /** The rendering for `count` options; an "any"/"all" option counts like every other */
 export declare const choiceMode: (count: number) => ChoiceMode;

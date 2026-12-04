@@ -74,7 +74,7 @@ const host = orkumoHost({
 
 const MODES: { grouping: AgentGrouping; group: RegExp }[] = [
   { grouping: 'project', group: /alpha$/ },
-  { grouping: 'state', group: /^Working$/ },
+  { grouping: 'state', group: /^Running$/ },
   { grouping: 'directory', group: /alpha$/ },
 ];
 

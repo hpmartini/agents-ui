@@ -14,7 +14,7 @@ import { RailSwitch } from './RailSwitch';
 import { RailOutletContext } from './railOutlet';
 import { confirmDelete } from '../../utils/agentDelete';
 import { parseDispatchInput, parseFilter, applySessionFilter, isUntrustedWorkspaceError, } from '../../utils/agentInput';
-import { agentFolder, groupSessions, railItems, documentTitle, applyQuickFilters, applyTextQuery, applyLinkFilter, collectLinkEntries, sessionsInContext, matchesQuickFilter, mergeServers, collectPullRequests, summarizeContext, formatModelName, groupRepoSlug, DEFAULT_SORT, QUICK_FILTERS, SORT_OPTIONS, harnessLabel, HARNESSES, sessionHarness, withBranchPullRequests, sessionsWithBranchPullRequests, terminalResumeArgs, UI_VIEW_HARNESSES, HARNESS_MODEL_FLAG, isOmpStoreSession, withOrchestratorSessions, isOrchestrator, orchestratorKey, withoutOrchestrator, orchestratorRole, withoutOrchestratorRole, ORCHESTRATORS_GROUP_KEY, } from '../../utils/agentSessions';
+import { agentFolder, groupSessions, railItems, documentTitle, applyQuickFilters, applyTextQuery, applyLinkFilter, collectLinkEntries, sessionsInContext, matchesQuickFilter, mergeServers, collectPullRequests, summarizeContext, formatModelName, groupRepoSlug, DEFAULT_SORT, QUICK_FILTERS, SORT_OPTIONS, harnessLabel, HARNESSES, sessionHarness, withBranchPullRequests, sessionsWithBranchPullRequests, terminalResumeArgs, UI_VIEW_HARNESSES, HARNESS_MODEL_FLAG, isOmpStoreSession, withOrchestratorSessions, isOrchestrator, orchestratorKey, withoutOrchestrator, orchestratorRole, withoutOrchestratorRole, ORCHESTRATORS_GROUP_KEY, nextNeedsYouSession, groupsOf, } from '../../utils/agentSessions';
 import { AgentList } from './AgentList';
 import { FoldButtons, GROUP_MODES, GroupingPicker, ProjectsSection, } from './ProjectsRail';
 import { NewTaskButton } from './NewTaskButton';
@@ -35,7 +35,7 @@ import { useLabels } from '../../labels';
 import { collapseCopies, openPlan, resumeMakesCopy, transcriptHolder, } from '../../utils/sessionCopies';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { AgentSettingsPanel } from './AgentSettingsPanel';
-import { composerStartCwd, issueDraftToTask, promptWithAttachments, taskToIssueDraft, } from '../../utils/composer';
+import { composerStartCwd, railTargetCwd, issueDraftToTask, promptWithAttachments, taskToIssueDraft, } from '../../utils/composer';
 import { DirectoryPicker } from './DirectoryPicker';
 import { MAIN_AGENT_EVENT, MainAgentDialog } from './MainAgentDialog';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -86,6 +86,25 @@ export function isNewTaskKey(e) {
     if (e.code !== 'KeyN' || e.altKey || e.shiftKey)
         return false;
     return isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey && !isInsideTerminal(e.target);
+}
+/**
+ * The next agent that needs you: the plain N key (#rd-rail). It stays out of text fields, selects,
+ * editable elements and terminals, where the key types.
+ */
+export function isNextNeedsYouKey(e) {
+    if (e.key !== 'n' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
+        return false;
+    const el = e.target;
+    if (!el)
+        return true;
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
+        return false;
+    if (el.isContentEditable === true)
+        return false;
+    const editable = el.getAttribute('contenteditable');
+    if (editable === '' || editable === 'true')
+        return false;
+    return !isInsideTerminal(el);
 }
 /**
  * Hands a briefing to a running agent: replied to a background job, typed into a pane; false
@@ -359,19 +378,24 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     const rail = useRailPreferences(settings.grouping, contextId);
     const { arrange, toggleCollapsed, moveGroup, moveSession, toggleFavoriteGroup, toggleFavoriteSession, favoriteGroups, } = rail;
     const collapsed = useMemo(() => (filterActive ? new Set() : rail.collapsed), [rail.collapsed, filterActive]);
-    const groups = useMemo(() => 
-    // Orchestrators stay pinned above everything, favorites included
-    withOrchestratorSessions(arrange(groupSessions(shownSessions, settings.grouping, {
-        // Filtering for Completed means the user wants all of them, not "… N more"
-        expandedCompleted: expandedCompleted || quickFilters.has('completed'),
-        sort,
-        lookup,
-        apps,
-        // A filter asks for agents: empty fixed projects would only be in the way
-        fixedProjects: filterActive ? [] : rail.fixedProjects,
-    }), sort.key === 'manual'), settings.orchestrators
-    // Built-in groups carry their `en` title: the locale's replaces it
-    ).map((g) => (t.groupTitles[g.key] ? { ...g, title: t.groupTitles[g.key] } : g)), [
+    const groups = useMemo(() => {
+        const arranged = arrange(groupSessions(shownSessions, settings.grouping, {
+            // Filtering for Completed means the user wants all of them, not "… N more"
+            expandedCompleted: expandedCompleted || quickFilters.has('completed'),
+            sort,
+            lookup,
+            apps,
+            // A filter asks for agents: empty fixed projects would only be in the way
+            fixedProjects: filterActive ? [] : rail.fixedProjects,
+        }), sort.key === 'manual');
+        // The triage rail keeps orchestrators as ordinary rows with a tag; the other groupings pin
+        // them above everything, favorites included
+        const withOrchestrators = settings.grouping === 'state'
+            ? arranged
+            : withOrchestratorSessions(arranged, settings.orchestrators);
+        // Built-in groups carry their `en` title: the locale's replaces it
+        return withOrchestrators.map((g) => t.groupTitles[g.key] ? { ...g, title: t.groupTitles[g.key] } : g);
+    }, [
         shownSessions,
         filterActive,
         settings.grouping,
@@ -409,27 +433,29 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     const selectedSession = selectedItem?.type === 'session' ? selectedItem.session : null;
     const peekSession = peekId ? (sessions.find((s) => s.id === peekId) ?? null) : null;
     // Item that was selected when a directory was chosen explicitly: that choice beats the selection's cwd until the selection changes
-    const [cwdPickedFor, setCwdPickedFor] = useState(null);
+    const [cwdPick, setCwdPick] = useState(null);
     const selectedItemKey = selectedItem ? itemKey(selectedItem) : null;
     const pickDispatchCwd = useCallback((cwd) => {
         setDispatchCwd(cwd);
-        setCwdPickedFor(selectedItemKey);
+        setCwdPick({ for: selectedItemKey });
     }, [selectedItemKey]);
-    const targetCwd = useMemo(() => {
-        if ((settings.grouping === 'directory' || settings.grouping === 'project') &&
-            selectedItem &&
-            cwdPickedFor !== selectedItemKey) {
-            if (selectedItem.type === 'group' && selectedItem.group.cwd)
-                return selectedItem.group.cwd;
-            if (selectedItem.type === 'session')
-                return selectedItem.session.cwd;
-        }
-        return dispatchCwd || settings.scopeCwd || defaultCwd;
-    }, [
+    // The state grouping has no directory in its group headers: the first agent names the start (#rd-rail)
+    const firstRailSession = items.find((item) => item.type === 'session');
+    const firstSessionCwd = firstRailSession?.type === 'session' ? firstRailSession.session.cwd : null;
+    const pickedForSelection = cwdPick !== null && cwdPick.for === selectedItemKey;
+    const targetCwd = useMemo(() => railTargetCwd({
+        selected: selectedItem,
+        pickedForSelection,
+        dispatchCwd,
+        firstSessionCwd,
+        stateGrouping: settings.grouping === 'state',
+        scopeCwd: settings.scopeCwd,
+        defaultCwd,
+    }), [
         settings.grouping,
+        firstSessionCwd,
         selectedItem,
-        selectedItemKey,
-        cwdPickedFor,
+        pickedForSelection,
         dispatchCwd,
         settings.scopeCwd,
         defaultCwd,
@@ -902,8 +928,15 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
      * Opens a rail session the way its kind needs (rail Enter / double-click, peek's open button),
      * in the preferred view ("Open agents in": UI view or terminal). Either view is the same process.
      */
+    // The pane may sit on another tab than its question: opening the session by hand (rail click,
+    // Enter, the N key) is the user's ask to see it
+    const [reveal, setReveal] = useState(null);
     const openSession = useCallback((session) => {
         const plan = openPlan(session, allPanes, openIdSet, targets);
+        if (plan.type === 'focus' || plan.type === 'reattach' || plan.type === 'attach') {
+            const paneId = plan.type === 'attach' ? session.id : plan.paneId;
+            setReveal((r) => ({ paneId, seq: (r?.seq ?? 0) + 1 }));
+        }
         // A Claude app session runs on claude.ai: a resume here would fork it (#236)
         if (plan.type === 'app')
             return plan.url ? openInSystemBrowser(plan.url) : undefined;
@@ -1461,6 +1494,18 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     // canStop false hides Stop; confirmStop asks first in a small dialog (`run` stops)
     const stoppable = useCallback((s) => canStop?.(s) ?? true, [canStop]);
     const [confirmingStop, setConfirmingStop] = useState(null);
+    // The next agent that needs you: the plain N key opens it like a click on its row (#rd-rail)
+    const focusNextNeedsYou = useCallback(() => {
+        const next = nextNeedsYouSession(items, selectedSession?.id ?? null);
+        if (!next)
+            return;
+        // a collapsed group hides its row: open it, the selection must be seen
+        const group = groupsOf(items).find((g) => g.sessions.includes(next) || g.hidden.includes(next));
+        if (group && collapsed.has(group.key))
+            toggleCollapsed(group.key);
+        setSelectedKey(next.id);
+        openSession(next);
+    }, [items, selectedSession, setSelectedKey, openSession, collapsed, toggleCollapsed]);
     useEffect(() => {
         if (!active)
             return;
@@ -1484,6 +1529,12 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             if (isInsideTerminal(e.target))
                 return;
             const target = e.target;
+            // The next agent that needs you: the plain N key (#rd-rail)
+            if (isNextNeedsYouKey(e)) {
+                e.preventDefault();
+                focusNextNeedsYou();
+                return;
+            }
             // Explicit type: an inferred alias would narrow `target` to never below
             const inOtherInput = isEditableTarget(target);
             const key = e.key.toLowerCase();
@@ -1588,12 +1639,6 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                     if (peekId)
                         setPeekId(null);
                     break;
-                case 'n':
-                    if (e.ctrlKey || e.metaKey || e.altKey)
-                        break;
-                    e.preventDefault();
-                    openComposer('task');
-                    break;
                 case 'F': // Shift+F: plain F is the app-wide "open favorites" shortcut
                     if (e.ctrlKey || e.metaKey || e.altKey || !selectedItem)
                         break;
@@ -1636,6 +1681,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         handleReorder,
         toggleFavoriteGroup,
         toggleFavoriteSession,
+        focusNextNeedsYou,
         moveSelection,
         activateItem,
         toggleGroup,
@@ -2286,7 +2332,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                                                     : 'text-gray-200'}`, children: hint?.text || t.dispatching })) })] }), _jsx("div", { className: active ? 'hidden' : 'flex-1 min-w-0 min-h-0 relative', children: _jsx(PullRequestsDataContext.Provider, { value: pullsData, children: _jsx(RailOutletContext.Provider, { value: outletShown ? outlet : null, children: children }) }) }), _jsxs("div", { className: `flex-1 min-w-0 min-h-0 ${active ? (narrowWorkspace ? 'flex flex-col' : 'hidden md:flex') : 'hidden'} md:flex-row overflow-hidden`, children: [_jsxs("button", { type: "button", onClick: () => setNarrowWorkspace(false), className: "md:hidden flex items-center gap-1.5 px-3 py-2 text-sm text-blue-300 border-b border-gray-800 shrink-0", children: [_jsx(ArrowLeft, { size: 16, "aria-hidden": true }), " Agents"] }), _jsx("div", { className: "flex-1 min-w-0 min-h-0", children: [...Object.entries(parked), [contextId ?? '', workspace]].map(([id, ws]) => {
                                             const live = id === (contextId ?? '');
                                             const allSessions = allPanes;
-                                            return (_jsx("div", { className: live ? 'h-full' : 'hidden', children: _jsx(AgentWorkspace, { hidden: !live, 
+                                            return (_jsx("div", { className: live ? 'h-full' : 'hidden', children: _jsx(AgentWorkspace, { hidden: !live, rowActions: rowActions, 
                                                     // A session open in the live workspace attaches there only, not twice
                                                     sessions: live ? allSessions : allSessions.filter((x) => !openIdSet.has(x.id)), workspace: ws, onActivateTab: live ? workspaceActions.activateTab : noop, onFocusPane: live ? workspaceActions.focusPane : noop, onClosePane: live ? closePane : noop, onCloseTab: live ? workspaceActions.closeTab : noop, contexts: contexts, handoffResetTokens: settings.handoffResetTokens, chatSubmitKey: settings.chatSubmitKey, chatShowSteps: settings.chatShowSteps, onToggleChatSteps: () => updateSettings({ chatShowSteps: !settings.chatShowSteps }), views: paneViews, onSetView: live ? setPaneView : noop, onMoveTab: live ? workspaceActions.moveTab : noop, onSplit: live ? workspaceActions.split : noop, onDetach: live ? workspaceActions.detach : noop, onOpenLink: live ? workspaceActions.openBrowser : undefined, onSetLayout: live ? workspaceActions.setLayout : noop, onPeek: !peekAvailable ? undefined : live ? (sid) => setPeekId(sid) : noop, focusZone: focusZone, renderPaneMeta: (pane) => {
                                                         // A harness pane started here is represented by the server row that
@@ -2294,7 +2340,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                                                         const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
                                                         return (_jsx(SessionLinks, { session: withBranchPullRequests(x, contexts[x.id]), ctx: contexts[x.id], servers: (servers.get(x.id) || []).filter((srv) => srv.running), issueKeys: issuesByAgent?.get(x.id) || [], onOpenIssue: renderIssueModal ? setIssueModalKey : undefined, onOpenPr: setPrModal }));
                                                     }, renderPaneActions: host.renderPaneActions &&
-                                                        ((pane) => host.renderPaneActions?.(paneInfo(pane))), renderPaneView: host.renderPaneView &&
+                                                        ((pane) => host.renderPaneActions?.(paneInfo(pane))), reveal: reveal, closePaneView: host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane))), renderPaneView: host.renderPaneView &&
                                                         ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status })) }) }, id));
                                         }) }), peekSession && (_jsx("div", { className: "w-[400px] xl:w-[460px] shrink-0 min-h-0", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) }))] })] })] }), peekSession && (_jsx("div", { className: "md:hidden fixed inset-0 z-40 bg-gray-950", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) })), mainAgentOpen && (_jsx(MainAgentDialog, { session: sessions.find((s) => s.kind === 'background' &&
                     s.name === settings.mainAgent.name &&

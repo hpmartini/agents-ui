@@ -174,6 +174,9 @@ export interface TerminalLabels {
   thinkingHidden: string;
   unknownAgent: string;
   messageFrom: string;
+  withdraw: string;
+  withdrawLabel: (excerpt: string) => string;
+  withdrawFailed: (state: string) => string;
   openAgent: (id: string) => string;
   attachedImage: string;
   imageRef: (path: string) => string;
@@ -199,10 +202,6 @@ export interface TerminalLabels {
   removeQuote: string;
   openThread: string;
   threads: string;
-  showThreads: string;
-  hideThreads: string;
-  hideThreadsPanel: string;
-  collapseThread: string;
   newThread: string;
   bindToTask: string;
   threadWithoutTask: string;
@@ -211,30 +210,18 @@ export interface TerminalLabels {
   threadReplies: (count: number) => string;
   inThread: string;
   unreadNew: (count: number) => string;
-  unreadCount: (count: number) => string;
   loadingThreads: string;
   threadsFailed: string;
   threadsFailedHint: string;
   tryAgain: string;
   uiViewFailed: (reason: string) => string;
-  noThreads: string;
-  noThreadsHint: string;
-  pickThread: string;
   closeThread: string;
   renameThread: string;
   threadActions: string;
   threadNameField: string;
-  closedThreads: (count: number) => string;
   reopenThread: string;
-  replyInThread: string;
-  threadPlaceholderEnter: string;
-  threadPlaceholderModEnter: string;
-  maximizeThreads: string;
-  restoreThreads: string;
-  maximizeThreadsTitle: (shortcut: string) => string;
-  restoreThreadsTitle: (shortcut: string) => string;
-  threadsSidebar: string;
-  /** H-6: the report tasks under the thread list of the maximised panel, and their details */
+  closedThreads: string;
+  /** The report tasks in the overflow menu of the tabs, and their details */
   statusList: string;
   statusOf: (title: string) => string;
   taskState: (state: string) => string;
@@ -244,8 +231,6 @@ export interface TerminalLabels {
   boundTo: (repo: string | null) => string;
   undoTidy: string;
   undoTidyTitle: string;
-  resizeThreads: string;
-  threadLog: (name: string) => string;
   /** Button over a log scrolled up while new content came in */
   newMessages: string;
   loadingThreadHistory: string;
@@ -253,12 +238,14 @@ export interface TerminalLabels {
   // ChatPane
   notConnected: string;
   questionChanged: string;
+  // QuestionCard: omp form dropdown (the screen shows its value, not its list)
+  dropdownPrevious: string;
+  dropdownNext: string;
+  dropdownUse: string;
+  dropdownNote: string;
   sendingFailed: string;
   noTerminalToReattach: string;
   statusDisconnected: string;
-  statusNeedsInput: string;
-  statusWorking: string;
-  statusReady: string;
   reattachTitle: string;
   hideStepsTitle: string;
   showStepsTitle: string;
@@ -270,6 +257,8 @@ export interface TerminalLabels {
   stopTurn: string;
   terminalViewTitle: string;
   terminalView: string;
+  /** Failure card: the terminal view holds the log of what ran */
+  showLog: string;
   startPrompts: (count: number) => string;
   startPromptsHint: string;
   chatLog: (name: string) => string;
@@ -334,6 +323,50 @@ export interface TerminalLabels {
   launchableRevealed: (path: string) => string;
   openFileFailed: (message: string) => string;
   justNow: string;
+
+  // rd-threads: thread tabs + composer target
+  tabMain: string;
+  tabWaitingForYou: string;
+  tabQueued: string;
+  tabNoAnswer: (minutes: number) => string;
+  tabNoAnswerShort: (minutes: number) => string;
+  tabWorking: string;
+  tabUnread: string;
+  allThreads: (count: number) => string;
+  toTarget: string;
+  messagePlaceholderEnter: (agent: string) => string;
+  messagePlaceholderModEnter: (agent: string) => string;
+  replyPlaceholderEnter: (thread: string) => string;
+  replyPlaceholderModEnter: (thread: string) => string;
+  waitingInThread: (thread: string) => string;
+  waitingInMain: string;
+  openThreadAction: string;
+  fromAnswerText: string;
+  noAnswerYet: (minutes: number) => string;
+  copyPathTitle: string;
+  copyModelTitle: string;
+  showMore: string;
+  showLess: string;
+
+  // rd-pills: activity pills + detail card
+  pillShell: string;
+  pillMonitor: string;
+  pillSubagent: string;
+  pillRunning: string;
+  pillWorking: string;
+  pillDone: string;
+  pillFailed: string;
+  pillStep: (count: number) => string;
+  pillElapsed: (ms: number) => string;
+  pillCommand: string;
+  pillType: string;
+  pillStarted: string;
+  pillDuration: string;
+  pillSteps: string;
+  pillResult: string;
+  pillOutput: string;
+
+  // rd-width: reading width
 }
 
 export const terminalEn: TerminalLabels = {
@@ -525,6 +558,12 @@ export const terminalEn: TerminalLabels = {
   thinkingHidden: '(not shown by the CLI)',
   unknownAgent: 'unknown agent',
   messageFrom: 'Message from',
+  withdraw: 'Withdraw',
+  withdrawLabel: (excerpt) => `Withdraw the held message: ${excerpt}`,
+  withdrawFailed: (state) =>
+    state === 'in-flight' || state === 'already-delivered'
+      ? 'Too late: the agent already has this message.'
+      : `Could not withdraw the message (${state}).`,
   openAgent: (id) => `Open agent ${id}`,
   attachedImage: 'Attached image',
   imageRef: (path) => `[Image: ${path}]`,
@@ -548,10 +587,6 @@ export const terminalEn: TerminalLabels = {
   removeQuote: 'Remove quote',
   openThread: 'Open thread',
   threads: 'Threads',
-  showThreads: 'Show threads',
-  hideThreads: 'Hide threads',
-  hideThreadsPanel: 'Hide threads panel',
-  collapseThread: 'Back to the list (thread stays open)',
   newThread: 'New thread',
   bindToTask: 'Bind to a task from the status report',
   threadWithoutTask: 'Thread without a task',
@@ -560,31 +595,18 @@ export const terminalEn: TerminalLabels = {
   threadReplies: (count) => `${count} ${count === 1 ? 'reply' : 'replies'}`,
   inThread: 'in thread',
   unreadNew: (count) => `${count} new`,
-  unreadCount: (count) => `${count} unread`,
   loadingThreads: 'Loading threads…',
   threadsFailed: 'Threads could not be loaded',
   threadsFailedHint: 'Messages still reach the orchestrator through the main chat.',
   tryAgain: 'Try again',
   uiViewFailed: (reason) =>
     `The UI view cannot read this agent's transcript (${reason}). The terminal view still works.`,
-  noThreads: 'No threads yet',
-  noThreadsHint:
-    'Open a thread from an answer, from Instruct on a status card, or bind a new one to a task.',
-  pickThread: 'Pick a thread to read it here.',
   closeThread: 'Close thread',
   renameThread: 'Rename',
   threadActions: 'Thread actions',
   threadNameField: 'Thread name (Enter saves, Esc cancels)',
-  closedThreads: (count) => `Closed (${count})`,
   reopenThread: 'Reopen',
-  replyInThread: 'Reply in thread',
-  threadPlaceholderEnter: 'Reply in thread · Enter sends · @ files',
-  threadPlaceholderModEnter: 'Reply in thread · Cmd/Ctrl+Enter sends · @ files',
-  maximizeThreads: 'Maximize threads',
-  restoreThreads: 'Restore threads',
-  maximizeThreadsTitle: (shortcut) => `Threads over the whole pane (${shortcut})`,
-  restoreThreadsTitle: (shortcut) => `Show the main chat again (Esc or ${shortcut})`,
-  threadsSidebar: 'Thread list on the left',
+  closedThreads: 'Closed',
   statusList: 'Status',
   statusOf: (title) => `Status · ${title}`,
   taskState: (state) => (state === 'waiting' ? 'waiting for you' : state),
@@ -595,20 +617,19 @@ export const terminalEn: TerminalLabels = {
   boundTo: (repo) => `Bound to status task${repo ? ` · ${repo}` : ''}`,
   undoTidy: 'Undo tidy-up',
   undoTidyTitle: 'Restore the threads as they were before the last tidy-up',
-  resizeThreads: 'Resize threads panel',
-  threadLog: (name) => `Thread ${name}`,
   newMessages: 'New messages',
   loadingThreadHistory: 'Loading earlier messages of this thread…',
 
   // ChatPane
   notConnected: 'The terminal is not connected: use Reattach above, then send again',
   questionChanged: 'The question on the agent’s screen changed: check it and answer again',
+  dropdownPrevious: 'Previous value',
+  dropdownNext: 'Next value',
+  dropdownUse: 'Use this value',
+  dropdownNote: 'The list is only in the terminal: step through the values here, or answer there.',
   sendingFailed: 'Sending failed',
   noTerminalToReattach: 'No terminal to reattach: reopen the agent',
   statusDisconnected: 'terminal disconnected',
-  statusNeedsInput: 'needs input',
-  statusWorking: 'working…',
-  statusReady: 'ready',
   reattachTitle: 'Reattach the terminal behind this view (the session keeps running)',
   hideStepsTitle: 'Hide thinking and tool calls',
   showStepsTitle: 'Show thinking and tool calls in the chat',
@@ -620,6 +641,7 @@ export const terminalEn: TerminalLabels = {
   stopTurn: 'Stop this turn',
   terminalViewTitle: 'Terminal view (same process, it keeps running)',
   terminalView: 'Terminal view',
+  showLog: 'Show log',
   startPrompts: (count) => (count === 1 ? 'Start prompt' : `${count} start prompts`),
   startPromptsHint: '(session start, after compaction or /clear)',
   chatLog: (name) => `Chat ${name}`,
@@ -685,6 +707,50 @@ export const terminalEn: TerminalLabels = {
   launchableRevealed: (path) => `Launchable file, revealed in Finder: ${path}`,
   openFileFailed: (message) => `Could not open file: ${message}`,
   justNow: 'now',
+
+  // rd-threads: thread tabs + composer target
+  tabMain: 'Main',
+  tabWaitingForYou: 'Waiting for you',
+  tabQueued: 'Queued',
+  tabNoAnswer: (minutes) => `No answer · ${minutes}m`,
+  tabNoAnswerShort: (minutes) => `${minutes}m`,
+  tabWorking: 'Working',
+  tabUnread: 'Unread',
+  allThreads: (count) => `All threads (${count})`,
+  toTarget: 'To:',
+  messagePlaceholderEnter: (agent) => `Message ${agent} · Enter sends`,
+  messagePlaceholderModEnter: (agent) => `Message ${agent} · Cmd/Ctrl+Enter sends`,
+  replyPlaceholderEnter: (thread) => `Reply in thread “${thread}” · Enter sends`,
+  replyPlaceholderModEnter: (thread) => `Reply in thread “${thread}” · Cmd/Ctrl+Enter sends`,
+  waitingInThread: (thread) => `Waiting for you in thread “${thread}”`,
+  waitingInMain: 'Waiting for you in the main chat',
+  openThreadAction: 'Open',
+  fromAnswerText: 'from the answer text',
+  noAnswerYet: (minutes) => `No answer yet · sent ${minutes}m ago`,
+  copyPathTitle: 'Copy working directory',
+  copyModelTitle: 'Copy model',
+  showMore: 'Show more',
+  showLess: 'Show less',
+
+  // rd-pills: activity pills + detail card
+  pillShell: 'Shell',
+  pillMonitor: 'Watch',
+  pillSubagent: 'Subagent',
+  pillRunning: 'running',
+  pillWorking: 'working',
+  pillDone: 'done',
+  pillFailed: 'failed',
+  pillStep: (count) => `step ${count}`,
+  pillElapsed: (ms) => `${Math.floor(ms / 60_000)}m`,
+  pillCommand: 'Command',
+  pillType: 'Type',
+  pillStarted: 'started',
+  pillDuration: 'running for',
+  pillSteps: 'Steps',
+  pillResult: 'Result',
+  pillOutput: 'Output',
+
+  // rd-width: reading width
 };
 
 export const terminalDe: TerminalLabels = {
@@ -885,6 +951,12 @@ export const terminalDe: TerminalLabels = {
   thinkingHidden: '(von der CLI nicht gezeigt)',
   unknownAgent: 'unbekannter Agent',
   messageFrom: 'Nachricht von',
+  withdraw: 'Zurückziehen',
+  withdrawLabel: (excerpt) => `Gehaltene Nachricht zurückziehen: ${excerpt}`,
+  withdrawFailed: (state) =>
+    state === 'in-flight' || state === 'already-delivered'
+      ? 'Zu spät: der Agent hat diese Nachricht schon.'
+      : `Nachricht konnte nicht zurückgezogen werden (${state}).`,
   openAgent: (id) => `Agent ${id} öffnen`,
   attachedImage: 'Angehängtes Bild',
   imageRef: (path) => `[Bild: ${path}]`,
@@ -908,10 +980,6 @@ export const terminalDe: TerminalLabels = {
   removeQuote: 'Zitat entfernen',
   openThread: 'Thread öffnen',
   threads: 'Threads',
-  showThreads: 'Threads einblenden',
-  hideThreads: 'Threads ausblenden',
-  hideThreadsPanel: 'Thread-Panel ausblenden',
-  collapseThread: 'Zurück zur Liste (Thread bleibt offen)',
   newThread: 'Neuer Thread',
   bindToTask: 'An eine Aufgabe aus dem Status-Bericht binden',
   threadWithoutTask: 'Thread ohne Aufgabe',
@@ -920,31 +988,18 @@ export const terminalDe: TerminalLabels = {
   threadReplies: (count) => `${count} ${count === 1 ? 'Antwort' : 'Antworten'}`,
   inThread: 'im Thread',
   unreadNew: (count) => `${count} neu`,
-  unreadCount: (count) => `${count} ungelesen`,
   loadingThreads: 'Threads werden geladen…',
   threadsFailed: 'Threads konnten nicht geladen werden',
   threadsFailedHint: 'Nachrichten erreichen den Orchestrator weiter über den Haupt-Chat.',
   tryAgain: 'Erneut versuchen',
   uiViewFailed: (reason) =>
     `Die UI-Ansicht kann das Transkript dieses Agents nicht lesen (${reason}). Die Terminal-Ansicht geht weiter.`,
-  noThreads: 'Noch keine Threads',
-  noThreadsHint:
-    'Thread an einer Antwort öffnen, über Instruct auf einer Status-Karte oder neu an eine Aufgabe binden.',
-  pickThread: 'Thread wählen, um ihn hier zu lesen.',
   closeThread: 'Thread schließen',
   renameThread: 'Umbenennen',
   threadActions: 'Thread-Aktionen',
   threadNameField: 'Thread-Name (Enter speichert, Esc bricht ab)',
-  closedThreads: (count) => `Geschlossen (${count})`,
   reopenThread: 'Wieder öffnen',
-  replyInThread: 'Im Thread antworten',
-  threadPlaceholderEnter: 'Im Thread antworten · Enter sendet · @ Dateien',
-  threadPlaceholderModEnter: 'Im Thread antworten · Cmd/Ctrl+Enter sendet · @ Dateien',
-  maximizeThreads: 'Threads maximieren',
-  restoreThreads: 'Threads verkleinern',
-  maximizeThreadsTitle: (shortcut) => `Threads über die ganze Pane (${shortcut})`,
-  restoreThreadsTitle: (shortcut) => `Haupt-Chat wieder zeigen (Esc oder ${shortcut})`,
-  threadsSidebar: 'Thread-Liste links',
+  closedThreads: 'Geschlossen',
   statusList: 'Status',
   statusOf: (title) => `Status · ${title}`,
   taskState: (state) =>
@@ -962,8 +1017,6 @@ export const terminalDe: TerminalLabels = {
   boundTo: (repo) => `An Status-Aufgabe gebunden${repo ? ` · ${repo}` : ''}`,
   undoTidy: 'Aufräumen rückgängig',
   undoTidyTitle: 'Threads wiederherstellen wie vor dem letzten Aufräumen',
-  resizeThreads: 'Breite des Thread-Panels ändern',
-  threadLog: (name) => `Thread ${name}`,
   newMessages: 'Neue Nachrichten',
   loadingThreadHistory: 'Frühere Nachrichten dieses Threads werden geladen…',
 
@@ -971,12 +1024,14 @@ export const terminalDe: TerminalLabels = {
   notConnected: 'Das Terminal ist nicht verbunden: oben neu verbinden, dann erneut senden',
   questionChanged:
     'Die Frage auf dem Bildschirm des Agents hat sich geändert: prüfen und erneut antworten',
+  dropdownPrevious: 'Voriger Wert',
+  dropdownNext: 'Nächster Wert',
+  dropdownUse: 'Diesen Wert nehmen',
+  dropdownNote:
+    'Die Liste steht nur im Terminal: hier durch die Werte blättern oder dort antworten.',
   sendingFailed: 'Senden fehlgeschlagen',
   noTerminalToReattach: 'Kein Terminal zum Verbinden: Agent erneut öffnen',
   statusDisconnected: 'Terminal getrennt',
-  statusNeedsInput: 'wartet auf Eingabe',
-  statusWorking: 'arbeitet…',
-  statusReady: 'bereit',
   reattachTitle: 'Terminal hinter dieser Ansicht neu verbinden (die Session läuft weiter)',
   hideStepsTitle: 'Denken und Tool-Aufrufe ausblenden',
   showStepsTitle: 'Denken und Tool-Aufrufe im Chat zeigen',
@@ -988,6 +1043,7 @@ export const terminalDe: TerminalLabels = {
   stopTurn: 'Diesen Turn stoppen',
   terminalViewTitle: 'Terminal-Ansicht (gleicher Prozess, er läuft weiter)',
   terminalView: 'Terminal-Ansicht',
+  showLog: 'Log zeigen',
   startPrompts: (count) => (count === 1 ? 'Start-Prompt' : `${count} Start-Prompts`),
   startPromptsHint: '(Session-Start, nach Kompaktierung oder /clear)',
   chatLog: (name) => `Chat ${name}`,
@@ -1054,4 +1110,48 @@ export const terminalDe: TerminalLabels = {
   launchableRevealed: (path) => `Startbare Datei, im Finder gezeigt: ${path}`,
   openFileFailed: (message) => `Datei öffnen fehlgeschlagen: ${message}`,
   justNow: 'jetzt',
+
+  // rd-threads: thread tabs + composer target
+  tabMain: 'Main',
+  tabWaitingForYou: 'Wartet auf dich',
+  tabQueued: 'In der Warteschlange',
+  tabNoAnswer: (minutes) => `Keine Antwort · ${minutes} Min.`,
+  tabNoAnswerShort: (minutes) => `${minutes} Min.`,
+  tabWorking: 'Arbeitet',
+  tabUnread: 'Ungelesen',
+  allThreads: (count) => `Alle Threads (${count})`,
+  toTarget: 'An:',
+  messagePlaceholderEnter: (agent) => `Nachricht ${agent} · Enter sendet`,
+  messagePlaceholderModEnter: (agent) => `Nachricht ${agent} · Cmd/Ctrl+Enter sendet`,
+  replyPlaceholderEnter: (thread) => `Antwort im Thread “${thread}” · Enter sendet`,
+  replyPlaceholderModEnter: (thread) => `Antwort im Thread “${thread}” · Cmd/Ctrl+Enter sendet`,
+  waitingInThread: (thread) => `Wartet auf dich im Thread „${thread}“`,
+  waitingInMain: 'Wartet auf dich im Hauptchat',
+  openThreadAction: 'Öffnen',
+  fromAnswerText: 'aus dem Antworttext',
+  noAnswerYet: (minutes) => `Noch keine Antwort · vor ${minutes} Min. gesendet`,
+  copyPathTitle: 'Arbeitsverzeichnis kopieren',
+  copyModelTitle: 'Modell kopieren',
+  showMore: 'Mehr anzeigen',
+  showLess: 'Weniger anzeigen',
+
+  // rd-pills: activity pills + detail card
+  pillShell: 'Shell',
+  pillMonitor: 'Überwachung',
+  pillSubagent: 'Sub-Agent',
+  pillRunning: 'läuft',
+  pillWorking: 'arbeitet',
+  pillDone: 'fertig',
+  pillFailed: 'fehlgeschlagen',
+  pillStep: (count) => `Schritt ${count}`,
+  pillElapsed: (ms) => `${Math.floor(ms / 60_000)} Min.`,
+  pillCommand: 'Befehl',
+  pillType: 'Typ',
+  pillStarted: 'gestartet',
+  pillDuration: 'läuft seit',
+  pillSteps: 'Schritte',
+  pillResult: 'Ergebnis',
+  pillOutput: 'Ausgabe',
+
+  // rd-width: reading width
 };

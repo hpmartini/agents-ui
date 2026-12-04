@@ -190,7 +190,7 @@ describe('host.renderPaneView', () => {
 });
 
 // H-6: s2 (UI view) is an orchestrator chat with one thread bound to a report task
-describe('status inside the maximised threads panel', () => {
+describe('status over the pane', () => {
   const list: ChatThreadList = {
     orchestrator: 's2',
     threads: [
@@ -224,47 +224,20 @@ describe('status inside the maximised threads panel', () => {
     },
   };
   type PaneArg = Parameters<NonNullable<AgentsHost['renderPaneView']>>[0];
-  const maximise = async () => {
-    const button = await screen.findByRole('button', { name: 'Maximize threads' });
-    act(() => fireEvent.click(button));
-    return document.querySelector('[data-threads-panel]') as HTMLElement;
-  };
-
-  it('the header-toggled host view shows in the maximised panel, not behind it', async () => {
+  it('the header-toggled host view covers the pane, over the tabs and the chat', async () => {
     // as Orkumo after "Show in Status": the pane's view is on
     const renderPaneView = (p: PaneArg) =>
       p.paneId === 's2' && !p.statusTask ? <div data-host-view="all">status</div> : null;
     render(orkumoHost({ renderPaneView }), threads);
-    await maximise();
+    await screen.findAllByRole('tablist');
     const views = document.querySelectorAll('[data-host-view="all"]');
     expect(views).toHaveLength(1);
-    expect(document.querySelector('[data-threads-panel]')).toContainElement(
-      views[0] as HTMLElement
-    );
+    const overlay = views[0].closest('[data-pane-view]');
+    expect(overlay).not.toBeNull();
     expect(views[0].closest('[data-chat-pane] .hidden')).toBeNull();
-    expect(document.querySelector('[data-threads-maximized]')).not.toBeNull();
   });
 
-  it('drawer: "Show in Status" covers the open drawer instead of sitting under it', async () => {
-    // a narrow pane: the threads panel is a drawer (overlay, z-30) over the chat
-    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(500);
-    try {
-      const renderPaneView = (p: PaneArg) =>
-        p.paneId === 's2' && !p.statusTask ? <div data-host-view="all">status</div> : null;
-      render(orkumoHost({ renderPaneView }), threads);
-      await waitFor(() =>
-        expect(document.querySelector('[data-threads-mode="overlay"]')).toBeInTheDocument()
-      );
-      const z = (el: Element | null) => Number(/\bz-(\d+)/.exec(el?.className ?? '')?.[1] ?? 0);
-      const view = document.querySelector('[data-host-view="all"]')!.closest('[data-pane-view]');
-      expect(z(view)).toBeGreaterThan(z(document.querySelector('[data-threads-mode="overlay"]')));
-      expect(z(view)).toBeGreaterThan(z(document.querySelector('[data-threads-scrim]')));
-    } finally {
-      width.mockRestore();
-    }
-  });
-
-  it('a status entry opens its details from the host in the panel; Esc goes back', async () => {
+  it('a status entry opens its details from the host over the pane; its own close goes back', async () => {
     const renderPaneView = vi.fn((p: PaneArg) =>
       p.statusTask ? (
         <div data-status-detail={`${p.statusTask.project}/${p.statusTask.task}`}>
@@ -275,10 +248,11 @@ describe('status inside the maximised threads panel', () => {
       ) : null
     );
     render(orkumoHost({ renderPaneView }), threads);
-    const panel = await maximise();
-    const rows = await within(panel).findByRole('list', { name: 'Status' });
-    act(() => fireEvent.click(within(rows).getByRole('button', { name: /Checkout flow/ })));
-    const detail = panel.querySelector('[data-status-detail="shop/checkout"]') as HTMLElement;
+    const overflow = await screen.findByRole('button', { name: /All threads/ });
+    act(() => fireEvent.click(overflow));
+    act(() => fireEvent.click(screen.getByRole('menuitem', { name: /Checkout flow/ })));
+    const overlay = document.querySelector('[data-pane-status]') as HTMLElement;
+    const detail = overlay.querySelector('[data-status-detail="shop/checkout"]') as HTMLElement;
     expect(detail).toBeInTheDocument();
     expect(renderPaneView).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -287,23 +261,36 @@ describe('status inside the maximised threads panel', () => {
         statusTask: { project: 'shop', task: 'checkout' },
       })
     );
-    // the host's own close (its Esc) brings the thread back, still maximised
     act(() => fireEvent.click(within(detail).getByRole('button', { name: 'host back' })));
-    expect(panel.querySelector('[data-status-detail]')).toBeNull();
-    expect(document.querySelector('[data-threads-maximized]')).not.toBeNull();
+    expect(document.querySelector('[data-status-detail]')).toBeNull();
+    expect(document.querySelector('[data-pane-status]')).toBeNull();
   });
 
-  it('"Show in Status" in a thread maximises the panel and opens its task there', async () => {
+  it('the status overlay has a close button and closes on Esc', async () => {
     const renderPaneView = (p: PaneArg) =>
       p.statusTask ? <div data-status-detail={p.statusTask.task} /> : null;
     render(orkumoHost({ renderPaneView }), threads);
-    // open the thread from the (not maximised) panel
+    const overflow = await screen.findByRole('button', { name: /All threads/ });
+    act(() => fireEvent.click(overflow));
+    act(() => fireEvent.click(screen.getByRole('menuitem', { name: /Checkout flow/ })));
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Back to the thread (Esc)' })));
+    expect(document.querySelector('[data-pane-status]')).toBeNull();
+    act(() => fireEvent.click(screen.getByRole('button', { name: /All threads/ })));
+    act(() => fireEvent.click(screen.getByRole('menuitem', { name: /Checkout flow/ })));
+    act(() => fireEvent.keyDown(document.querySelector('[data-pane-status]')!, { key: 'Escape' }));
+    expect(document.querySelector('[data-pane-status]')).toBeNull();
+  });
+
+  it('"Show in Status" in a bound thread tab opens its task over the pane', async () => {
+    const renderPaneView = (p: PaneArg) =>
+      p.statusTask ? <div data-status-detail={p.statusTask.task} /> : null;
+    render(orkumoHost({ renderPaneView }), threads);
     await waitFor(() =>
-      expect(document.querySelector('[data-thread-row="th1"]')).toBeInTheDocument()
+      expect(document.querySelector('[data-thread-tab="th1"]')).toBeInTheDocument()
     );
-    act(() => fireEvent.click(document.querySelector('[data-thread-row="th1"]') as HTMLElement));
-    act(() => fireEvent.click(screen.getByRole('button', { name: 'Show in Status' })));
-    expect(document.querySelector('[data-threads-maximized]')).not.toBeNull();
+    act(() => fireEvent.click(document.querySelector('[data-thread-tab="th1"]') as HTMLElement));
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Thread actions' })));
+    act(() => fireEvent.click(screen.getByRole('menuitem', { name: /Show in Status/ })));
     expect(document.querySelector('[data-status-detail="checkout"]')).toBeInTheDocument();
   });
 });

@@ -1,16 +1,20 @@
 import { jsx as _jsx, Fragment as _Fragment, jsxs as _jsxs } from "react/jsx-runtime";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Bot, CheckSquare, ChevronRight, Circle, CircleDot, ListChecks, Loader2, SquareTerminal, X, } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Bot, CheckSquare, ChevronRight, Circle, CircleCheck, CircleDot, CircleX, Eye, ListChecks, Loader2, SquareTerminal, X, } from 'lucide-react';
 import { toolSummary } from '../../../utils/chatEvents';
-import { chatPlan, chatShells, chatSubagents, turnSteps } from '../../../utils/chatActivity';
+import { chatPills, chatPlan, turnSteps } from '../../../utils/chatActivity';
+import { hhmm } from '../../../utils/chatThreads';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
 import { pollWhileVisible } from '../../../utils/visiblePoll';
 import { AssistantBlock } from './ChatMessages';
 const chip = 'flex max-w-full items-start gap-1 px-2 py-0.5 rounded-xl border text-[11px] focus-visible:outline-2 focus-visible:outline-blue-400 transition-colors';
-// Row chips stay on one line (full text in the title); in an opened list they wrap
-const chipText = (oneLine) => `min-w-0 text-left ${oneLine ? 'truncate' : '[overflow-wrap:anywhere]'}`;
-const rowChip = 'shrink-0 max-w-[min(16rem,100%)]';
+const rowChip = 'shrink-0 max-w-[min(18rem,100%)]';
+// A pill reads "Kind · Name · Status": the name gives way first, the kind and the status stay.
+const pillBase = 'flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] focus-visible:outline-2 focus-visible:outline-blue-400 transition-colors';
+const pillKind = 'shrink-0 text-gray-500';
+const pillName = 'min-w-0 flex-1 truncate font-medium';
+const pillStatus = 'shrink-0';
 /** One-line label of the latest step: "Bash npm test", "Thinking" */
 function stepLabel(block, t) {
     if (!block)
@@ -61,26 +65,83 @@ const ShellView = ({ chatId, shellId }) => {
         return _jsx("div", { className: "text-xs text-gray-500", children: t.loading });
     return (_jsxs(_Fragment, { children: [_jsx(FollowBox, { dep: data.output, className: "max-h-64 rounded bg-black/60 p-2", children: _jsx("pre", { className: "text-xs font-mono text-gray-200 whitespace-pre-wrap break-all", children: data.output || t.noOutputYet }) }), _jsx("div", { className: "mt-1 text-[10px] text-gray-500", children: t.updatedAt(new Date(data.updatedAt).toLocaleTimeString()) })] }));
 };
-/** Above the input: plan with checkmarks, shells and sub-agents to look into, the running turn */
+/** What a pill says about its state: "running 14m", "working · step 4", "done", "failed" */
+function pillStatusText(p, t, now) {
+    if (p.status === 'running') {
+        const elapsed = p.startedAt ? now - p.startedAt : 0;
+        return elapsed >= 60_000 ? `${t.pillRunning} · ${t.pillElapsed(elapsed)}` : t.pillRunning;
+    }
+    if (p.status === 'working')
+        return p.steps ? `${t.pillWorking} · ${t.pillStep(p.steps)}` : t.pillWorking;
+    return p.status === 'done' ? t.pillDone : t.pillFailed;
+}
+/** The dot that says at a glance where a pill stands */
+function pillStatusIcon(p) {
+    if (p.status === 'done')
+        return _jsx(CircleCheck, { size: 10, "aria-hidden": true, className: "shrink-0 text-emerald-400" });
+    if (p.status === 'failed')
+        return _jsx(CircleX, { size: 10, "aria-hidden": true, className: "shrink-0 text-red-400" });
+    return _jsx(CircleDot, { size: 10, "aria-hidden": true, className: "shrink-0 text-blue-300" });
+}
+/** The icon and the word of a pill's kind */
+const pillKindIcon = (kind, size, className) => kind === 'shell' ? (_jsx(SquareTerminal, { size: size, "aria-hidden": true, className: className })) : kind === 'monitor' ? (_jsx(Eye, { size: size, "aria-hidden": true, className: className })) : (_jsx(Bot, { size: size, "aria-hidden": true, className: className }));
+const pillKindLabel = (kind, t) => kind === 'shell' ? t.pillShell : kind === 'monitor' ? t.pillMonitor : t.pillSubagent;
+const pillStatusColor = {
+    done: 'text-emerald-400',
+    failed: 'text-red-400',
+    running: 'text-blue-300',
+    working: 'text-blue-300',
+};
+/** Above the input: plan with checkmarks, the pills of the background work, the running turn */
 export const ChatActivity = ({ chatId, messages, sub, busy, endedTasks, }) => {
     const t = useLabels().terminal;
-    // Without fetchChatShell a shell chip only names the shell: no output to open
+    // Without fetchChatShell a shell pill shows no output: the transport cannot ask for it
     const canPeekShell = !!useTransport().chat?.fetchChatShell;
+    const uid = useId();
     const plan = useMemo(() => chatPlan(messages), [messages]);
-    const shells = useMemo(() => chatShells(messages, endedTasks), [messages, endedTasks]);
-    const agents = useMemo(() => chatSubagents(messages, endedTasks), [messages, endedTasks]);
+    const pills = useMemo(() => chatPills(messages, sub, endedTasks), [messages, sub, endedTasks]);
     const steps = useMemo(() => turnSteps(messages), [messages]);
     const [planOpen, setPlanOpen] = useState(true);
     const [workOpen, setWorkOpen] = useState(false);
-    const [detail, setDetail] = useState(null);
+    const [openKey, setOpenKey] = useState(null);
     const [allOpen, setAllOpen] = useState(false);
     const [doneOpen, setDoneOpen] = useState(false);
-    const done = plan.filter((item) => item.status === 'completed').length;
-    const running = agents.filter((a) => !a.done);
-    const finished = agents.filter((a) => a.done);
-    const chipCount = shells.length + running.length;
-    const chipKey = [...shells.map((s) => s.id), ...running.map((a) => a.toolId)].join();
-    // One row: chips past its right edge hide (keeping their place) behind "+N more"
+    const [now, setNow] = useState(() => Date.now());
+    // The minutes of a running pill pass: refresh them once a minute
+    const ticking = pills.some((p) => p.status === 'running' && p.startedAt > 0);
+    useEffect(() => {
+        if (!ticking)
+            return;
+        const id = setInterval(() => setNow(Date.now()), 60_000);
+        return () => clearInterval(id);
+    }, [ticking]);
+    const pillKey = (p) => `${p.kind}-${p.id}`;
+    const pillDomId = (p) => `${uid}-${pillKey(p).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    const open = pills.find((p) => pillKey(p) === openKey) ?? null;
+    const openElapsed = open?.startedAt ? now - open.startedAt : 0;
+    // The pill that had the card open gets the focus back when it closes
+    const focusId = useRef(null);
+    const hidePill = () => {
+        focusId.current = open ? pillDomId(open) : null;
+        setOpenKey(null);
+    };
+    useLayoutEffect(() => {
+        if (!focusId.current)
+            return;
+        document.getElementById(focusId.current)?.focus();
+        focusId.current = null;
+    }, [openKey]);
+    // A finished pill waits in the row until the next turn starts, then files itself away
+    const finished = (p) => p.status === 'done' || p.status === 'failed';
+    const rowPills = pills.filter((p) => !finished(p));
+    const justFinished = pills.filter((p) => finished(p) && p.current);
+    const filed = pills.filter((p) => finished(p) && !p.current);
+    const chipCount = rowPills.length + justFinished.length;
+    // the row refits when a pill is added or removed and when a label changes its width ("running"
+    // → "running · 1m", a step more): the labels are part of the key
+    const chipKey = pills.map((p) => `${pillKey(p)}:${pillStatusText(p, t, now)}:${p.name}`).join('|');
+    const planDone = plan.filter((item) => item.status === 'completed').length;
+    // One row: pills past its right edge hide (keeping their place) behind "+N more"
     const rowRef = useRef(null);
     const [fit, setFit] = useState(Infinity);
     useLayoutEffect(() => {
@@ -97,17 +158,18 @@ export const ChatActivity = ({ chatId, messages, sub, busy, endedTasks, }) => {
         return () => observer.disconnect();
     }, [chipKey, allOpen]);
     const hidden = Math.max(0, chipCount - fit);
-    if (!plan.length && !shells.length && !agents.length && !busy)
+    if (!plan.length && !pills.length && !busy)
         return null;
-    const agentChip = (a, inRow, hide = false) => (_jsxs("button", { type: "button", tabIndex: hide ? -1 : undefined, onClick: () => setDetail(detail?.id === a.toolId
-            ? null
-            : { kind: 'agent', id: a.toolId, title: `${a.type}: ${a.description}` }), "aria-pressed": detail?.id === a.toolId, title: t.subAgent(a.type, a.description), className: `${chip} ${inRow ? rowChip : ''} ${hide ? 'invisible' : ''} ${detail?.id === a.toolId ? 'border-blue-400 text-white bg-blue-500/15' : 'border-gray-700 text-gray-300 hover:border-gray-500'}`, children: [a.done ? (_jsx(Bot, { size: 11, "aria-hidden": true, className: `mt-0.5 shrink-0 ${a.isError ? 'text-red-400' : 'text-emerald-400'}` })) : (_jsx(Loader2, { size: 11, "aria-hidden": true, className: "mt-0.5 shrink-0 animate-spin motion-reduce:animate-none text-blue-300" })), _jsxs("span", { className: chipText(inRow && !allOpen), children: [a.type, " \u00B7 ", a.description] })] }, a.toolId));
-    return (_jsxs("div", { className: "mb-2 space-y-1.5", children: [plan.length > 0 && (_jsxs("div", { className: "rounded-md border border-gray-800 bg-gray-900/70", children: [_jsxs("button", { type: "button", onClick: () => setPlanOpen((o) => !o), "aria-expanded": planOpen, className: "flex w-full items-center gap-1.5 px-2 py-1 text-xs text-gray-300 hover:text-white focus-visible:outline-2 focus-visible:outline-blue-400", children: [_jsx(ChevronRight, { size: 13, "aria-hidden": true, className: `transition-transform motion-reduce:transition-none ${planOpen ? 'rotate-90' : ''}` }), _jsx(ListChecks, { size: 13, "aria-hidden": true, className: "text-emerald-400" }), t.plan, _jsxs("span", { className: "text-gray-500 tabular-nums", children: [done, "/", plan.length] })] }), planOpen && (_jsx("ul", { className: "max-h-40 overflow-y-auto px-2 pb-1.5 space-y-0.5", "aria-label": t.plan, children: plan.map((item) => (_jsxs("li", { className: "flex items-start gap-1.5 text-xs", children: [item.status === 'completed' ? (_jsx(CheckSquare, { size: 13, "aria-label": t.planDone, className: "mt-px shrink-0 text-emerald-400" })) : item.status === 'in_progress' ? (_jsx(CircleDot, { size: 13, "aria-label": t.planInProgress, className: "mt-px shrink-0 text-blue-300" })) : (_jsx(Circle, { size: 13, "aria-label": t.planOpen, className: "mt-px shrink-0 text-gray-500" })), _jsx("span", { className: item.status === 'completed'
+    const pill = (p, inRow, hide = false) => {
+        const isOpen = openKey === pillKey(p);
+        return (_jsxs("button", { id: pillDomId(p), type: "button", tabIndex: hide ? -1 : undefined, "aria-expanded": isOpen, onClick: () => (isOpen ? hidePill() : setOpenKey(pillKey(p))), title: p.title, className: `${pillBase} ${inRow ? rowChip : ''} ${hide ? 'invisible' : ''} ${isOpen ? 'border-blue-400 text-white bg-blue-500/15' : 'border-gray-700 text-gray-300 hover:border-gray-500'}`, children: [pillKindIcon(p.kind, 11, 'shrink-0 text-gray-500'), _jsx("span", { className: pillKind, children: pillKindLabel(p.kind, t) }), _jsx("span", { className: pillName, children: p.name }), _jsxs("span", { className: `${pillStatus} flex items-center gap-1 ${pillStatusColor[p.status]}`, children: [pillStatusIcon(p), pillStatusText(p, t, now)] })] }, pillKey(p)));
+    };
+    return (_jsxs("div", { className: "mb-2 space-y-1.5", onKeyDown: (e) => e.key === 'Escape' && open && hidePill(), children: [plan.length > 0 && (_jsxs("div", { className: "rounded-md border border-gray-800 bg-gray-900/70", children: [_jsxs("button", { type: "button", onClick: () => setPlanOpen((o) => !o), "aria-expanded": planOpen, className: "flex w-full items-center gap-1.5 px-2 py-1 text-xs text-gray-300 hover:text-white focus-visible:outline-2 focus-visible:outline-blue-400", children: [_jsx(ChevronRight, { size: 13, "aria-hidden": true, className: `transition-transform motion-reduce:transition-none ${planOpen ? 'rotate-90' : ''}` }), _jsx(ListChecks, { size: 13, "aria-hidden": true, className: "text-emerald-400" }), t.plan, _jsxs("span", { className: "text-gray-500 tabular-nums", children: [planDone, "/", plan.length] })] }), planOpen && (_jsx("ul", { className: "max-h-40 overflow-y-auto px-2 pb-1.5 space-y-0.5", "aria-label": t.plan, children: plan.map((item) => (_jsxs("li", { className: "flex items-start gap-1.5 text-xs", children: [item.status === 'completed' ? (_jsx(CheckSquare, { size: 13, "aria-label": t.planDone, className: "mt-px shrink-0 text-emerald-400" })) : item.status === 'in_progress' ? (_jsx(CircleDot, { size: 13, "aria-label": t.planInProgress, className: "mt-px shrink-0 text-blue-300" })) : (_jsx(Circle, { size: 13, "aria-label": t.planOpen, className: "mt-px shrink-0 text-gray-500" })), _jsx("span", { className: item.status === 'completed'
                                         ? 'text-gray-500 line-through'
                                         : item.status === 'in_progress'
                                             ? 'text-gray-100 font-medium'
-                                            : 'text-gray-300', children: item.subject })] }, item.id))) }))] })), (chipCount > 0 || finished.length > 0) && (_jsxs("div", { className: "flex items-start gap-1.5", children: [_jsxs("div", { ref: rowRef, className: `relative flex min-w-0 flex-1 gap-1.5 ${allOpen ? 'max-h-24 flex-wrap overflow-y-auto' : 'overflow-hidden'}`, children: [shells.map((s, i) => (_jsxs("button", { type: "button", tabIndex: i >= fit ? -1 : undefined, onClick: () => canPeekShell &&
-                                    setDetail(detail?.id === s.id
-                                        ? null
-                                        : { kind: 'shell', id: s.id, title: s.description || s.command }), "aria-pressed": detail?.id === s.id, title: t.backgroundShell(s.command), className: `${chip} ${rowChip} ${i >= fit ? 'invisible' : ''} ${detail?.id === s.id ? 'border-blue-400 text-white bg-blue-500/15' : 'border-gray-700 text-gray-300 hover:border-gray-500'}`, children: [_jsx(SquareTerminal, { size: 11, "aria-hidden": true, className: "mt-0.5 shrink-0" }), _jsx("span", { className: chipText(!allOpen), children: s.description || s.command })] }, s.id))), running.map((a, i) => agentChip(a, true, shells.length + i >= fit))] }), (hidden > 0 || allOpen) && (_jsx("button", { type: "button", onClick: () => setAllOpen((o) => !o), "aria-expanded": allOpen, className: `${chip} shrink-0 border-gray-700 text-gray-400 hover:border-gray-500 hover:text-gray-200`, children: allOpen ? t.chipsLess : t.chipsMore(hidden) })), finished.length > 0 && (_jsxs("button", { type: "button", onClick: () => setDoneOpen((o) => !o), "aria-expanded": doneOpen, className: `${chip} shrink-0 border-gray-700 text-gray-400 hover:border-gray-500 hover:text-gray-200`, children: [_jsx(Bot, { size: 11, "aria-hidden": true, className: "mt-0.5 shrink-0 text-emerald-400" }), t.agentsDone(finished.length)] }))] })), doneOpen && finished.length > 0 && (_jsx("div", { role: "group", "aria-label": t.agentsDone(finished.length), className: "flex max-h-40 flex-wrap gap-1.5 overflow-y-auto rounded-md border border-gray-800 bg-gray-900/70 p-1.5", children: [...finished].reverse().map((a) => agentChip(a, false)) })), detail && (_jsxs("div", { className: "rounded-md border border-gray-700 bg-gray-900/90 p-2", children: [_jsxs("div", { className: "mb-1 flex items-center gap-1.5 text-xs text-gray-300", children: [detail.kind === 'shell' ? (_jsx(SquareTerminal, { size: 12, "aria-hidden": true })) : (_jsx(Bot, { size: 12, "aria-hidden": true })), _jsx("span", { className: "min-w-0 [overflow-wrap:anywhere]", children: detail.title }), _jsx("button", { type: "button", onClick: () => setDetail(null), className: "ml-auto p-0.5 rounded text-gray-400 hover:text-white hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-blue-400", "aria-label": t.close, children: _jsx(X, { size: 12 }) })] }), detail.kind === 'shell' ? (_jsx(ShellView, { chatId: chatId, shellId: detail.id })) : (_jsx(FollowBox, { dep: sub[detail.id]?.length, className: "max-h-72", children: (sub[detail.id] ?? []).length === 0 ? (_jsx("div", { className: "text-xs text-gray-500", children: t.noSubagentOutput })) : (sub[detail.id].map((b, i) => _jsx(AssistantBlock, { block: b }, i))) }))] })), busy && (_jsxs("div", { className: "rounded-md border border-blue-900/60 bg-gray-900/70", children: [_jsxs("button", { type: "button", onClick: () => setWorkOpen((o) => !o), "aria-expanded": workOpen, className: "flex w-full items-center gap-1.5 px-2 py-1 text-xs text-gray-300 hover:text-white focus-visible:outline-2 focus-visible:outline-blue-400", children: [_jsx(ChevronRight, { size: 13, "aria-hidden": true, className: `shrink-0 transition-transform motion-reduce:transition-none ${workOpen ? 'rotate-90' : ''}` }), _jsx(Loader2, { size: 12, "aria-hidden": true, className: "shrink-0 animate-spin motion-reduce:animate-none text-blue-300" }), _jsx("span", { className: "truncate min-w-0 font-mono text-gray-400", children: stepLabel(steps[steps.length - 1], t) }), _jsx("span", { className: "ml-auto shrink-0 text-gray-500 tabular-nums", children: t.stepCount(steps.length) })] }), workOpen && (_jsx(FollowBox, { dep: steps, className: "max-h-64 px-2 pb-1", children: steps.map((b, i) => (_jsx(AssistantBlock, { block: b }, i))) }))] }))] }));
+                                            : 'text-gray-300', children: item.subject })] }, item.id))) }))] }, "plan")), open && (_jsxs("div", { role: "region", "aria-labelledby": pillDomId(open), className: "max-w-[60ch] rounded-md border border-gray-700 bg-gray-900/90 p-2", children: [_jsxs("div", { className: "mb-1 flex items-center gap-1.5 text-xs text-gray-300", children: [pillKindIcon(open.kind, 12, 'shrink-0 text-gray-500'), _jsxs("span", { className: "min-w-0 truncate font-medium text-gray-100", children: [pillKindLabel(open.kind, t), ' ', _jsxs("span", { className: "text-gray-300", children: ["\u00B7 ", open.name] })] }), _jsxs("span", { className: `${pillStatus} ml-auto flex items-center gap-1 ${pillStatusColor[open.status]}`, children: [pillStatusIcon(open), pillStatusText(open, t, now)] }), _jsx("button", { type: "button", onClick: hidePill, className: "shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-700 hover:text-white focus-visible:outline-2 focus-visible:outline-blue-400", "aria-label": t.close, children: _jsx(X, { size: 12 }) })] }), _jsx("div", { className: "max-h-[40vh] overflow-y-auto", children: open.kind !== 'subagent' ? (_jsxs(_Fragment, { children: [_jsxs("dl", { className: "grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs", children: [_jsx("dt", { className: "text-gray-500", children: t.pillCommand }), _jsx("dd", { className: "min-w-0 font-mono text-gray-200 break-all", children: open.command }), open.startedAt > 0 && (_jsxs(_Fragment, { children: [_jsx("dt", { className: "text-gray-500", children: t.pillStarted }), _jsx("dd", { className: "text-gray-300", children: hhmm(open.startedAt) })] })), open.status === 'running' && openElapsed >= 60_000 && (_jsxs(_Fragment, { children: [_jsx("dt", { className: "text-gray-500", children: t.pillDuration }), _jsx("dd", { className: "text-gray-300", children: t.pillElapsed(openElapsed) })] }))] }), canPeekShell && open.kind === 'shell' && (_jsxs(_Fragment, { children: [_jsx("div", { className: "mt-1.5 text-[10px] text-gray-500", children: t.pillOutput }), _jsx(ShellView, { chatId: chatId, shellId: open.id })] }))] })) : (_jsxs(_Fragment, { children: [_jsxs("dl", { className: "grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs", children: [_jsx("dt", { className: "text-gray-500", children: t.pillType }), _jsx("dd", { className: "text-gray-300", children: open.agentType }), open.startedAt > 0 && (_jsxs(_Fragment, { children: [_jsx("dt", { className: "text-gray-500", children: t.pillStarted }), _jsx("dd", { className: "text-gray-300", children: hhmm(open.startedAt) })] }))] }), open.blocks.length > 0 && (_jsxs(_Fragment, { children: [_jsx("div", { className: "mt-1.5 text-[10px] text-gray-500", children: t.pillSteps }), _jsx("ul", { className: "mt-0.5 space-y-0.5 text-xs text-gray-300", children: open.blocks
+                                                .filter((b) => b?.type === 'tool' || b?.type === 'thinking')
+                                                .slice(-4)
+                                                .map((b, i) => (_jsx("li", { className: "truncate", children: stepLabel(b, t) }, i))) })] })), open.result && (_jsxs(_Fragment, { children: [_jsx("div", { className: "mt-1.5 text-[10px] text-gray-500", children: t.pillResult }), _jsx("p", { className: "mt-0.5 text-xs text-gray-200 [overflow-wrap:anywhere]", children: open.result })] }))] })) })] }, "card")), (chipCount > 0 || filed.length > 0) && (_jsxs("div", { className: "flex items-start gap-1.5", children: [_jsxs("div", { ref: rowRef, className: `relative flex min-w-0 flex-1 gap-1.5 ${allOpen ? 'max-h-24 flex-wrap overflow-y-auto' : 'overflow-hidden'}`, children: [rowPills.map((p, i) => pill(p, true, i >= fit)), justFinished.map((p, i) => pill(p, true, rowPills.length + i >= fit))] }), (hidden > 0 || allOpen) && (_jsx("button", { type: "button", onClick: () => setAllOpen((o) => !o), "aria-expanded": allOpen, className: `${chip} shrink-0 border-gray-700 text-gray-400 hover:border-gray-500 hover:text-gray-200`, children: allOpen ? t.chipsLess : t.chipsMore(hidden) })), filed.length > 0 && (_jsxs("button", { type: "button", onClick: () => setDoneOpen((o) => !o), "aria-expanded": doneOpen, className: `${chip} shrink-0 border-gray-700 text-gray-400 hover:border-gray-500 hover:text-gray-200`, children: [_jsx(Bot, { size: 11, "aria-hidden": true, className: "mt-0.5 shrink-0 text-emerald-400" }), t.agentsDone(filed.length)] }))] }, "row")), doneOpen && filed.length > 0 && (_jsx("div", { role: "group", "aria-label": t.agentsDone(filed.length), className: "flex max-h-40 flex-wrap gap-1.5 overflow-y-auto rounded-md border border-gray-800 bg-gray-900/70 p-1.5", children: [...filed].reverse().map((p) => pill(p, false)) }, "done")), busy && (_jsxs("div", { className: "rounded-md border border-blue-900/60 bg-gray-900/70", children: [_jsxs("button", { type: "button", onClick: () => setWorkOpen((o) => !o), "aria-expanded": workOpen, className: "flex w-full items-center gap-1.5 px-2 py-1 text-xs text-gray-300 hover:text-white focus-visible:outline-2 focus-visible:outline-blue-400", children: [_jsx(ChevronRight, { size: 13, "aria-hidden": true, className: `shrink-0 transition-transform motion-reduce:transition-none ${workOpen ? 'rotate-90' : ''}` }), _jsx(Loader2, { size: 12, "aria-hidden": true, className: "shrink-0 animate-spin motion-reduce:animate-none text-blue-300" }), _jsx("span", { className: "truncate min-w-0 font-mono text-gray-400", children: stepLabel(steps[steps.length - 1], t) }), _jsx("span", { className: "ml-auto shrink-0 text-gray-500 tabular-nums", children: t.stepCount(steps.length) })] }), workOpen && (_jsx(FollowBox, { dep: steps, className: "max-h-64 px-2 pb-1", children: steps.map((b, i) => (_jsx(AssistantBlock, { block: b }, i))) }))] }, "busy"))] }));
 };

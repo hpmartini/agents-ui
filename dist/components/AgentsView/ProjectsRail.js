@@ -5,7 +5,7 @@ import { useHost } from '../../host';
 import { useLabels } from '../../labels';
 import { Choice } from '../Choice';
 /** Every value `AgentGrouping` accepts, in the order the picker, the settings and Ctrl+S use */
-export const GROUP_MODES = ['project', 'state', 'directory', 'none'];
+export const GROUP_MODES = ['state', 'project', 'directory', 'none'];
 const PROJECTS_COLLAPSED_KEY = 'devOrbitAgentProjectsCollapsed';
 /** Grouping of the agent list: a Choice menu with the four groupings */
 export const GroupingPicker = ({ grouping, onGrouping }) => {

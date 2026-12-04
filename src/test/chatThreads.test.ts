@@ -148,21 +148,23 @@ describe('a renamed thread keeps its messages (routing by tag, agents and turn, 
   });
 });
 
-describe('an answer of tool steps only continues the turn it belongs to', () => {
-  it('joins the thread of the item right before it (prompt or worker message)', () => {
-    const r = route([
+describe('an answer of tool steps only keeps its turn and its steps', () => {
+  it('the turn it belongs to still moves on (prompt or worker message)', () => {
+    const afterPrompt = route([
       user('[Thread: Shop · Checkout]\nask the worker', min(1)),
       steps(min(2)),
-      worker('omp-aaaa0000-0000-0000-0000-000000000001', 'ready', min(3)),
-      steps(min(4)),
-      answer('[Thread: Shop · Checkout]\nWorker is ready.', min(5)),
+      answer('Worker is ready.', min(3)),
     ]);
-    // the last steps and the tagged text are one answer
-    expect(r.byThread.get('t1')).toHaveLength(4);
-    expect(r.main.filter((i) => i.kind === 'answer')).toHaveLength(0);
+    expect(afterPrompt.byThread.get('t1')?.map((i) => i.kind)).toEqual(['user', 'answer']);
+    const afterWorker = route([
+      worker('omp-aaaa0000-0000-0000-0000-000000000001', 'ready', min(1)),
+      steps(min(2)),
+      answer('Worker is ready.', min(3)),
+    ]);
+    expect(afterWorker.byThread.get('t1')?.map((i) => i.kind)).toEqual(['user', 'answer']);
   });
 
-  it('stays in the main chat after a main-chat prompt or at the start', () => {
+  it('stays in the main chat (its pills and steps), in no thread', () => {
     const r = route([steps(min(1)), user('status?', min(2)), steps(min(3))]);
     expect(r.byThread.size).toBe(0);
     expect(r.main.filter((i) => i.kind === 'answer')).toHaveLength(2);

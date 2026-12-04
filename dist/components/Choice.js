@@ -11,7 +11,7 @@ import { clampMenuPosition } from '../utils/menuPosition';
 /** At most this many options render as pills */
 export const CHOICE_PILL_MAX = 3;
 /** More options than this get a search field in the menu */
-export const CHOICE_SEARCH_THRESHOLD = 7;
+export const CHOICE_SEARCH_THRESHOLD = 5;
 /** The rendering for `count` options; an "any"/"all" option counts like every other */
 export const choiceMode = (count) => count <= CHOICE_PILL_MAX ? 'pills' : count <= CHOICE_SEARCH_THRESHOLD ? 'menu' : 'search';
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-cursor';

@@ -144,6 +144,17 @@ export interface AgentsHost {
     onClose?: () => void;
   }) => ReactNode;
   /**
+   * Closes the view `renderPaneView` shows for `pane` (the host switches its own toggle off), so
+   * that a question or a thread the user must see is not covered by it. Without it the pane
+   * cannot dismiss the host's view.
+   */
+  closePaneView?: (pane: {
+    paneId: string;
+    session: AgentSession;
+    orchestrator: boolean;
+    role: string | null;
+  }) => void;
+  /**
    * Window title while the view is shown (agents awaiting input first, `documentTitle`); null
    * when it is no longer shown, so the host restores its own
    */

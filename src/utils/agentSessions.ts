@@ -1,6 +1,17 @@
 /**
  * Grouping, sorting and formatting helpers for the agent view session list.
  */
+import {
+  Check,
+  Hourglass,
+  LoaderCircle,
+  MessageSquare,
+  Moon,
+  Repeat,
+  SquareTerminal,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
 import { shellEn, type ShellLabels } from '../labels/shell';
 import { LOCAL_TARGETS, type AgentTargets } from '../transport';
 import type {
@@ -20,12 +31,9 @@ import { isCacheWarning } from './agentCache';
 
 export type GroupKey =
   | 'pinned'
-  | 'review'
-  | 'needs-input'
-  | 'working'
-  | 'completed'
-  | 'app'
-  | 'interactive'
+  | 'needs-you'
+  | 'running'
+  | 'finished'
   | 'all'
   | 'orchestrators'
   | `dir:${string}`
@@ -52,15 +60,11 @@ export const groupRepoSlug = (
 ): string | null =>
   (group.cwd && group.sessions.map((s) => contexts[s.id]?.repo?.slug).find(Boolean)) || null;
 
-export const STATE_GROUP_ORDER: GroupKey[] = [
-  'pinned',
-  'review',
-  'needs-input',
-  'working',
-  'app',
-  'completed',
-  'interactive',
-];
+/** The three fixed groups of the rail: needs you, running, finished (#rd-rail) */
+export const STATE_GROUP_ORDER: GroupKey[] = ['needs-you', 'running', 'finished'];
+
+/** Pinned agents lead the rail in their own group */
+export const PINNED_GROUP_KEY: GroupKey = 'pinned';
 
 /** Built-in group titles in `en`; the view swaps in the locale's (`ShellLabels.groupTitles`) */
 const GROUP_TITLES = shellEn.groupTitles;
@@ -94,15 +98,34 @@ export function sortSessions(sessions: AgentSession[]): AgentSession[] {
   });
 }
 
-function stateGroupOf(session: AgentSession): GroupKey {
-  // A finished harness session (#195, e.g. omp) is resumable history, not a live terminal
-  if (session.kind === 'interactive') return isFinished(session) ? 'completed' : 'interactive';
-  if (session.kind === 'app') return 'app';
-  if (session.pinned) return 'pinned';
-  if (hasOpenPr(session)) return 'review';
-  if (session.state === 'blocked') return 'needs-input';
-  if (session.displayState === 'working') return 'working';
-  return 'completed';
+/**
+ * The group of the rail an agent belongs to (#rd-rail): needs you (it waits for an answer or it
+ * failed), running (it works, waits for its tasks or loops) and finished (everything else).
+ */
+export function stateGroupOf(session: AgentSession): GroupKey {
+  switch (session.displayState) {
+    case 'needs-input':
+    case 'failed':
+      return 'needs-you';
+    case 'working':
+    case 'waiting':
+    case 'loop':
+      return 'running';
+    default:
+      return 'finished';
+  }
+}
+
+/** The agent waits for the user or it failed: it needs you (#rd-rail) */
+export const isNeedsYou = (session: AgentSession): boolean => stateGroupOf(session) === 'needs-you';
+
+/** Needs you: the agent that waits longest comes first, the failures come last (#rd-rail) */
+function needsYouOrder(list: AgentSession[]): AgentSession[] {
+  return [...list].sort((a, b) => {
+    if ((a.displayState === 'failed') !== (b.displayState === 'failed'))
+      return a.displayState === 'failed' ? 1 : -1;
+    return (a.updatedAt || a.startedAt || 0) - (b.updatedAt || b.startedAt || 0);
+  });
 }
 
 /**
@@ -150,25 +173,37 @@ export function groupSessions(
 
   const buckets = new Map<GroupKey, AgentSession[]>();
   for (const key of STATE_GROUP_ORDER) buckets.set(key, []);
+  const pinned: AgentSession[] = [];
   for (const session of sessions) {
+    // Pinned agents lead the rail in their own group (#rd-rail)
+    if (session.pinned) {
+      pinned.push(session);
+      continue;
+    }
     buckets.get(stateGroupOf(session))!.push(session);
   }
-  return STATE_GROUP_ORDER.map((key) => {
-    const list = order(buckets.get(key) || []);
-    if (
-      key === 'completed' &&
-      !options.expandedCompleted &&
-      list.length > COMPLETED_VISIBLE_LIMIT
-    ) {
-      // Failures and open PRs always stay visible
-      const alwaysVisible = list.filter((s) => s.state === 'failed' || hasOpenPr(s));
-      const others = list.filter((s) => !alwaysVisible.includes(s));
-      const room = Math.max(0, COMPLETED_VISIBLE_LIMIT - alwaysVisible.length);
-      const visible = order([...alwaysVisible, ...others.slice(0, room)]);
-      return { key, title: GROUP_TITLES[key], sessions: visible, hidden: others.slice(room) };
+  const groups: SessionGroup[] = STATE_GROUP_ORDER.map((key) => {
+    const list =
+      key === 'needs-you' ? needsYouOrder(buckets.get(key) || []) : order(buckets.get(key) || []);
+    if (key === 'finished' && !options.expandedCompleted && list.length > COMPLETED_VISIBLE_LIMIT) {
+      return {
+        key,
+        title: GROUP_TITLES[key],
+        sessions: list.slice(0, COMPLETED_VISIBLE_LIMIT),
+        hidden: list.slice(COMPLETED_VISIBLE_LIMIT),
+      };
     }
     return { key, title: GROUP_TITLES[key], sessions: list, hidden: [] };
   });
+  if (pinned.length > 0) {
+    groups.unshift({
+      key: PINNED_GROUP_KEY,
+      title: GROUP_TITLES[PINNED_GROUP_KEY],
+      sessions: order(pinned),
+      hidden: [],
+    });
+  }
+  return groups;
 }
 
 /** Key of the synthetic group holding orchestrator sessions (always first, not reorderable) */
@@ -634,6 +669,7 @@ export function sortSessionsBy(
 export type AgentQuickFilter =
   | 'needs-input'
   | 'working'
+  | 'waiting'
   | 'completed'
   | 'failed'
   | 'pr'
@@ -647,6 +683,7 @@ export type AgentQuickFilter =
 export const QUICK_FILTERS: { key: AgentQuickFilter }[] = [
   { key: 'needs-input' },
   { key: 'working' },
+  { key: 'waiting' },
   { key: 'completed' },
   { key: 'failed' },
   { key: 'pr' },
@@ -657,7 +694,13 @@ export const QUICK_FILTERS: { key: AgentQuickFilter }[] = [
   { key: 'cache-expiring' },
 ];
 
-const STATE_FILTERS: AgentQuickFilter[] = ['needs-input', 'working', 'completed', 'failed'];
+const STATE_FILTERS: AgentQuickFilter[] = [
+  'needs-input',
+  'working',
+  'waiting',
+  'completed',
+  'failed',
+];
 const ORIGIN_FILTERS: AgentQuickFilter[] = ['local', 'workflow'];
 
 export function matchesQuickFilter(
@@ -667,13 +710,15 @@ export function matchesQuickFilter(
 ): boolean {
   switch (key) {
     case 'needs-input':
-      return session.state === 'blocked';
+      return session.displayState === 'needs-input';
     case 'working':
       return session.displayState === 'working';
+    case 'waiting':
+      return session.displayState === 'waiting';
     case 'completed':
-      return session.state === 'done' || session.state === 'stopped';
+      return session.displayState === 'completed';
     case 'failed':
-      return session.state === 'failed';
+      return session.displayState === 'failed';
     case 'pr':
       return hasOpenPr(session);
     case 'server':
@@ -992,44 +1037,44 @@ export function flattenGroups(
   return items;
 }
 
-/** Rail rows for a grouping: empty project/directory groups and an empty Claude App / Interactive group are left out */
+/** Rail rows for a grouping: empty project and directory groups are left out */
 export function railItems(
   groups: SessionGroup[],
   collapsed: Set<string>,
   grouping: AgentGrouping
 ): NavItem[] {
-  return flattenGroups(
-    groups,
-    collapsed,
-    grouping === 'directory' || grouping === 'project'
-  ).filter(
-    (item) =>
-      !(
-        item.type === 'group' &&
-        (item.group.key === 'app' || item.group.key === 'interactive') &&
-        item.group.sessions.length === 0
-      )
-  );
+  return flattenGroups(groups, collapsed, grouping === 'directory' || grouping === 'project');
 }
 
+/** The rows of the rail by the state they show (orchestrators and terminal agents included) */
 export function summarizeSessions(sessions: AgentSession[]): {
   awaitingInput: number;
   working: number;
+  waiting: number;
   completed: number;
   failed: number;
 } {
-  let awaitingInput = 0;
-  let working = 0;
-  let completed = 0;
-  let failed = 0;
+  const counts = { awaitingInput: 0, working: 0, waiting: 0, completed: 0, failed: 0 };
   for (const session of sessions) {
-    if (session.kind !== 'background') continue;
-    if (session.state === 'blocked') awaitingInput += 1;
-    else if (session.displayState === 'working') working += 1;
-    else if (session.state === 'failed') failed += 1;
-    else if (isFinished(session)) completed += 1;
+    switch (session.displayState) {
+      case 'needs-input':
+        counts.awaitingInput += 1;
+        break;
+      case 'working':
+        counts.working += 1;
+        break;
+      case 'waiting':
+        counts.waiting += 1;
+        break;
+      case 'failed':
+        counts.failed += 1;
+        break;
+      case 'completed':
+        counts.completed += 1;
+        break;
+    }
   }
-  return { awaitingInput, working, completed, failed };
+  return counts;
 }
 
 /**
@@ -1054,55 +1099,145 @@ export function formatAge(ms: number, units: ShellLabels['ageUnits'] = shellEn.a
 }
 
 /**
- * Icon glyph + colour for a display state, matching the TUI legend; `labels` name the states
- * (`ShellLabels.displayStates`).
+ * Icon + colour for a display state (#rd-rail): one word per state, the icon carries it next to
+ * the word (`ShellLabels.displayStates` names the state).
  */
+export interface StateGlyph {
+  /** Icon of the state */
+  Icon: LucideIcon;
+  /** Colour of the icon and of the word next to it */
+  className: string;
+  /** The icon spins (an agent that works) */
+  animate: boolean;
+  /** The word of the state */
+  label: string;
+}
+
 export function stateGlyph(
   state: AgentDisplayState,
   labels: ShellLabels['displayStates'] = shellEn.displayStates
-): {
-  glyph: string;
-  className: string;
-  animate: boolean;
-  label: string;
-} {
+): StateGlyph {
   switch (state) {
     case 'working':
-      return { glyph: '✽', className: 'text-orange-400', animate: true, label: labels.working };
+      return {
+        Icon: LoaderCircle,
+        className: 'text-sky-300',
+        animate: true,
+        label: labels.working,
+      };
     case 'needs-input':
       return {
-        glyph: '✻',
-        className: 'text-yellow-400',
+        Icon: MessageSquare,
+        className: 'text-amber-300',
         animate: false,
         label: labels['needs-input'],
       };
     case 'waiting':
-      return { glyph: '◷', className: 'text-sky-400', animate: false, label: labels.waiting };
+      return {
+        Icon: Hourglass,
+        className: 'text-violet-300',
+        animate: false,
+        label: labels.waiting,
+      };
     case 'idle':
-      return { glyph: '∙', className: 'text-gray-500', animate: false, label: labels.idle };
+      return { Icon: Moon, className: 'text-gray-500', animate: false, label: labels.idle };
     case 'completed':
       return {
-        glyph: '✻',
-        className: 'text-emerald-400',
+        Icon: Check,
+        className: 'text-emerald-300',
         animate: false,
         label: labels.completed,
       };
     case 'failed':
-      return { glyph: '✻', className: 'text-red-400', animate: false, label: labels.failed };
+      return {
+        Icon: TriangleAlert,
+        className: 'text-red-300',
+        animate: false,
+        label: labels.failed,
+      };
     case 'stopped':
-      return { glyph: '✻', className: 'text-gray-500', animate: false, label: labels.stopped };
+      return { Icon: Moon, className: 'text-gray-500', animate: false, label: labels.stopped };
     case 'loop':
-      return { glyph: '✢', className: 'text-blue-400', animate: false, label: labels.loop };
+      return { Icon: Repeat, className: 'text-blue-300', animate: false, label: labels.loop };
     case 'interactive':
       return {
-        glyph: '▪',
-        className: 'text-purple-400',
+        Icon: SquareTerminal,
+        className: 'text-purple-300',
         animate: false,
         label: labels.interactive,
       };
     default:
-      return { glyph: '∙', className: 'text-gray-500', animate: false, label: labels.unknown };
+      return { Icon: Moon, className: 'text-gray-500', animate: false, label: labels.unknown };
   }
+}
+
+/**
+ * The line under the state of a row: what the agent does now (#rd-rail) - the question it asks,
+ * why it failed, its current step, the tasks it waits for or its result.
+ */
+export function statusLineText(session: AgentSession, labels: ShellLabels = shellEn): string {
+  const state = session.displayState;
+  let text: string;
+  if (state === 'needs-input') {
+    const question = session.question?.text?.trim();
+    text = question || session.waitingFor?.trim() || labels.statusWaitingForAnswer;
+    if (session.question?.source === 'prose') text += ` · ${labels.statusFromAnswerText}`;
+  } else if (state === 'working') {
+    text = session.detail?.trim() || '';
+  } else if (state === 'waiting') {
+    const tasks = session.inFlight?.tasks;
+    text =
+      typeof tasks === 'number' && tasks > 0
+        ? labels.statusTasks(tasks)
+        : session.detail?.trim() || '';
+  } else if (
+    state === 'failed' ||
+    state === 'completed' ||
+    state === 'idle' ||
+    state === 'stopped'
+  ) {
+    text = session.result?.trim() || session.detail?.trim() || '';
+  } else {
+    text = session.detail?.trim() || session.result?.trim() || '';
+  }
+  const threads = session.unansweredThreads;
+  if (typeof threads === 'number' && threads > 0)
+    text += ` · ${labels.statusThreadsWithoutAnswer(threads)}`;
+  return text;
+}
+
+/**
+ * The groups behind the rail's items, in order: also a headerless group (the flat list) and the
+ * rows of collapsed groups, which have no session item of their own
+ */
+export function groupsOf(items: NavItem[]): SessionGroup[] {
+  return [...new Set(items.map((item) => item.group))];
+}
+
+/** Every agent of the rail's groups (also behind "… N more"), in display order */
+const railSessions = (items: NavItem[]): AgentSession[] =>
+  groupsOf(items).flatMap((group) => [...group.sessions, ...group.hidden]);
+
+/** What the rail header shows: its agents and those that need you */
+export function railTotals(items: NavItem[]): { total: number; needsYou: number } {
+  const sessions = railSessions(items);
+  return { total: sessions.length, needsYou: sessions.filter(isNeedsYou).length };
+}
+
+/**
+ * The next agent that needs you after `currentId`, wrapping around (#rd-rail): the N key opens it
+ * like a click on its row. It looks through the groups, not the rows on screen: a collapsed
+ * group, the flat list and a pinned or orchestrator row count as well.
+ */
+export function nextNeedsYouSession(
+  items: NavItem[],
+  currentId: string | null
+): AgentSession | null {
+  const sessions = railSessions(items);
+  const candidates = sessions.filter(isNeedsYou);
+  if (candidates.length === 0) return null;
+  const current = sessions.findIndex((session) => session.id === currentId);
+  return candidates.find((session) => sessions.indexOf(session) > current) || candidates[0];
 }
 
 /** Card elements in display order within a slot; settings names are `ShellLabels.cardElements` (#159) */

@@ -54,7 +54,7 @@ const Collapsible: React.FC<{
 );
 
 const DiffView: React.FC<{ lines: { sign: string; text: string }[] }> = ({ lines }) => (
-  <pre className="mt-1 max-h-80 overflow-auto rounded bg-gray-950 text-xs leading-snug font-mono">
+  <pre className="mt-1 max-h-80 w-fit max-w-full overflow-auto rounded bg-gray-950 text-xs leading-snug font-mono">
     {lines.map((l, i) => (
       <div
         key={i}
@@ -203,20 +203,24 @@ export const AssistantBlock: React.FC<{ block: ChatBlock }> = ({ block }) => {
   return <ToolBlock block={block} />;
 };
 
-/** `queued`: typed while the agent works, not taken by its turn yet */
-/** Message another agent sent with `orkumo send`: not the user's bubble, the sender links to it */
-const AgentMessage: React.FC<{ id: string | null; name: string | null; body: string }> = ({
-  id,
-  name,
-  body,
-}) => {
+/** Message another agent sent with `orkumo send`: not the user's bubble, the sender links to it; `queued`: held until the agent's turn ends */
+const AgentMessage: React.FC<{
+  id: string | null;
+  name: string | null;
+  body: string;
+  queued?: boolean;
+}> = ({ id, name, body, queued }) => {
   const actions = React.useContext(ViewActionsContext);
   const t = useLabels().terminal;
   const label = name || id || t.unknownAgent;
   const text = stripTag(body, React.useContext(ChatTagsContext));
   return (
-    <div className="flex flex-col items-start my-3" data-agent-message>
-      <div className="max-w-[85%] rounded-lg border border-violet-800/60 bg-violet-950/40 px-3 py-2 text-sm text-gray-100">
+    <div className="flex flex-col items-start my-3" data-agent-message data-queued={queued || undefined}>
+      <div
+        className={`max-w-[60ch] rounded-lg border bg-violet-950/40 px-3 py-2 text-sm text-gray-100 ${
+          queued ? 'border-dashed border-violet-700/70' : 'border-violet-800/60'
+        }`}
+      >
         <div className="mb-1 flex items-center gap-1.5 text-xs text-violet-300">
           <Bot size={12} aria-hidden />
           <span>{t.messageFrom}</span>
@@ -240,8 +244,8 @@ const AgentMessage: React.FC<{ id: string | null; name: string | null; body: str
 };
 
 export const UserMessage: React.FC<{ text: string; queued?: boolean }> = ({ text, queued }) => {
-  const fromAgent = queued ? null : agentMessage(text);
-  if (fromAgent) return <AgentMessage {...fromAgent} />;
+  const fromAgent = agentMessage(text);
+  if (fromAgent) return <AgentMessage {...fromAgent} queued={queued} />;
   return <OwnMessage text={text} queued={queued} />;
 };
 
@@ -260,7 +264,7 @@ const OwnMessage: React.FC<{ text: string; queued?: boolean }> = ({ text, queued
   return (
     <div className="flex flex-col items-end my-3" data-queued={queued || undefined}>
       <div
-        className={`max-w-[85%] rounded-lg px-3 py-2 text-sm text-gray-100 whitespace-pre-wrap break-words border ${
+        className={`max-w-[60ch] rounded-lg px-3 py-2 text-sm text-gray-100 whitespace-pre-wrap break-words border ${
           queued
             ? 'bg-blue-900/25 border-dashed border-blue-700/70'
             : 'bg-blue-900/50 border-blue-800/60'
@@ -399,71 +403,80 @@ const AnswerCard: React.FC<AnswerCardProps> = ({ answer, showSteps, live, harnes
     const inside = sel && !sel.isCollapsed && card.current?.contains(sel.anchorNode);
     setSelected(inside ? sel.toString().trim() : '');
   };
+  // a turn without text, steps to show or a failure is an empty bubble: it draws nothing (its
+  // steps still feed the pills above the composer)
+  if (!hasBody && !working && !text && !(result && !result.ok)) return null;
   return (
     <article
       ref={card}
       onMouseUp={readSelection}
       onKeyUp={readSelection}
-      className="group my-3 rounded-lg border border-gray-800 bg-gray-900/40"
+      className="group my-3 max-w-[110ch] text-sm"
       aria-label={t.answerFrom(harness)}
       aria-busy={working || undefined}
     >
-      <header
-        className={`flex items-center gap-1.5 h-7 px-3 text-[11px] text-gray-500 min-w-0 ${hasBody ? 'border-b border-gray-800/80' : ''}`}
-      >
-        <Sparkles size={12} aria-hidden className="shrink-0 text-blue-300" />
-        <span className="shrink-0 font-medium text-gray-300">{harness}</span>
-        {shownModel && <span className="truncate font-mono">{shownModel}</span>}
-        <span className="flex-1" />
-        {canReply && (
-          <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none">
-            <button
-              type="button"
-              className={actionBtn}
-              // the click must not clear the selection it quotes
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                replies.reply({ ts, text: selected ? quoteExcerpt(selected) : quoteExcerpt(text) });
-                setSelected('');
-              }}
-            >
-              <Reply size={12} aria-hidden />
-              {selected ? t.replyToSelection : t.reply}
-            </button>
-            {replies.openThread && (
+      {/* The header and the footer sit in the reading column; the body between them may grow to
+          the full 110ch of the card for wide blocks (code, tables). Their wrapper carries the
+          body font size, so its 60ch is the same measure as the prose below. */}
+      <div className="max-w-[60ch]">
+        <header className="flex items-center gap-1.5 h-6 text-[11px] text-gray-500 min-w-0">
+          <Sparkles size={12} aria-hidden className="shrink-0 text-blue-300" />
+          <span className="shrink-0 font-medium text-gray-300">{harness}</span>
+          {shownModel && <span className="truncate font-mono">{shownModel}</span>}
+          <span className="flex-1" />
+          {canReply && (
+            <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none">
               <button
                 type="button"
                 className={actionBtn}
-                onClick={() => replies.openThread?.(answer)}
+                // the click must not clear the selection it quotes
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  replies.reply({
+                    ts,
+                    text: selected ? quoteExcerpt(selected) : quoteExcerpt(text),
+                  });
+                  setSelected('');
+                }}
               >
-                <MessagesSquare size={12} aria-hidden />
-                {t.openThread}
+                <Reply size={12} aria-hidden />
+                {selected ? t.replyToSelection : t.reply}
               </button>
-            )}
-          </span>
-        )}
-        {!showSteps && steps > 0 && (
-          <span className="shrink-0" title={t.answerStepsTitle}>
-            {t.answerSteps(steps)}
-          </span>
-        )}
-        {ts !== undefined && <span className="shrink-0 tabular-nums">{hhmm(ts)}</span>}
-      </header>
+              {replies.openThread && (
+                <button
+                  type="button"
+                  className={actionBtn}
+                  onClick={() => replies.openThread?.(answer)}
+                >
+                  <MessagesSquare size={12} aria-hidden />
+                  {t.openThread}
+                </button>
+              )}
+            </span>
+          )}
+          {!showSteps && steps > 0 && (
+            <span className="shrink-0" title={t.answerStepsTitle}>
+              {t.answerSteps(steps)}
+            </span>
+          )}
+          {ts !== undefined && <span className="shrink-0 tabular-nums">{hhmm(ts)}</span>}
+        </header>
+      </div>
       {hasBody && (
-        <div className="px-3 py-2.5">
+        <div className="py-1">
           {visible.map((b, i) => (
             <AssistantBlock key={i} block={b} />
           ))}
         </div>
       )}
       {(working || result || text) && (
-        <footer
-          className={`flex items-center gap-1.5 h-7 px-3 text-[11px] text-gray-500 ${hasBody ? 'border-t border-gray-800/80' : ''}`}
-        >
-          {working ? <Working /> : result ? <ResultMark result={result} /> : null}
-          <span className="flex-1" />
-          {text && !working && <CopyButton text={text} label={t.copyAnswer} />}
-        </footer>
+        <div className="max-w-[60ch]">
+          <footer className="flex items-center gap-1.5 h-6 text-[11px] text-gray-500">
+            {working ? <Working /> : result ? <ResultMark result={result} /> : null}
+            <span className="flex-1" />
+            {text && !working && <CopyButton text={text} label={t.copyAnswer} />}
+          </footer>
+        </div>
       )}
     </article>
   );

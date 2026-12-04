@@ -1,11 +1,16 @@
 import { useState, type KeyboardEvent } from 'react';
+import { Choice } from '../../Choice';
+import type { AskSelect } from '../../../utils/ompAskForm';
 import { Check, MessageCircleQuestion, ShieldAlert } from 'lucide-react';
 import type { AgentDialog, DialogAnswer } from '../../../utils/agentDialog';
 import { useLabels } from '../../../labels';
 
 interface QuestionCardProps {
   dialog: AgentDialog;
-  onAnswer: (answer: DialogAnswer) => void;
+  /** false: the answer was not accepted (the card keeps what the user typed) */
+  onAnswer: (answer: DialogAnswer) => boolean | void;
+  /** The selects of the omp ask form (its call has all options, the terminal only the value) */
+  dropdownOptions?: AskSelect[];
   /** Keys went out for this step: answered until the agent's screen moves on */
   sent?: boolean;
   disabled?: boolean;
@@ -28,13 +33,13 @@ function TextAnswer({
   label: string;
   button: string;
   disabled: boolean;
-  onSend: (text: string) => void;
+  onSend: (text: string) => boolean | void;
 }) {
   const [text, setText] = useState('');
   const send = () => {
     if (!text.trim() || disabled) return;
-    onSend(text);
-    setText('');
+    // a rejected answer stays: the user retries or edits it
+    if (onSend(text) !== false) setText('');
   };
   return (
     <div className="flex gap-1.5">
@@ -68,6 +73,7 @@ function TextAnswer({
 export function QuestionCard({
   dialog,
   onAnswer,
+  dropdownOptions = [],
   sent = false,
   disabled = false,
 }: QuestionCardProps) {
@@ -80,9 +86,12 @@ export function QuestionCard({
   const deny = rows.find(({ option }) => option.role === 'deny');
   const submit = rows.find(({ option }) => option.role === 'submit');
   // Claude: the question tabs plus the review (its tab row calls it Submit)
+  // omp's form: one tab per question, no review
   const steps =
-    dialog.harness === 'claude' && dialog.tabs.length > 1
-      ? [...dialog.tabs, { label: t.reviewTab, done: false }]
+    dialog.tabs.length > 1
+      ? dialog.harness === 'claude'
+        ? [...dialog.tabs, { label: t.reviewTab, done: false }]
+        : dialog.tabs
       : [];
   // omp: one box can ask several questions at once
   const sections = dialog.groups.length
@@ -104,7 +113,7 @@ export function QuestionCard({
       role="group"
       aria-label={permission ? t.permissionRequest : t.agentQuestion}
       onKeyDown={onKeyDown}
-      className="mb-2 rounded-md border border-amber-400/40 bg-amber-500/10 p-2 text-xs"
+      className="mb-2 ml-1 sm:ml-2 max-w-[60ch] rounded-md border border-amber-400/40 bg-amber-500/10 p-2 text-xs"
     >
       <div className="flex items-center gap-1.5 font-medium text-amber-200">
         <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -154,6 +163,8 @@ export function QuestionCard({
           ({ option }) => option.role === 'option' || option.role === 'deny'
         );
         const other = section.find(({ option }) => option.role === 'other');
+        const text = section.find(({ option }) => option.role === 'text');
+        const dropdown = section.find(({ option }) => option.role === 'dropdown');
         return (
           <div key={s} className={s > 0 ? 'mt-3' : undefined}>
             {question && <div className="mt-1.5 text-sm text-gray-100">{question}</div>}
@@ -201,6 +212,77 @@ export function QuestionCard({
                   button={t.send}
                   disabled={off}
                   onSend={(text) => onAnswer({ type: 'text', row: other.row, text })}
+                />
+              </div>
+            )}
+            {dropdown?.option.dropdown && (() => {
+              const { at, of, value } = dropdown.option.dropdown;
+              // the form of the ask call lists every option; it must be the one on the screen
+              const known = (
+                dropdownOptions.find((x) => x.label === dropdown.option.label) ??
+                (dropdownOptions.length === 1 ? dropdownOptions[0] : undefined)
+              )?.options;
+              const list = known && known.length === of ? known : null;
+              return (
+                <div className="mt-1.5">
+                  {list ? (
+                    <Choice
+                      value={String(at - 1)}
+                      label={dropdown.option.label}
+                      size="sm"
+                      disabled={off}
+                      options={list.map((name, i) => ({ value: String(i), label: name }))}
+                      onChange={(v) =>
+                        onAnswer({ type: 'dropdownTo', row: dropdown.row, to: Number(v) + 1 })
+                      }
+                    />
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label={t.dropdownPrevious}
+                        disabled={off || at <= 1}
+                        onClick={() => onAnswer({ type: 'dropdown', row: dropdown.row, by: -1 })}
+                        className={sendBtn}
+                      >
+                        ‹
+                      </button>
+                      <span className="min-w-0 flex-1 truncate rounded border border-gray-600 bg-gray-900 px-2 py-1 text-gray-100">
+                        {value}
+                      </span>
+                      <span className="shrink-0 tabular-nums text-gray-400">
+                        {at} / {of}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={t.dropdownNext}
+                        disabled={off || at >= of}
+                        onClick={() => onAnswer({ type: 'dropdown', row: dropdown.row, by: 1 })}
+                        className={sendBtn}
+                      >
+                        ›
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    disabled={off}
+                    onClick={() => pick(dropdown.row)}
+                    className={`${sendBtn} mt-1.5`}
+                  >
+                    {t.dropdownUse}
+                  </button>
+                  {!list && <div className="mt-1 text-[11px] text-gray-400">{t.dropdownNote}</div>}
+                </div>
+              );
+            })()}
+            {text && (
+              <div className="mt-1.5">
+                <TextAnswer
+                  label={text.option.label}
+                  button={t.send}
+                  disabled={off}
+                  onSend={(value) => onAnswer({ type: 'text', row: text.row, text: value })}
                 />
               </div>
             )}
