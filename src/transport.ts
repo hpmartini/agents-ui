@@ -300,6 +300,12 @@ export interface AgentsTransport {
      */
     withdrawHeld?: (id: string) => Promise<{ ok: boolean; state: string }>;
     /**
+     * True only where the transport can prove to the server that the caller is the owner (the app
+     * itself, not a page or a paired remote UI); the held bubbles show the Withdraw button only
+     * then, so a user is never offered a button the server refuses. Absent or false: no button.
+     */
+    canWithdrawHeld?: boolean;
+    /**
      * Handoff + Reset: the agent writes a handoff, the pane is reset (/clear, /new) and continues.
      * Rejects with a readable message (unsupported harness, a job already running). All three
      * absent: the pane offers no such action.
