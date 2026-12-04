@@ -159,6 +159,9 @@ export interface TerminalLabels {
     thinkingHidden: string;
     unknownAgent: string;
     messageFrom: string;
+    withdraw: string;
+    withdrawLabel: (excerpt: string) => string;
+    withdrawFailed: (state: string) => string;
     openAgent: (id: string) => string;
     attachedImage: string;
     imageRef: (path: string) => string;

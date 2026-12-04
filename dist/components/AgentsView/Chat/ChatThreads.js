@@ -518,6 +518,41 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
                                     onUndo();
                                 }, title: t.undoTidyTitle, className: "flex w-full items-center gap-2 border-t border-gray-800 px-3 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none", children: [_jsx(Undo2, { size: 12, "aria-hidden": true }), t.undoTidy] }))] }) }), document.body)] }));
 };
+const excerptOf = (text) => {
+    const flat = text.replace(/\s+/g, ' ').trim();
+    return flat.length > 60 ? `${flat.slice(0, 59)}…` : flat;
+};
+/**
+ * A queued bubble of a message the agent holds, with a Withdraw button when the transport can take
+ * it back. It hides at once; the next row refresh drops it from `held`. A refusal shows its reason
+ * and the bubble stays.
+ */
+const HeldMessage = ({ id, text }) => {
+    const withdrawHeld = useTransport().messaging?.withdrawHeld;
+    const t = useLabels().terminal;
+    const [hidden, setHidden] = useState(false);
+    const [failure, setFailure] = useState(null);
+    if (hidden)
+        return null;
+    const withdraw = async () => {
+        if (!withdrawHeld)
+            return;
+        setFailure(null);
+        setHidden(true);
+        try {
+            const result = await withdrawHeld(id);
+            if (!result.ok) {
+                setHidden(false);
+                setFailure(t.withdrawFailed(result.state));
+            }
+        }
+        catch (error) {
+            setHidden(false);
+            setFailure(error instanceof Error ? error.message : t.withdrawFailed('error'));
+        }
+    };
+    return (_jsxs("div", { "data-held-message": id, children: [_jsx(UserMessage, { text: text, queued: true }), withdrawHeld && (_jsxs("div", { className: "-mt-2 mb-3 flex flex-col items-end gap-1", children: [_jsxs("button", { type: "button", "data-withdraw": true, onClick: () => void withdraw(), "aria-label": t.withdrawLabel(excerptOf(text)), className: "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-gray-400 hover:bg-white/10 hover:text-gray-200 focus-visible:outline-2 focus-visible:outline-blue-400", children: [_jsx(Undo2, { size: 12, "aria-hidden": true }), t.withdraw] }), failure && (_jsx("span", { role: "alert", "data-withdraw-error": true, className: "text-xs text-red-400", children: failure }))] }))] }));
+};
 /**
  * The log of one tab: the main chat with its thread markers, or the messages of a thread below
  * the request that opened it.
@@ -547,5 +582,5 @@ export const ThreadLog = ({ items, threads, byThread, onOpenThread, showSteps, h
                 return (
                 // content-visibility keeps long chats (hundreds of messages) cheap to scroll
                 _jsxs("div", { "data-chat-key": item.key, className: "[content-visibility:auto] [contain-intrinsic-size:auto_60px]", children: [item !== duplicate && (_jsx(ChatItemView, { item: item, showSteps: showSteps, live: live?.(item) ?? false, harness: harness, model: model })), noAnswerAt !== null && item.kind === 'user' && item === noAnswerItem && (_jsx(NoAnswerNote, { at: noAnswerAt }))] }, item.key));
-            }), held?.map((message) => (_jsx(UserMessage, { text: message.text, queued: true }, message.id)))] }));
+            }), held?.map((message) => (_jsx(HeldMessage, { id: message.id, text: message.text }, message.id)))] }));
 };
