@@ -42,6 +42,16 @@ const SESSIONS: AgentSession[] = [
   },
   {
     ...base,
+    id: 'omp-old',
+    sessionId: 'old-uuid',
+    kind: 'interactive',
+    startedAt: 5,
+    name: 'ended chief',
+    state: 'done',
+    displayState: 'completed',
+  },
+  {
+    ...base,
     id: 'omp-plain',
     sessionId: 'plain-uuid',
     kind: 'interactive',
@@ -115,11 +125,13 @@ describe('orchestrators in the rail', () => {
     expect(within(rows[chief]).getByTestId('orchestrator-badge').textContent).toBe('Orchestrator');
   });
 
-  it('a marked external terminal session shows without the switch, an unmarked one does not', () => {
+  it('a marked external terminal session shows without the switch, an unmarked or ended one does not', () => {
     renderView('state');
     const text = options().map((o) => o.textContent ?? '');
     expect(text.some((t) => /outside chief/.test(t))).toBe(true);
     expect(text.some((t) => /outside plain/.test(t))).toBe(false);
+    // an earlier, ended run of a marked external session stays behind the switch
+    expect(text.some((t) => /ended chief/.test(t))).toBe(false);
   });
 
   it('project grouping keeps the Orchestrators group', () => {

@@ -220,12 +220,17 @@ const INTERACTIVE_STORAGE_KEY = 'devOrbitAgentInteractive';
  * Terminal session no Orkumo pane runs (started elsewhere, often by another agent, or ended):
  * hidden in the rail unless switched on. `panes`: this view's own pane rows, never hidden.
  */
-// A marked orchestrator is never hidden, wherever its terminal runs (Orkumo #370)
+// A marked orchestrator that still runs is never hidden, wherever its terminal runs (Orkumo #370)
+const ENDED = new Set<AgentSession['state']>(['done', 'failed', 'stopped']);
 const isHiddenInteractive = (
   s: AgentSession,
   panes: Set<string>,
   orchestrators: readonly string[] | undefined
-) => s.kind === 'interactive' && !s.paneId && !panes.has(s.id) && !isOrchestrator(s, orchestrators);
+) =>
+  s.kind === 'interactive' &&
+  !s.paneId &&
+  !panes.has(s.id) &&
+  !(isOrchestrator(s, orchestrators) && !ENDED.has(s.state));
 
 function loadSort(): AgentSort {
   try {
