@@ -215,7 +215,11 @@ const AgentMessage: React.FC<{
   const label = name || id || t.unknownAgent;
   const text = stripTag(body, React.useContext(ChatTagsContext));
   return (
-    <div className="flex flex-col items-start my-3" data-agent-message data-queued={queued || undefined}>
+    <div
+      className="flex flex-col items-start my-3"
+      data-agent-message
+      data-queued={queued || undefined}
+    >
       <div
         className={`max-w-[60ch] rounded-lg border bg-violet-950/40 px-3 py-2 text-sm text-gray-100 ${
           queued ? 'border-dashed border-violet-700/70' : 'border-violet-800/60'
@@ -411,72 +415,71 @@ const AnswerCard: React.FC<AnswerCardProps> = ({ answer, showSteps, live, harnes
       ref={card}
       onMouseUp={readSelection}
       onKeyUp={readSelection}
-      className="group my-3 max-w-[110ch] text-sm"
+      className="group my-3 max-w-[110ch] rounded-lg border border-gray-800 bg-gray-900/40 text-sm"
       aria-label={t.answerFrom(harness)}
       aria-busy={working || undefined}
     >
-      {/* The header and the footer sit in the reading column; the body between them may grow to
-          the full 110ch of the card for wide blocks (code, tables). Their wrapper carries the
-          body font size, so its 60ch is the same measure as the prose below. */}
-      <div className="max-w-[60ch]">
-        <header className="flex items-center gap-1.5 h-6 text-[11px] text-gray-500 min-w-0">
-          <Sparkles size={12} aria-hidden className="shrink-0 text-blue-300" />
-          <span className="shrink-0 font-medium text-gray-300">{harness}</span>
-          {shownModel && <span className="truncate font-mono">{shownModel}</span>}
-          <span className="flex-1" />
-          {canReply && (
-            <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none">
+      {/* A framed card (af302e1 dropped the frame, Orkumo rc.88): header and footer span the
+          card, the prose inside keeps its 60ch reading column, wide blocks grow to 110ch */}
+      <header
+        className={`flex items-center gap-1.5 h-7 px-3 text-[11px] text-gray-500 min-w-0 ${hasBody ? 'border-b border-gray-800/80' : ''}`}
+      >
+        <Sparkles size={12} aria-hidden className="shrink-0 text-blue-300" />
+        <span className="shrink-0 font-medium text-gray-300">{harness}</span>
+        {shownModel && <span className="truncate font-mono">{shownModel}</span>}
+        <span className="flex-1" />
+        {canReply && (
+          <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none">
+            <button
+              type="button"
+              className={actionBtn}
+              // the click must not clear the selection it quotes
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                replies.reply({
+                  ts,
+                  text: selected ? quoteExcerpt(selected) : quoteExcerpt(text),
+                });
+                setSelected('');
+              }}
+            >
+              <Reply size={12} aria-hidden />
+              {selected ? t.replyToSelection : t.reply}
+            </button>
+            {replies.openThread && (
               <button
                 type="button"
                 className={actionBtn}
-                // the click must not clear the selection it quotes
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  replies.reply({
-                    ts,
-                    text: selected ? quoteExcerpt(selected) : quoteExcerpt(text),
-                  });
-                  setSelected('');
-                }}
+                onClick={() => replies.openThread?.(answer)}
               >
-                <Reply size={12} aria-hidden />
-                {selected ? t.replyToSelection : t.reply}
+                <MessagesSquare size={12} aria-hidden />
+                {t.openThread}
               </button>
-              {replies.openThread && (
-                <button
-                  type="button"
-                  className={actionBtn}
-                  onClick={() => replies.openThread?.(answer)}
-                >
-                  <MessagesSquare size={12} aria-hidden />
-                  {t.openThread}
-                </button>
-              )}
-            </span>
-          )}
-          {!showSteps && steps > 0 && (
-            <span className="shrink-0" title={t.answerStepsTitle}>
-              {t.answerSteps(steps)}
-            </span>
-          )}
-          {ts !== undefined && <span className="shrink-0 tabular-nums">{hhmm(ts)}</span>}
-        </header>
-      </div>
+            )}
+          </span>
+        )}
+        {!showSteps && steps > 0 && (
+          <span className="shrink-0" title={t.answerStepsTitle}>
+            {t.answerSteps(steps)}
+          </span>
+        )}
+        {ts !== undefined && <span className="shrink-0 tabular-nums">{hhmm(ts)}</span>}
+      </header>
       {hasBody && (
-        <div className="py-1">
+        <div className="px-3 py-1">
           {visible.map((b, i) => (
             <AssistantBlock key={i} block={b} />
           ))}
         </div>
       )}
       {(working || result || text) && (
-        <div className="max-w-[60ch]">
-          <footer className="flex items-center gap-1.5 h-6 text-[11px] text-gray-500">
-            {working ? <Working /> : result ? <ResultMark result={result} /> : null}
-            <span className="flex-1" />
-            {text && !working && <CopyButton text={text} label={t.copyAnswer} />}
-          </footer>
-        </div>
+        <footer
+          className={`flex items-center gap-1.5 h-7 px-3 text-[11px] text-gray-500 ${hasBody ? 'border-t border-gray-800/80' : ''}`}
+        >
+          {working ? <Working /> : result ? <ResultMark result={result} /> : null}
+          <span className="flex-1" />
+          {text && !working && <CopyButton text={text} label={t.copyAnswer} />}
+        </footer>
       )}
     </article>
   );

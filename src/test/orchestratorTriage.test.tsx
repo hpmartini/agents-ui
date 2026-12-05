@@ -1,5 +1,7 @@
-// Orchestrators in the triage rail (#rd-rail): ordinary rows with a tag, sorted by their state;
-// the other groupings keep pinning them in a group of their own
+// Orchestrators in the rail: one pinned Orchestrators group in every grouping, the state
+// grouping included (its triage tag stays on the row). A marked external terminal session (no
+// Orkumo pane, Orkumo #370) shows there without the "Interactive sessions" switch; unmarked
+// ones stay hidden.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { cleanup, screen, within } from '@testing-library/react';
@@ -28,6 +30,26 @@ const SESSIONS: AgentSession[] = [
     state: 'blocked',
     displayState: 'needs-input',
   },
+  {
+    ...base,
+    id: 'omp-ext',
+    sessionId: 'ext-uuid',
+    kind: 'interactive',
+    startedAt: 3,
+    name: 'outside chief',
+    state: null,
+    displayState: 'idle',
+  },
+  {
+    ...base,
+    id: 'omp-plain',
+    sessionId: 'plain-uuid',
+    kind: 'interactive',
+    startedAt: 4,
+    name: 'outside plain',
+    state: null,
+    displayState: 'idle',
+  },
 ];
 
 const hoisted = vi.hoisted(() => ({ grouping: 'state' as string }));
@@ -38,7 +60,11 @@ vi.mock('../hooks/useAgentSessions', () => ({
     userSettings: null,
     cliInstalled: true,
     capabilities: null,
-    settings: { ...DEFAULT_AGENT_VIEW_SETTINGS, grouping: hoisted.grouping, orchestrators: ['o'] },
+    settings: {
+      ...DEFAULT_AGENT_VIEW_SETTINGS,
+      grouping: hoisted.grouping,
+      orchestrators: ['o', 'ext-uuid'],
+    },
     updateSettings: () => {},
     loading: false,
     error: null,
@@ -74,20 +100,26 @@ const renderView = (grouping: string) => {
 const options = () => screen.getAllByRole('option', { hidden: true });
 
 describe('orchestrators in the rail', () => {
-  it('state grouping: no Orchestrators group; a waiting orchestrator sits in Needs you with a tag', () => {
+  it('state grouping: a pinned Orchestrators group holds every marked session, each once', () => {
     renderView('state');
-    expect(screen.queryByLabelText('Orchestrators')).toBeNull();
     const rows = options();
+    const group = rows.findIndex((o) => /^Orchestrators/.test(o.textContent ?? ''));
     const needsYou = rows.findIndex((o) => /Needs you/.test(o.textContent ?? ''));
-    const running = rows.findIndex((o) => /Running/.test(o.textContent ?? ''));
-    expect(needsYou).toBeGreaterThanOrEqual(0);
-    const chief = rows.findIndex((o) => /chief/.test(o.textContent ?? ''));
-    expect(chief).toBeGreaterThan(needsYou);
-    expect(chief).toBeLessThan(running);
+    expect(group).toBe(0);
+    const isChief = (o: HTMLElement) => /^chief/.test(o.textContent ?? '');
+    const chief = rows.findIndex(isChief);
+    expect(chief).toBeGreaterThan(group);
+    // the waiting orchestrator is not repeated under Needs you
+    expect(rows.filter(isChief)).toHaveLength(1);
+    if (needsYou >= 0) expect(chief).toBeLessThan(needsYou);
     expect(within(rows[chief]).getByTestId('orchestrator-badge').textContent).toBe('Orchestrator');
-    // the tag sits on the state line (second line), not beside the name
-    const badge = within(rows[chief]).getByTestId('orchestrator-badge');
-    expect(badge.parentElement?.textContent).toMatch(/^Waiting for you/);
+  });
+
+  it('a marked external terminal session shows without the switch, an unmarked one does not', () => {
+    renderView('state');
+    const text = options().map((o) => o.textContent ?? '');
+    expect(text.some((t) => /outside chief/.test(t))).toBe(true);
+    expect(text.some((t) => /outside plain/.test(t))).toBe(false);
   });
 
   it('project grouping keeps the Orchestrators group', () => {
