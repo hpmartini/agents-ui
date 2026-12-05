@@ -11,12 +11,16 @@ const held = [
   { id: 'm-2', text: 'second held message' },
 ];
 
-function mount(withdrawHeld?: (id: string) => Promise<{ ok: boolean; state: string }>) {
+function mount(
+  withdrawHeld?: (id: string) => Promise<{ ok: boolean; state: string }>,
+  canWithdrawHeld: boolean | 'absent' = true
+) {
   const messaging = {
     replyToAgent: vi.fn(),
     sendToPane: vi.fn(),
     stopPane: vi.fn(),
     ...(withdrawHeld ? { withdrawHeld } : {}),
+    ...(canWithdrawHeld === 'absent' ? {} : { canWithdrawHeld }),
   } as unknown as NonNullable<AgentsTransport['messaging']>;
   return renderWithAgents(
     <ThreadLog
@@ -38,6 +42,18 @@ describe('Withdraw on a held bubble', () => {
     mount();
     expect(screen.getByText('first held message')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Withdraw/ })).toBeNull();
+  });
+
+  it('offers no button when the transport cannot prove the owner (flag false or absent)', () => {
+    for (const can of [false, 'absent' as const]) {
+      const view = mount(
+        vi.fn(async () => ({ ok: true, state: 'withdrawn' })),
+        can
+      );
+      expect(screen.getByText('first held message')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Withdraw/ })).toBeNull();
+      view.unmount();
+    }
   });
 
   it('withdraws one message: its bubble disappears, the other stays', async () => {

@@ -1139,11 +1139,13 @@ const excerptOf = (text: string) => {
 
 /**
  * A queued bubble of a message the agent holds, with a Withdraw button when the transport can take
- * it back. It hides at once; the next row refresh drops it from `held`. A refusal shows its reason
+ * it back and proves the owner (`messaging.canWithdrawHeld`). It hides at once; the next row refresh drops it from `held`. A refusal shows its reason
  * and the bubble stays.
  */
 const HeldMessage: React.FC<{ id: string; text: string }> = ({ id, text }) => {
-  const withdrawHeld = useTransport().messaging?.withdrawHeld;
+  const messaging = useTransport().messaging;
+  // the button only where the transport proves the owner (the server refuses everyone else)
+  const withdrawHeld = messaging?.canWithdrawHeld ? messaging.withdrawHeld : undefined;
   const t = useLabels().terminal;
   const [hidden, setHidden] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
