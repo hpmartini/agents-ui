@@ -34,13 +34,7 @@ export const ChatComposer = ({ chatId, value, onChange, onSubmit, onStop, busy, 
     const [highlighted, setHighlighted] = useState(0);
     const [dismissed, setDismissed] = useState(null);
     const listRef = useRef(null);
-    // an empty field fits its placeholder: a long suggestion wraps over several rows
-    const { handleProps } = useAutoGrowTextarea(inputRef, value || placeholder, {
-        min: MIN_HEIGHT,
-        max: MAX_HEIGHT,
-        storageKey: heightKey,
-        pinMax,
-    });
+    // before the field refits: the new value put the caret at the end, the refit scrolls to the caret
     useLayoutEffect(() => {
         const el = inputRef.current;
         if (!el)
@@ -51,6 +45,13 @@ export const ChatComposer = ({ chatId, value, onChange, onSubmit, onStop, busy, 
             pendingCaret.current = null;
         }
     }, [value, inputRef]);
+    // an empty field fits its placeholder: a long suggestion wraps over several rows
+    const { handleProps } = useAutoGrowTextarea(inputRef, value || placeholder, {
+        min: MIN_HEIGHT,
+        max: MAX_HEIGHT,
+        storageKey: heightKey,
+        pinMax,
+    });
     const query = suggestionQuery(value, caret);
     const queryKey = query ? `${query.trigger}${query.start}:${query.query}` : null;
     const fileQuery = query?.trigger === '@' ? query.query : null;
