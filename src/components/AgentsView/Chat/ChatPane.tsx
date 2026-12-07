@@ -1297,6 +1297,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           mainQuestion={questionOwner === null}
           layout={threadLayout}
           onLayout={setThreadLayout}
+          sideShown={sideList}
         />
       )}
 

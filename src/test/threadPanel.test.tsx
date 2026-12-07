@@ -202,6 +202,12 @@ describe('AC-3/AC-5 in the tab strip', () => {
     expect(menu.querySelector('[data-thread-group="done"] [data-thread-row="d"]')).toBeTruthy();
   });
 
+  it('a pane too narrow for the side list still offers the searchable popup', () => {
+    strip({ tabs: [tabs[0]], layout: 'side', onLayout: vi.fn(), sideShown: false });
+    fireEvent.click(screen.getByRole('button', { name: /All threads/ }));
+    expect(screen.getByRole('searchbox')).toBe(document.activeElement);
+  });
+
   it('the layout toggle switches between the side list and tabs only', () => {
     const onLayout = vi.fn();
     strip({ layout: 'side', onLayout });

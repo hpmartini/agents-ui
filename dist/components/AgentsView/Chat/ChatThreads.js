@@ -481,7 +481,7 @@ const LAYOUT_BUTTON_PX = 28;
  * Threads that do not fit, the closed ones, the report tasks and the undo wait in the overflow
  * menu.
  */
-export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSelect, onRetry, onNewTask, onNewFree, onClose, onRename, canUndo, onUndo, onShowStatus, mainQuestion = false, layout = 'side', onLayout, }) => {
+export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSelect, onRetry, onNewTask, onNewFree, onClose, onRename, canUndo, onUndo, onShowStatus, mainQuestion = false, layout = 'side', onLayout, sideShown = layout === 'side', }) => {
     const t = useLabels().terminal;
     const [newOpen, setNewOpen] = useState(false);
     const names = tabNames(tabs);
@@ -558,7 +558,7 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
         closed.length > 0 ||
         statusAvailable ||
         !!(canUndo && onUndo) ||
-        (layout === 'tabs' && tabs.length > 0);
+        (!sideShown && tabs.length > 0);
     const all = shown.length + rest.length + closed.length;
     const tabRefs = useRef([]);
     const move = (from, step) => {

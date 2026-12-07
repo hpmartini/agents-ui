@@ -216,6 +216,8 @@ export interface ThreadTabsProps {
     /** where the full thread list stands; the toggle shows when the host can switch it */
     layout?: ThreadLayout;
     onLayout?: (layout: ThreadLayout) => void;
+    /** the list stands beside the chat (a narrow pane hides it even in the side layout) */
+    sideShown?: boolean;
 }
 /**
  * The tabs of an orchestrator chat: the main chat first, then one tab per thread with its state.

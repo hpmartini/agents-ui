@@ -1024,6 +1024,8 @@ export interface ThreadTabsProps {
   /** where the full thread list stands; the toggle shows when the host can switch it */
   layout?: ThreadLayout;
   onLayout?: (layout: ThreadLayout) => void;
+  /** the list stands beside the chat (a narrow pane hides it even in the side layout) */
+  sideShown?: boolean;
 }
 
 /**
@@ -1050,6 +1052,7 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
   mainQuestion = false,
   layout = 'side',
   onLayout,
+  sideShown = layout === 'side',
 }) => {
   const t = useLabels().terminal;
   const [newOpen, setNewOpen] = useState(false);
@@ -1134,7 +1137,7 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
     closed.length > 0 ||
     statusAvailable ||
     !!(canUndo && onUndo) ||
-    (layout === 'tabs' && tabs.length > 0);
+    (!sideShown && tabs.length > 0);
   const all = shown.length + rest.length + closed.length;
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const move = (from: number, step: number) => {
