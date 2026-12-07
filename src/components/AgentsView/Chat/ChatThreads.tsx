@@ -993,6 +993,7 @@ const COMPACT_TAB_PX = 170;
 const MAIN_TAB_PX = 64;
 const STRIP_CHROME_PX = 170;
 const OVERFLOW_W = 288;
+const LAYOUT_BUTTON_PX = 28;
 
 export interface ThreadTabsProps {
   status: ThreadsStatus;
@@ -1112,7 +1113,11 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
   // open tab always stays. Unknown width (0): all tabs, in words
   const room = Math.max(
     0,
-    stripWidth - STRIP_CHROME_PX - MAIN_TAB_PX - (draft ? COMPACT_TAB_PX : 0)
+    stripWidth -
+      STRIP_CHROME_PX -
+      (onLayout ? LAYOUT_BUTTON_PX : 0) -
+      MAIN_TAB_PX -
+      (draft ? COMPACT_TAB_PX : 0)
   );
   const compact = stripWidth > 0 && tabs.length * FULL_TAB_PX > room;
   const limit = compact
