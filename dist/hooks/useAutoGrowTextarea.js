@@ -17,6 +17,8 @@ export function fitHeight(content, { min, max, pinned }) {
 function contentHeight(el, text = el.value) {
     const probe = el.cloneNode();
     probe.removeAttribute('id');
+    if (text !== el.value)
+        probe.removeAttribute('placeholder'); // a prefix: its own height only
     probe.value = text;
     probe.style.cssText += `;position:absolute;top:0;left:0;visibility:hidden;pointer-events:none;box-sizing:border-box;width:${el.getBoundingClientRect().width}px;height:auto`;
     el.after(probe);
@@ -36,7 +38,10 @@ function keepCaretInView(el) {
     const padBottom = parseFloat(cs.paddingBottom) || 0;
     const line = parseFloat(cs.lineHeight) || STEP;
     const border = el.offsetHeight - el.clientHeight;
-    const below = contentHeight(el, el.value.slice(0, el.selectionEnd)) - border; // to the caret's line + bottom padding
+    const caret = el.selectionDirection === 'backward' ? el.selectionStart : el.selectionEnd;
+    // up to the end of the caret's word, so the prefix wraps where the whole text wraps
+    const word = el.value.slice(caret).match(/^\S*/)?.[0] ?? '';
+    const below = contentHeight(el, el.value.slice(0, caret) + word) - border; // to the caret's line + bottom padding
     const above = below - padBottom - line - padTop; // the line's top, less the top padding
     if (below > el.scrollTop + el.clientHeight)
         el.scrollTop = below - el.clientHeight;
@@ -77,7 +82,8 @@ function savePinned(key, value) {
 export function useAutoGrowTextarea(ref, value, { min, max, storageKey, pinMax, }) {
     const [pinned, setPinned] = useState(() => readPinned(storageKey));
     const capOf = useCallback((el) => Math.max(min, el && pinMax ? pinMax(el) : window.innerHeight * 0.7), [min, pinMax]);
-    const fit = useCallback(() => {
+    // follow: after a value change the caret may sit anywhere (an edit in code), so show it
+    const fit = useCallback((follow = false) => {
         const el = ref.current;
         if (!el || !el.clientWidth)
             return; // hidden: the ResizeObserver fits it once it shows
@@ -93,10 +99,10 @@ export function useAutoGrowTextarea(ref, value, { min, max, storageKey, pinMax, 
         });
         el.style.height = `${height}px`;
         el.style.overflowY = scroll ? 'auto' : 'hidden';
-        if (scroll && document.activeElement === el)
+        if (follow && scroll && document.activeElement === el)
             keepCaretInView(el);
     }, [ref, min, max, pinned, capOf]);
-    useLayoutEffect(fit, [fit, value]);
+    useLayoutEffect(() => fit(true), [fit, value]);
     useLayoutEffect(() => {
         const el = ref.current;
         if (!el || typeof ResizeObserver === 'undefined')
@@ -111,7 +117,7 @@ export function useAutoGrowTextarea(ref, value, { min, max, storageKey, pinMax, 
             // next frame: the containers settle first (a panel leaving its short layout
             // resizes the section after the pane) and no observer loop
             cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(fit);
+            frame = requestAnimationFrame(() => fit());
         });
         observer.observe(el);
         // pane and section: when either gets shorter (divider, window, panel layout) the cap
