@@ -14,16 +14,39 @@ export function fitHeight(content, { min, max, pinned }) {
  * a log above it grows, the browser clamps the log's scrollTop and keeps it, and no
  * ResizeObserver sees the net-zero size change, so a log at its end lost it on every key.
  */
-function contentHeight(el) {
+function contentHeight(el, text = el.value) {
     const probe = el.cloneNode();
     probe.removeAttribute('id');
-    probe.value = el.value;
+    if (text !== el.value)
+        probe.removeAttribute('placeholder'); // a prefix: its own height only
+    probe.value = text;
     probe.style.cssText += `;position:absolute;top:0;left:0;visibility:hidden;pointer-events:none;box-sizing:border-box;width:${el.getBoundingClientRect().width}px;height:auto`;
     el.after(probe);
     // border-box: scrollHeight excludes the border, so add it or the text scrolls by 2px
     const content = probe.scrollHeight + probe.offsetHeight - probe.clientHeight;
     probe.remove();
     return content;
+}
+/**
+ * Scrolls a field that scrolls just enough to show the caret's line (an edit made in code puts
+ * the caret anywhere, the browser only follows typed text). The line ends where the text before
+ * the caret ends, measured like contentHeight.
+ */
+function keepCaretInView(el) {
+    const cs = getComputedStyle(el);
+    const padTop = parseFloat(cs.paddingTop) || 0;
+    const padBottom = parseFloat(cs.paddingBottom) || 0;
+    const line = parseFloat(cs.lineHeight) || STEP;
+    const border = el.offsetHeight - el.clientHeight;
+    const caret = el.selectionDirection === 'backward' ? el.selectionStart : el.selectionEnd;
+    // up to the end of the caret's word, so the prefix wraps where the whole text wraps
+    const word = el.value.slice(caret).match(/^\S*/)?.[0] ?? '';
+    const below = contentHeight(el, el.value.slice(0, caret) + word) - border; // to the caret's line + bottom padding
+    const above = below - padBottom - line - padTop; // the line's top, less the top padding
+    if (below > el.scrollTop + el.clientHeight)
+        el.scrollTop = below - el.clientHeight;
+    else if (above < el.scrollTop)
+        el.scrollTop = Math.max(0, above);
 }
 function readPinned(key) {
     if (!key)
@@ -59,7 +82,8 @@ function savePinned(key, value) {
 export function useAutoGrowTextarea(ref, value, { min, max, storageKey, pinMax, }) {
     const [pinned, setPinned] = useState(() => readPinned(storageKey));
     const capOf = useCallback((el) => Math.max(min, el && pinMax ? pinMax(el) : window.innerHeight * 0.7), [min, pinMax]);
-    const fit = useCallback(() => {
+    // follow: after a value change the caret may sit anywhere (an edit in code), so show it
+    const fit = useCallback((follow = false) => {
         const el = ref.current;
         if (!el || !el.clientWidth)
             return; // hidden: the ResizeObserver fits it once it shows
@@ -75,11 +99,10 @@ export function useAutoGrowTextarea(ref, value, { min, max, storageKey, pinMax, 
         });
         el.style.height = `${height}px`;
         el.style.overflowY = scroll ? 'auto' : 'hidden';
-        // a refit field that scrolls keeps the caret in view when it sits at the end
-        if (scroll && document.activeElement === el && el.selectionEnd === el.value.length)
-            el.scrollTop = el.scrollHeight;
+        if (follow && scroll && document.activeElement === el)
+            keepCaretInView(el);
     }, [ref, min, max, pinned, capOf]);
-    useLayoutEffect(fit, [fit, value]);
+    useLayoutEffect(() => fit(true), [fit, value]);
     useLayoutEffect(() => {
         const el = ref.current;
         if (!el || typeof ResizeObserver === 'undefined')
@@ -94,7 +117,7 @@ export function useAutoGrowTextarea(ref, value, { min, max, storageKey, pinMax, 
             // next frame: the containers settle first (a panel leaving its short layout
             // resizes the section after the pane) and no observer loop
             cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(fit);
+            frame = requestAnimationFrame(() => fit());
         });
         observer.observe(el);
         // pane and section: when either gets shorter (divider, window, panel layout) the cap
