@@ -91,6 +91,8 @@ export interface ThreadTabState {
     noAnswerAt: number | null;
     /** answers and worker messages after readAt */
     unread: number;
+    /** ms of the last message of the thread, else its creation */
+    lastAt: number;
 }
 /**
  * The state of one thread's tab: what it needs from the user, how long its own message waits
@@ -131,6 +133,52 @@ export declare const ThreadMarkerRow: React.FC<{
     items: ChatItem[];
     onOpen: () => void;
 }>;
+/** Where a thread stands for the list: it waits for the user, it works, or it is done */
+export type ThreadStatus = 'waiting' | 'active' | 'done';
+/**
+ * The status of a thread: a question or an agent that needs input (or is blocked) waits; a turn,
+ * the queue, a missing answer or a working agent is active; the rest is done
+ */
+export declare function threadStatus(state: ThreadTabState): ThreadStatus;
+/** A thread of a started agent (its start message, or its agents alone) or a topic of the user */
+export declare const threadKind: (thread: ChatThread) => "agent" | "topic";
+/** The symbol of a thread's kind: a bot for an agent's thread, a bubble for a topic */
+export declare const ThreadKindIcon: React.FC<{
+    thread: ChatThread;
+    size?: number;
+}>;
+export interface ThreadListProps {
+    /** the open threads with their state */
+    tabs: ThreadTabState[];
+    closed: ChatThread[];
+    /** the open tab: null = the main chat */
+    activeId: string | null;
+    /** the agent waits for the user in the main chat */
+    mainQuestion?: boolean;
+    onSelect: (id: string | null) => void;
+    onReopen: (id: string) => void;
+    /** the role of the rows: menu items inside the "All threads" popup */
+    itemRole?: 'menuitem';
+    /** the search takes the focus when the list opens (the popup) */
+    focusSearch?: boolean;
+    /** the closed threads start unfolded */
+    openClosed?: boolean;
+}
+/**
+ * Every thread of the chat, found by a live search and grouped by where it stands (waiting,
+ * active, done), each with its kind, its state and its last activity; the closed ones fold away.
+ * Picking one opens its tab, the one it has if it has one.
+ */
+export declare const ThreadList: React.FC<ThreadListProps>;
+/** Where the thread list stands: beside the chat, or only in the "All threads" popup of the tabs */
+export type ThreadLayout = 'side' | 'tabs';
+/** The layout the user picked last (all panes), side by default */
+export declare function useThreadLayout(): [ThreadLayout, (layout: ThreadLayout) => void];
+/**
+ * Names of the tabs: a name two open threads share gets the time its thread started, so the tabs
+ * stay apart
+ */
+export declare function tabNames(tabs: ThreadTabState[]): Map<string, string>;
 export type StatusTask = {
     project: string;
     task: string;
@@ -165,6 +213,9 @@ export interface ThreadTabsProps {
     onShowStatus?: (task: StatusTask) => void;
     /** the agent waits for the user in the main chat */
     mainQuestion?: boolean;
+    /** where the full thread list stands; the toggle shows when the host can switch it */
+    layout?: ThreadLayout;
+    onLayout?: (layout: ThreadLayout) => void;
 }
 /**
  * The tabs of an orchestrator chat: the main chat first, then one tab per thread with its state.
