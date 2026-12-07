@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Bot,
   ChevronRight,
   Clock,
   FolderGit2,
@@ -14,7 +15,9 @@ import {
   Pencil,
   Plus,
   Quote,
+  PanelLeft,
   RotateCcw,
+  Search,
   Undo2,
   X,
 } from 'lucide-react';
@@ -35,6 +38,7 @@ import {
   type ChatThreadMarker,
   type ThreadNeed,
 } from '../../../utils/chatThreads';
+import { relativeTime } from '../../../utils/chatHistory';
 import { clampMenuPosition } from '../../../utils/menuPosition';
 import { ChatItemView, ChatTagsContext, UserMessage, type ChatQuote } from './ChatMessages';
 
@@ -211,6 +215,15 @@ const RenameField: React.FC<{
   );
 };
 
+/** The last message of a thread, else its creation (ms) */
+const lastTime = (thread: ChatThread, items: ChatItem[]) => {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const ts = itemTime(items[i]);
+    if (ts !== undefined) return ts;
+  }
+  return thread.createdAt;
+};
+
 /** What a tab of a thread shows: its state and what is waiting for the user */
 export interface ThreadTabState {
   thread: ChatThread;
@@ -220,6 +233,8 @@ export interface ThreadTabState {
   noAnswerAt: number | null;
   /** answers and worker messages after readAt */
   unread: number;
+  /** ms of the last message of the thread, else its creation */
+  lastAt: number;
 }
 
 /**
@@ -245,6 +260,7 @@ export function threadTabState(input: {
     need: threadNeed({ questionHere, workingHere, items, readAt: thread.readAt, queued, tags }),
     noAnswerAt: noAnswerSince(items, tags),
     unread: unreadCount(items, thread.readAt, tags),
+    lastAt: lastTime(thread, items),
   };
 }
 
@@ -518,14 +534,6 @@ export const QuoteChip: React.FC<{ quote: ChatQuote; onRemove: () => void }> = (
   );
 };
 
-const lastTime = (thread: ChatThread, items: ChatItem[]) => {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const ts = itemTime(items[i]);
-    if (ts !== undefined) return ts;
-  }
-  return thread.createdAt;
-};
-
 /** In the main chat where a thread starts: "3 replies in thread Shop · Checkout" */
 export const ThreadMarkerRow: React.FC<{
   thread: ChatThread;
@@ -664,6 +672,314 @@ function stateWords(state: ThreadTabState, t: ReturnType<typeof useLabels>['term
   }
 }
 
+/** Where a thread stands for the list: it waits for the user, it works, or it is done */
+export type ThreadStatus = 'waiting' | 'active' | 'done';
+
+const WAITING_AGENT = new Set(['needs-input', 'blocked', 'failed']);
+const ACTIVE_AGENT = new Set(['working', 'busy', 'loop', 'waiting']);
+
+/**
+ * The status of a thread: a question or an agent that needs input (or is blocked) waits; a turn,
+ * the queue, a missing answer or a working agent is active; the rest is done
+ */
+export function threadStatus(state: ThreadTabState): ThreadStatus {
+  const agent = state.thread.agentState ?? null;
+  if (state.need === 'question' || (agent && WAITING_AGENT.has(agent))) return 'waiting';
+  if (
+    state.need === 'working' ||
+    state.need === 'queued' ||
+    state.need === 'no-answer' ||
+    (agent && ACTIVE_AGENT.has(agent))
+  )
+    return 'active';
+  return 'done';
+}
+
+/** A thread of a started agent (its start message, or its agents alone) or a topic of the user */
+export const threadKind = (thread: ChatThread): 'agent' | 'topic' =>
+  thread.origin?.from === 'agent' || (!thread.origin && !thread.binding && thread.agents.length)
+    ? 'agent'
+    : 'topic';
+
+/** The symbol of a thread's kind: a bot for an agent's thread, a bubble for a topic */
+export const ThreadKindIcon: React.FC<{ thread: ChatThread; size?: number }> = ({
+  thread,
+  size = 12,
+}) => {
+  const t = useLabels().terminal;
+  const agent = threadKind(thread) === 'agent';
+  const Icon = agent ? Bot : MessageSquare;
+  return (
+    <Icon
+      size={size}
+      role="img"
+      aria-label={agent ? t.threadKindAgent : t.threadKindTopic}
+      data-thread-kind={agent ? 'agent' : 'topic'}
+      className={`shrink-0 ${agent ? 'text-violet-300' : 'text-blue-300'}`}
+    />
+  );
+};
+
+const STATUS_ORDER: ThreadStatus[] = ['waiting', 'active', 'done'];
+
+/** Does the thread match what the user types: its name, its summary or its first request */
+const matches = (thread: ChatThread, query: string) =>
+  [threadName(thread), thread.summary ?? '', thread.origin?.text ?? ''].some((x) =>
+    x.toLowerCase().includes(query)
+  );
+
+export interface ThreadListProps {
+  /** the open threads with their state */
+  tabs: ThreadTabState[];
+  closed: ChatThread[];
+  /** the open tab: null = the main chat */
+  activeId: string | null;
+  /** the agent waits for the user in the main chat */
+  mainQuestion?: boolean;
+  onSelect: (id: string | null) => void;
+  onReopen: (id: string) => void;
+  /** the role of the rows: menu items inside the "All threads" popup */
+  itemRole?: 'menuitem';
+  /** the search takes the focus when the list opens (the popup) */
+  focusSearch?: boolean;
+  /** the closed threads start unfolded */
+  openClosed?: boolean;
+}
+
+/**
+ * Every thread of the chat, found by a live search and grouped by where it stands (waiting,
+ * active, done), each with its kind, its state and its last activity; the closed ones fold away.
+ * Picking one opens its tab, the one it has if it has one.
+ */
+export const ThreadList: React.FC<ThreadListProps> = ({
+  tabs,
+  closed,
+  activeId,
+  mainQuestion = false,
+  onSelect,
+  onReopen,
+  itemRole,
+  focusSearch = false,
+  openClosed = false,
+}) => {
+  const t = useLabels().terminal;
+  const [query, setQuery] = useState('');
+  const [closedOpen, setClosedOpen] = useState(openClosed);
+  const q = query.trim().toLowerCase();
+  const kindWord = (x: ChatThread) =>
+    threadKind(x) === 'agent' ? t.threadKindAgent : t.threadKindTopic;
+  const shown = q ? tabs.filter((s) => matches(s.thread, q)) : tabs;
+  const shownClosed = q ? closed.filter((x) => matches(x, q)) : closed;
+  const groups = STATUS_ORDER.map((status) => ({
+    status,
+    rows: shown.filter((s) => threadStatus(s) === status).sort((a, b) => b.lastAt - a.lastAt),
+  })).filter((g) => g.rows.length);
+  const heading = {
+    waiting: t.threadGroupWaiting,
+    active: t.threadGroupActive,
+    done: t.threadGroupDone,
+  };
+  const tone = { waiting: 'text-amber-300', active: 'text-blue-300', done: 'text-gray-500' };
+  const row = (
+    id: string | null,
+    label: string,
+    kind: string | undefined,
+    icon: React.ReactNode,
+    state: React.ReactNode,
+    at: number | null,
+    onPick: () => void,
+    dim = false
+  ) => (
+    <button
+      key={id ?? 'main'}
+      type="button"
+      role={itemRole}
+      tabIndex={itemRole ? -1 : undefined}
+      data-thread-row={id ?? 'main'}
+      aria-label={label}
+      aria-description={kind}
+      aria-current={activeId === id ? 'true' : undefined}
+      onMouseDown={(e) => !itemRole && e.preventDefault()}
+      onClick={onPick}
+      className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-xs ${focusRing} ${
+        activeId === id
+          ? 'bg-gray-800 text-gray-100'
+          : `${dim ? 'text-gray-500' : 'text-gray-300'} hover:bg-gray-800/60 hover:text-gray-100 focus:bg-gray-800/60`
+      }`}
+    >
+      {icon}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {state}
+      {at !== null && (
+        <span className="shrink-0 text-[11px] tabular-nums text-gray-500">
+          {relativeTime(at, Date.now(), t.justNow)}
+        </span>
+      )}
+    </button>
+  );
+  const groupHeading = (text: string, count: number, className = 'text-gray-400') => (
+    <div
+      data-thread-group-heading
+      className={`flex items-center gap-1.5 px-2 pb-0.5 pt-2 text-[11px] font-medium ${className}`}
+    >
+      {text}
+      <span className="tabular-nums text-gray-500">{count}</span>
+    </div>
+  );
+  return (
+    <div data-thread-list className="flex min-h-0 flex-col">
+      <div className="shrink-0 px-2 pb-1 pt-2">
+        <label className="flex items-center gap-1.5 rounded-md border border-gray-700 bg-gray-950 px-2 py-1 focus-within:border-blue-400">
+          <Search size={12} aria-hidden className="shrink-0 text-gray-500" />
+          <input
+            type="search"
+            value={query}
+            autoFocus={focusSearch}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) {
+                e.preventDefault();
+                e.stopPropagation();
+                setQuery('');
+              }
+            }}
+            placeholder={t.threadSearch}
+            aria-label={t.threadSearch}
+            data-thread-search
+            className="min-w-0 flex-1 bg-transparent text-xs text-gray-200 placeholder:text-gray-500 focus:outline-none"
+          />
+        </label>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+        {!q &&
+          row(
+            null,
+            t.tabMain,
+            undefined,
+            <MessagesSquare size={12} aria-hidden className="shrink-0 text-gray-400" />,
+            mainQuestion ? <TabState need="question" noAnswerAt={null} unread={0} compact /> : null,
+            null,
+            () => onSelect(null)
+          )}
+        {groups.map((g) => (
+          <div
+            key={g.status}
+            role="group"
+            aria-label={heading[g.status]}
+            data-thread-group={g.status}
+          >
+            {groupHeading(heading[g.status], g.rows.length, tone[g.status])}
+            {g.rows.map((s) =>
+              row(
+                s.thread.id,
+                threadName(s.thread),
+                kindWord(s.thread),
+                <ThreadKindIcon thread={s.thread} />,
+                <TabState need={s.need} noAnswerAt={s.noAnswerAt} unread={s.unread} compact />,
+                s.lastAt,
+                () => onSelect(s.thread.id)
+              )
+            )}
+          </div>
+        ))}
+        {shownClosed.length > 0 && (
+          <div role="group" aria-label={t.closedThreads} data-thread-group="closed">
+            <button
+              type="button"
+              aria-expanded={closedOpen || !!q}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setClosedOpen((o) => !o)}
+              className={`flex w-full items-center gap-1 px-2 pb-0.5 pt-2 text-[11px] font-medium text-gray-400 hover:text-gray-200 ${focusRing}`}
+            >
+              <ChevronRight
+                size={11}
+                aria-hidden
+                className={
+                  closedOpen || q ? 'rotate-90 transition-transform' : 'transition-transform'
+                }
+              />
+              {t.closedThreads}
+              <span className="tabular-nums text-gray-500">{shownClosed.length}</span>
+            </button>
+            {(closedOpen || !!q) &&
+              shownClosed.map((x) =>
+                row(
+                  x.id,
+                  threadName(x),
+                  kindWord(x),
+                  <ThreadKindIcon thread={x} />,
+                  <span className="shrink-0 text-[11px] text-gray-500">{t.reopenThread}</span>,
+                  x.createdAt,
+                  () => onReopen(x.id),
+                  true
+                )
+              )}
+          </div>
+        )}
+        {q && !groups.length && !shownClosed.length && (
+          <p role="status" className="px-2 py-3 text-xs text-gray-500">
+            {t.threadSearchNone(query.trim())}
+          </p>
+        )}
+        {!q && !tabs.length && !closed.length && (
+          <p role="status" data-threads-empty className="px-2 py-3 text-xs text-gray-500">
+            {t.noThreads}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/** Where the thread list stands: beside the chat, or only in the "All threads" popup of the tabs */
+export type ThreadLayout = 'side' | 'tabs';
+const LAYOUT_KEY = 'agents-ui.threadLayout';
+
+/** The layout the user picked last (all panes), side by default */
+export function useThreadLayout(): [ThreadLayout, (layout: ThreadLayout) => void] {
+  const [layout, setLayout] = useState<ThreadLayout>(() => {
+    try {
+      return localStorage.getItem(LAYOUT_KEY) === 'tabs' ? 'tabs' : 'side';
+    } catch {
+      return 'side';
+    }
+  });
+  useEffect(() => {
+    const sync = (e: StorageEvent) => {
+      if (e.key === LAYOUT_KEY) setLayout(e.newValue === 'tabs' ? 'tabs' : 'side');
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+  const pick = useCallback((next: ThreadLayout) => {
+    setLayout(next);
+    try {
+      localStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      // a storage that refuses (private mode) keeps the pick for this page only
+    }
+  }, []);
+  return [layout, pick];
+}
+
+/**
+ * Names of the tabs: a name two open threads share gets the time its thread started, so the tabs
+ * stay apart
+ */
+export function tabNames(tabs: ThreadTabState[]): Map<string, string> {
+  const count = new Map<string, number>();
+  for (const s of tabs) count.set(threadName(s.thread), (count.get(threadName(s.thread)) ?? 0) + 1);
+  return new Map(
+    tabs.map((s) => {
+      const name = threadName(s.thread);
+      return [
+        s.thread.id,
+        (count.get(name) ?? 0) > 1 ? `${name} · ${hhmm(s.thread.createdAt)}` : name,
+      ];
+    })
+  );
+}
+
 export type StatusTask = { project: string; task: string };
 
 export const DRAFT_THREAD = 'draft';
@@ -704,6 +1020,9 @@ export interface ThreadTabsProps {
   onShowStatus?: (task: StatusTask) => void;
   /** the agent waits for the user in the main chat */
   mainQuestion?: boolean;
+  /** where the full thread list stands; the toggle shows when the host can switch it */
+  layout?: ThreadLayout;
+  onLayout?: (layout: ThreadLayout) => void;
 }
 
 /**
@@ -728,9 +1047,12 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
   onUndo,
   onShowStatus,
   mainQuestion = false,
+  layout = 'side',
+  onLayout,
 }) => {
   const t = useLabels().terminal;
   const [newOpen, setNewOpen] = useState(false);
+  const names = tabNames(tabs);
   // where the "All threads" popup stands: fixed to the window, sized by it (the strip is one line)
   const [overflowAt, setOverflowAt] = useState<{
     left: number;
@@ -746,7 +1068,9 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
   }, []);
   useEffect(() => {
     if (!overflow) return;
-    overflowMenu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    overflowMenu.current
+      ?.querySelector<HTMLElement>('[data-thread-search], [role="menuitem"]')
+      ?.focus();
     const away = (e: MouseEvent) => {
       const target = e.target as Node;
       if (!overflowMenu.current?.contains(target) && !overflowButton.current?.contains(target))
@@ -799,8 +1123,13 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
     openAt >= limit ? [...tabs.slice(0, limit - 1), tabs[openAt]] : tabs.slice(0, limit);
   const rest = tabs.filter((x) => !shown.includes(x));
   const statusAvailable = !!onShowStatus && tasks.length > 0;
+  // without the list beside the chat the popup is where threads are searched
   const overflowNeeded =
-    rest.length > 0 || closed.length > 0 || statusAvailable || !!(canUndo && onUndo);
+    rest.length > 0 ||
+    closed.length > 0 ||
+    statusAvailable ||
+    !!(canUndo && onUndo) ||
+    (layout === 'tabs' && tabs.length > 0);
   const all = shown.length + rest.length + closed.length;
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const move = (from: number, step: number) => {
@@ -864,7 +1193,11 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
                 : 'text-gray-400 hover:bg-gray-800/60 hover:text-gray-200'
             }`}
           >
-            <MessageSquare size={12} aria-hidden className="shrink-0 text-blue-300" />
+            {thread ? (
+              <ThreadKindIcon thread={thread} />
+            ) : (
+              <MessageSquare size={12} aria-hidden className="shrink-0 text-blue-300" />
+            )}
             <span className="min-w-0 truncate">{label}</span>
             {asking && <TabState need="question" noAnswerAt={null} unread={0} compact={compact} />}
             {state && (
@@ -934,7 +1267,14 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
       >
         {tab('main', t.tabMain, null, 0, activeId === null, null)}
         {shown.map((s, i) =>
-          tab(s.thread.id, threadName(s.thread), s, i + 1, activeId === s.thread.id, s.thread)
+          tab(
+            s.thread.id,
+            names.get(s.thread.id) ?? threadName(s.thread),
+            s,
+            i + 1,
+            activeId === s.thread.id,
+            s.thread
+          )
         )}
         {draft &&
           tab(DRAFT_THREAD, t.newThread, null, shown.length + 1, activeId === DRAFT_THREAD, null)}
@@ -977,6 +1317,19 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
         >
           <Plus size={12} aria-hidden />
         </button>
+        {onLayout && (
+          <button
+            type="button"
+            onClick={() => onLayout(layout === 'side' ? 'tabs' : 'side')}
+            aria-pressed={layout === 'side'}
+            aria-label={layout === 'side' ? t.threadLayoutTabs : t.threadLayoutSide}
+            title={layout === 'side' ? t.threadLayoutTabs : t.threadLayoutSide}
+            data-thread-layout={layout}
+            className={`${smallBtn} px-1 ${layout === 'side' ? 'text-blue-300' : ''}`}
+          >
+            <PanelLeft size={12} aria-hidden />
+          </button>
+        )}
       </div>
       {newOpen && (
         <NewThreadMenu
@@ -1020,45 +1373,23 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
               }}
               className="fixed z-50 overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40"
             >
-              {[...rest.map((s) => s.thread), ...closed].map((thread, i, list) => (
-                <React.Fragment key={thread.id}>
-                  {thread.closed && !list[i - 1]?.closed && (
-                    <div
-                      data-menu-heading
-                      className="flex items-center gap-1.5 border-t border-gray-800 px-3 pb-1 pt-2 text-[11px] font-medium text-gray-400 first:border-t-0"
-                    >
-                      {t.closedThreads}
-                    </div>
-                  )}
-                  <div className="flex items-center gap-1 px-2">
-                    <button
-                      role="menuitem"
-                      type="button"
-                      tabIndex={-1}
-                      onClick={() => {
-                        setOverflowAt(null);
-                        if (thread.closed) onClose(thread.id, false);
-                        else onSelect(thread.id);
-                      }}
-                      className="min-w-0 flex-1 truncate px-1.5 py-1.5 text-left text-sm text-gray-200 hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none"
-                    >
-                      {threadName(thread)}
-                    </button>
-                    {thread.closed && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOverflowAt(null);
-                          onClose(thread.id, false);
-                        }}
-                        className={smallBtn}
-                      >
-                        {t.reopenThread}
-                      </button>
-                    )}
-                  </div>
-                </React.Fragment>
-              ))}
+              <ThreadList
+                tabs={tabs}
+                closed={closed}
+                activeId={activeId}
+                mainQuestion={mainQuestion}
+                itemRole="menuitem"
+                focusSearch
+                openClosed
+                onSelect={(id) => {
+                  setOverflowAt(null);
+                  onSelect(id);
+                }}
+                onReopen={(id) => {
+                  setOverflowAt(null);
+                  onClose(id, false);
+                }}
+              />
               {statusAvailable && (
                 <div className="border-t border-gray-800 py-1 text-xs">
                   <div className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-gray-400">
