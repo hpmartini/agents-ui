@@ -165,8 +165,41 @@ describe('AgentTerminal', () => {
       />,
       { transport: testTransport({ pty: { attach, shell } }) }
     );
-    expect(shell).toHaveBeenCalledWith({ cwd: '/w/app', cols: 80, rows: 24 });
+    expect(shell).toHaveBeenCalledWith({ cwd: '/w/app', cols: 80, rows: 24, id: 'shell:1:/w/app' });
     expect(attach).not.toHaveBeenCalled();
+  });
+
+  it('a shell whose socket dropped (host restart) reopens under its pane id: the host kept it', async () => {
+    const sockets = [fakeSocket(), fakeSocket()];
+    const shell = vi.fn(() => sockets[shell.mock.calls.length - 1] as unknown as PtySocket);
+    renderWithAgents(
+      <AgentTerminal
+        session={session('shell:2:/w/app')}
+        visible
+        active
+        focused={false}
+        onFocus={() => {}}
+        onClose={() => {}}
+        onPeek={() => {}}
+      />,
+      { transport: testTransport({ pty: { attach: vi.fn(), shell } }) }
+    );
+    act(() => {
+      sockets[0].readyState = WebSocket.OPEN;
+      sockets[0].onopen?.();
+    });
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Connected' })).toBeInTheDocument());
+    vi.useFakeTimers();
+    try {
+      act(() => sockets[0].onclose?.());
+      act(() => vi.advanceTimersByTime(1000));
+    } finally {
+      vi.useRealTimers();
+    }
+    await waitFor(() => expect(shell).toHaveBeenCalledTimes(2));
+    expect(shell.mock.calls[1]).toEqual([
+      { cwd: '/w/app', cols: 80, rows: 24, id: 'shell:2:/w/app' },
+    ]);
   });
 
   const renderSpawned = (id: string, pty: AgentsTransport['pty']) =>

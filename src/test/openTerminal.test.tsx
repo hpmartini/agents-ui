@@ -101,7 +101,8 @@ describe('Open terminal here (#207)', () => {
     renderView('directory');
     fireEvent.contextMenu(header(/feat-x$/));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Open terminal here' }));
-    expect(shellPanes()).toEqual([`shell:1:${SESSIONS[0].cwd}`]);
+    expect(shellPanes()).toEqual([expect.stringMatching(/^shell:[0-9a-z]+:/)]);
+    expect(shellPanes()[0]?.endsWith(`:${SESSIONS[0].cwd}`)).toBe(true);
   });
 
   it('Shift+F10 on a session row offers it and opens the shell in the session folder', () => {
@@ -112,7 +113,8 @@ describe('Open terminal here (#207)', () => {
     const item = screen.getByRole('menuitem', { name: 'Open terminal here' });
     expect(item.hasAttribute('disabled')).toBe(false);
     fireEvent.click(item);
-    expect(shellPanes()).toEqual([`shell:1:${SESSIONS[0].cwd}`]);
+    expect(shellPanes()).toHaveLength(1);
+    expect(shellPanes()[0]?.endsWith(`:${SESSIONS[0].cwd}`)).toBe(true);
   });
 
   it('is missing for groups without a directory and in the Favorites section', () => {

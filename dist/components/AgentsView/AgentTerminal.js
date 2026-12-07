@@ -507,7 +507,7 @@ export const AgentTerminal = ({ session, visible, active, focused, onFocus, onCl
             return;
         }
         const ws = shell && openShell
-            ? openShell(size)
+            ? openShell({ ...size, id: session.id })
             : args && spawn
                 ? spawn({ ...size, id: session.id, command: session.ptyCommand ?? 'claude', args })
                 : transport.pty.attach({ ...size, id: session.id });
@@ -563,8 +563,9 @@ export const AgentTerminal = ({ session, visible, active, focused, onFocus, onCl
                 return;
             const wasUp = current.connected;
             update({ connected: false, exited: true });
-            // 'exit' already scheduled one; a dropped socket (server restart, sleep) did not
-            if (!shell && wasUp)
+            // 'exit' already scheduled one; a dropped socket (server restart, sleep) did not. A shell
+            // lives on in its holder too: reattached by its pane id before the host ends it
+            if (wasUp)
                 scheduleReattach(current);
         };
         ws.onerror = () => terminal.write(`\x1b[31m${t.wsError}\x1b[0m\r\n`);

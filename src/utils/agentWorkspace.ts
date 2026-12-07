@@ -388,13 +388,16 @@ export function shellCwd(paneId: string): string | null {
   return colon < 0 || !rest.slice(colon + 1) ? null : rest.slice(colon + 1);
 }
 
-/** Open a new shell in `cwd` as its own, active tab; several shells per directory are fine */
-export function openShell(ws: Workspace, cwd: string): Workspace {
+/**
+ * Open a new shell in `cwd` as its own, active tab; several shells per directory are fine. The id
+ * is never reused: the host may keep a closed shell running a while, and a new pane must not get it.
+ */
+export function openShell(ws: Workspace, cwd: string, now = Date.now()): Workspace {
   if (!cwd) return ws;
-  const used = ws.tabs.flatMap((t) => t.panes);
-  let n = 1;
-  while (used.some((id) => id.startsWith(`${SHELL_PREFIX}${n}:`))) n++;
-  return openSession(ws, `${SHELL_PREFIX}${n}:${cwd}`);
+  const used = new Set(ws.tabs.flatMap((t) => t.panes));
+  let n = now;
+  while (used.has(`${SHELL_PREFIX}${n.toString(36)}:${cwd}`)) n++;
+  return openSession(ws, `${SHELL_PREFIX}${n.toString(36)}:${cwd}`);
 }
 
 /** Tab title: the name for one pane, "A + B" for two, "N agents" (or `noun`) beyond */

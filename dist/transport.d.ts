@@ -63,6 +63,8 @@ export interface PtyShellRequest {
     cwd: string;
     cols: number;
     rows: number;
+    /** The shell pane's id, never reused: a host that keeps shells running reattaches by it */
+    id?: string;
 }
 /**
  * The PTY socket speaks Orkumo's protocol: client → `{type:'input',data}`,
