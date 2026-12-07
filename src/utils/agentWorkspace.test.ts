@@ -437,22 +437,22 @@ describe('openShell (#207)', () => {
   const cwd = '/Users/me/PROJECTS/app';
 
   it('opens a shell as its own active tab', () => {
-    const ws = openShell(open('a'), cwd);
+    const ws = openShell(open('a'), cwd, 36);
     expect(ws.tabs).toHaveLength(2);
-    expect(activeTab(ws)?.panes).toEqual([`shell:1:${cwd}`]);
+    expect(activeTab(ws)?.panes).toEqual([`shell:10:${cwd}`]);
     expect(shellCwd(activeTab(ws)!.panes[0])).toBe(cwd);
   });
 
-  it('gives several shells in one directory unique ids', () => {
-    const ws = openShell(openShell(EMPTY_WORKSPACE, cwd), cwd);
+  it('gives several shells in one directory unique ids, also within one millisecond', () => {
+    const ws = openShell(openShell(EMPTY_WORKSPACE, cwd, 1), cwd, 1);
     const ids = ws.tabs.flatMap((t) => t.panes);
     expect(ids).toEqual([`shell:1:${cwd}`, `shell:2:${cwd}`]);
   });
 
-  it('reuses a freed number and ignores an empty cwd', () => {
-    const ws = openShell(openShell(EMPTY_WORKSPACE, cwd), '/tmp');
-    const freed = closeSession(ws, `shell:1:${cwd}`);
-    expect(activeTab(openShell(freed, cwd))?.panes).toEqual([`shell:1:${cwd}`]);
+  it('never reuses the id of a closed shell (the host may still run it) and ignores an empty cwd', () => {
+    const ws = openShell(openShell(EMPTY_WORKSPACE, cwd, 1), '/tmp', 2);
+    const closed = closeSession(ws, `shell:1:${cwd}`);
+    expect(activeTab(openShell(closed, cwd, 3))?.panes).toEqual([`shell:3:${cwd}`]);
     expect(openShell(ws, '')).toBe(ws);
   });
 

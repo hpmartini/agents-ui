@@ -507,7 +507,7 @@ export const AgentTerminal = ({ session, visible, active, focused, onFocus, onCl
             return;
         }
         const ws = shell && openShell
-            ? openShell(size)
+            ? openShell({ ...size, id: session.id })
             : args && spawn
                 ? spawn({ ...size, id: session.id, command: session.ptyCommand ?? 'claude', args })
                 : transport.pty.attach({ ...size, id: session.id });

@@ -98,8 +98,11 @@ export declare function browserUrl(paneId: string): string | null;
 export declare function openBrowser(ws: Workspace, fromId: string, url: string): Workspace;
 /** Working directory of a shell pane id (`shell:<n>:<cwd>`), null for other panes */
 export declare function shellCwd(paneId: string): string | null;
-/** Open a new shell in `cwd` as its own, active tab; several shells per directory are fine */
-export declare function openShell(ws: Workspace, cwd: string): Workspace;
+/**
+ * Open a new shell in `cwd` as its own, active tab; several shells per directory are fine. The id
+ * is never reused: the host may keep a closed shell running a while, and a new pane must not get it.
+ */
+export declare function openShell(ws: Workspace, cwd: string, now?: number): Workspace;
 /** Tab title: the name for one pane, "A + B" for two, "N agents" (or `noun`) beyond */
 export declare function tabTitle(names: string[], noun?: string): string;
 /**

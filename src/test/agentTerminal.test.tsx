@@ -165,7 +165,7 @@ describe('AgentTerminal', () => {
       />,
       { transport: testTransport({ pty: { attach, shell } }) }
     );
-    expect(shell).toHaveBeenCalledWith({ cwd: '/w/app', cols: 80, rows: 24 });
+    expect(shell).toHaveBeenCalledWith({ cwd: '/w/app', cols: 80, rows: 24, id: 'shell:1:/w/app' });
     expect(attach).not.toHaveBeenCalled();
   });
 
