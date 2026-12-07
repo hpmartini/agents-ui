@@ -197,24 +197,20 @@ describe('the state of a tab comes from its turn', () => {
   });
 });
 
-describe('the tab of a waiting question opens once', () => {
+describe('the tab of a waiting question opens only on request (AC-4)', () => {
   const selected = (id: string) => tabOf(id)?.getAttribute('aria-selected') === 'true';
 
-  it('opens the tab of the thread, and a later choice of tab stays', async () => {
+  it('stays on Main and hints; the question polled again does not move it', async () => {
     renderPane();
-    await waitFor(() => expect(selected('t1')).toBe(true));
-    fireEvent.click(tabOf('main'));
-    await waitFor(() => expect(selected('main')).toBe(true));
-    // the same question polled again does not pull the user back
+    await waitFor(() => expect(screen.getByText(/Waiting for you in thread/)).toBeTruthy());
+    expect(selected('main')).toBe(true);
     await act(() => new Promise((r) => setTimeout(r, 1200)));
     expect(selected('main')).toBe(true);
   });
 
-  it('an explicit reveal returns to the tab of the question, also after a manual pick', async () => {
+  it('an explicit reveal opens the tab of the question, also after a manual pick', async () => {
     const { reveal } = renderPane();
-    await waitFor(() => expect(selected('t1')).toBe(true));
-    fireEvent.click(tabOf('main'));
-    await waitFor(() => expect(selected('main')).toBe(true));
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
     reveal(1);
     await waitFor(() => expect(selected('t1')).toBe(true));
     fireEvent.click(tabOf('main'));

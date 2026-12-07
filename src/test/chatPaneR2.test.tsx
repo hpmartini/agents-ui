@@ -191,7 +191,7 @@ describe('B1: a question is revealed also on the tab it waits in', () => {
 });
 
 describe('M1: the question waits for the thread routing', () => {
-  it('a transcript that is in before the thread list still opens the thread of the question', async () => {
+  it('a transcript that is in before the thread list: the hint names the thread once it is in', async () => {
     let resolve: (l: ChatThreadList) => void = () => {};
     mount({
       screen: dialogScreen,
@@ -200,7 +200,8 @@ describe('M1: the question waits for the thread routing', () => {
     // the transcript is there, the list is not
     await screen.findByText('The form is done.');
     resolve({ orchestrator: 'o1', threads: [T1], tasks: [] });
-    await waitFor(() => expect(selected()).toBe('t1'));
+    await waitFor(() => expect(screen.getByText(/Waiting for you in thread/)).toBeTruthy());
+    expect(selected()).toBe('main');
   });
 });
 
@@ -377,6 +378,8 @@ describe('M5: the options of an omp dropdown come from the ask call', () => {
         },
       ],
     });
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
+    fireEvent.click(tabOf('t1'));
     await waitFor(() => expect(selected()).toBe('t1'));
     const panel = within(panelOf('t1'));
     fireEvent.click(await waitFor(() => panel.getByRole('button', { name: /Ort\?/, expanded: false })));
