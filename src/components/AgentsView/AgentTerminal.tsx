@@ -678,8 +678,9 @@ export const AgentTerminal: React.FC<AgentTerminalProps> = ({
       if (current.ws !== ws) return;
       const wasUp = current.connected;
       update({ connected: false, exited: true });
-      // 'exit' already scheduled one; a dropped socket (server restart, sleep) did not
-      if (!shell && wasUp) scheduleReattach(current);
+      // 'exit' already scheduled one; a dropped socket (server restart, sleep) did not. A shell
+      // lives on in its holder too: reattached by its pane id before the host ends it
+      if (wasUp) scheduleReattach(current);
     };
     ws.onerror = () => terminal.write(`\x1b[31m${t.wsError}\x1b[0m\r\n`);
     // no cleanup: the socket belongs to the pane terminal, released with it
