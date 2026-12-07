@@ -220,8 +220,17 @@ const INTERACTIVE_STORAGE_KEY = 'devOrbitAgentInteractive';
  * Terminal session no Orkumo pane runs (started elsewhere, often by another agent, or ended):
  * hidden in the rail unless switched on. `panes`: this view's own pane rows, never hidden.
  */
-const isHiddenInteractive = (s: AgentSession, panes: Set<string>) =>
-  s.kind === 'interactive' && !s.paneId && !panes.has(s.id);
+// A marked orchestrator that still runs is never hidden, wherever its terminal runs (Orkumo #370)
+const ENDED = new Set<AgentSession['state']>(['done', 'failed', 'stopped']);
+const isHiddenInteractive = (
+  s: AgentSession,
+  panes: Set<string>,
+  orchestrators: readonly string[] | undefined
+) =>
+  s.kind === 'interactive' &&
+  !s.paneId &&
+  !panes.has(s.id) &&
+  !(isOrchestrator(s, orchestrators) && !ENDED.has(s.state));
 
 function loadSort(): AgentSort {
   try {
@@ -623,12 +632,15 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const paneRowIds = useMemo(() => new Set(cloudSessions.map((s) => s.id)), [cloudSessions]);
   const railSessions = useMemo(
     () =>
-      showInteractive ? agentRows : agentRows.filter((s) => !isHiddenInteractive(s, paneRowIds)),
-    [agentRows, showInteractive, paneRowIds]
+      showInteractive
+        ? agentRows
+        : agentRows.filter((s) => !isHiddenInteractive(s, paneRowIds, settings.orchestrators)),
+    [agentRows, showInteractive, paneRowIds, settings.orchestrators]
   );
   const interactiveCount = useMemo(
-    () => agentRows.filter((s) => isHiddenInteractive(s, paneRowIds)).length,
-    [agentRows, paneRowIds]
+    () =>
+      agentRows.filter((s) => isHiddenInteractive(s, paneRowIds, settings.orchestrators)).length,
+    [agentRows, paneRowIds, settings.orchestrators]
   );
   const shownSessions = useMemo(
     () =>
@@ -681,12 +693,9 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       }),
       sort.key === 'manual'
     );
-    // The triage rail keeps orchestrators as ordinary rows with a tag; the other groupings pin
-    // them above everything, favorites included
-    const withOrchestrators =
-      settings.grouping === 'state'
-        ? arranged
-        : withOrchestratorSessions(arranged, settings.orchestrators);
+    // Every grouping pins orchestrators above everything, favorites included (the state
+    // grouping too: its triage tag stays on the row)
+    const withOrchestrators = withOrchestratorSessions(arranged, settings.orchestrators);
     // Built-in groups carry their `en` title: the locale's replaces it
     return withOrchestrators.map((g) =>
       t.groupTitles[g.key] ? { ...g, title: t.groupTitles[g.key] } : g
