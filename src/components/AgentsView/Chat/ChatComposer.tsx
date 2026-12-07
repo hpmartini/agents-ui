@@ -99,14 +99,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const [dismissed, setDismissed] = useState<string | null>(null);
   const listRef = useRef<React.ElementRef<'ul'>>(null);
 
-  // an empty field fits its placeholder: a long suggestion wraps over several rows
-  const { handleProps } = useAutoGrowTextarea(inputRef, value || placeholder, {
-    min: MIN_HEIGHT,
-    max: MAX_HEIGHT,
-    storageKey: heightKey,
-    pinMax,
-  });
-
+  // before the field refits: the new value put the caret at the end, the refit scrolls to the caret
   useLayoutEffect(() => {
     const el = inputRef.current;
     if (!el) return;
@@ -116,6 +109,14 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       pendingCaret.current = null;
     }
   }, [value, inputRef]);
+
+  // an empty field fits its placeholder: a long suggestion wraps over several rows
+  const { handleProps } = useAutoGrowTextarea(inputRef, value || placeholder, {
+    min: MIN_HEIGHT,
+    max: MAX_HEIGHT,
+    storageKey: heightKey,
+    pinMax,
+  });
 
   const query = suggestionQuery(value, caret);
   const queryKey = query ? `${query.trigger}${query.start}:${query.query}` : null;
@@ -334,7 +335,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             {current.hint && (
               <div className="mt-1.5 text-gray-400">
                 <span className="text-gray-500">{t.arguments}</span>
-                <span className="font-mono text-gray-200 [overflow-wrap:anywhere]">{current.hint}</span>
+                <span className="font-mono text-gray-200 [overflow-wrap:anywhere]">
+                  {current.hint}
+                </span>
               </div>
             )}
             {current.kind !== 'file' && (

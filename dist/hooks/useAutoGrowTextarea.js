@@ -14,16 +14,34 @@ export function fitHeight(content, { min, max, pinned }) {
  * a log above it grows, the browser clamps the log's scrollTop and keeps it, and no
  * ResizeObserver sees the net-zero size change, so a log at its end lost it on every key.
  */
-function contentHeight(el) {
+function contentHeight(el, text = el.value) {
     const probe = el.cloneNode();
     probe.removeAttribute('id');
-    probe.value = el.value;
+    probe.value = text;
     probe.style.cssText += `;position:absolute;top:0;left:0;visibility:hidden;pointer-events:none;box-sizing:border-box;width:${el.getBoundingClientRect().width}px;height:auto`;
     el.after(probe);
     // border-box: scrollHeight excludes the border, so add it or the text scrolls by 2px
     const content = probe.scrollHeight + probe.offsetHeight - probe.clientHeight;
     probe.remove();
     return content;
+}
+/**
+ * Scrolls a field that scrolls just enough to show the caret's line (an edit made in code puts
+ * the caret anywhere, the browser only follows typed text). The line ends where the text before
+ * the caret ends, measured like contentHeight.
+ */
+function keepCaretInView(el) {
+    const cs = getComputedStyle(el);
+    const padTop = parseFloat(cs.paddingTop) || 0;
+    const padBottom = parseFloat(cs.paddingBottom) || 0;
+    const line = parseFloat(cs.lineHeight) || STEP;
+    const border = el.offsetHeight - el.clientHeight;
+    const below = contentHeight(el, el.value.slice(0, el.selectionEnd)) - border; // to the caret's line + bottom padding
+    const above = below - padBottom - line - padTop; // the line's top, less the top padding
+    if (below > el.scrollTop + el.clientHeight)
+        el.scrollTop = below - el.clientHeight;
+    else if (above < el.scrollTop)
+        el.scrollTop = Math.max(0, above);
 }
 function readPinned(key) {
     if (!key)
@@ -75,9 +93,8 @@ export function useAutoGrowTextarea(ref, value, { min, max, storageKey, pinMax, 
         });
         el.style.height = `${height}px`;
         el.style.overflowY = scroll ? 'auto' : 'hidden';
-        // a refit field that scrolls keeps the caret in view when it sits at the end
-        if (scroll && document.activeElement === el && el.selectionEnd === el.value.length)
-            el.scrollTop = el.scrollHeight;
+        if (scroll && document.activeElement === el)
+            keepCaretInView(el);
     }, [ref, min, max, pinned, capOf]);
     useLayoutEffect(fit, [fit, value]);
     useLayoutEffect(() => {
