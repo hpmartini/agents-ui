@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { fitHeight, useAutoGrowTextarea } from '../hooks/useAutoGrowTextarea';
 
@@ -21,10 +21,21 @@ describe('fitHeight (prompt field)', () => {
 });
 
 describe('useAutoGrowTextarea cap', () => {
+  // the content is measured on a copy beside the field: jsdom has no layout, so every textarea
+  // reports the content height; the field is attached for its copy to have a place
+  const sized = (el: HTMLTextAreaElement, content: number) => {
+    Object.defineProperty(el, 'clientWidth', { value: 300 });
+    vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockReturnValue(content);
+    document.body.append(el);
+  };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
   it('typed text grows the field only up to pinMax (40 % of a short pane), then scrolls', () => {
     const el = document.createElement('textarea');
-    const size = { clientWidth: 300, scrollHeight: 480, offsetHeight: 0, clientHeight: 0 };
-    for (const [k, v] of Object.entries(size)) Object.defineProperty(el, k, { value: v });
+    sized(el, 480);
     el.value = 'many\nlines';
     const ref = { current: el };
     renderHook(() => useAutoGrowTextarea(ref, el.value, { min: 42, max: 320, pinMax: () => 144 }));
@@ -34,12 +45,31 @@ describe('useAutoGrowTextarea cap', () => {
 
   it('an empty field shows its whole placeholder, even above pinMax', () => {
     const el = document.createElement('textarea');
-    const size = { clientWidth: 300, scrollHeight: 66, offsetHeight: 0, clientHeight: 0 };
-    for (const [k, v] of Object.entries(size)) Object.defineProperty(el, k, { value: v });
+    sized(el, 66);
     renderHook(() =>
       useAutoGrowTextarea({ current: el }, '', { min: 42, max: 320, pinMax: () => 42 })
     );
     expect(el.style.height).toBe('66px');
     expect(el.style.overflowY).toBe('hidden');
+  });
+});
+
+describe('useAutoGrowTextarea measuring', () => {
+  it('never sets the field itself to height auto and leaves no copy behind', () => {
+    const el = document.createElement('textarea');
+    el.id = 'field';
+    Object.defineProperty(el, 'clientWidth', { value: 300 });
+    document.body.append(el);
+    const heights: string[] = [];
+    const style = el.style;
+    const set = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'height');
+    Object.defineProperty(style, 'height', {
+      get: () => set?.get?.call(style),
+      set: (v: string) => (heights.push(v), set?.set?.call(style, v)),
+    });
+    renderHook(() => useAutoGrowTextarea({ current: el }, 'a\nb', { min: 42, max: 320 }));
+    expect(heights).not.toContain('auto');
+    expect(document.querySelectorAll('textarea')).toHaveLength(1);
+    document.body.replaceChildren();
   });
 });

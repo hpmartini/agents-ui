@@ -14,6 +14,24 @@ export function fitHeight(
   return { height, scroll: content > height };
 }
 
+/**
+ * Height of a textarea's content at height auto, read on an out-of-flow copy beside it (same
+ * classes, fonts and width). Setting the field itself to auto relayouts the page for that moment:
+ * a log above it grows, the browser clamps the log's scrollTop and keeps it, and no
+ * ResizeObserver sees the net-zero size change, so a log at its end lost it on every key.
+ */
+function contentHeight(el: HTMLTextAreaElement) {
+  const probe = el.cloneNode() as HTMLTextAreaElement;
+  probe.removeAttribute('id');
+  probe.value = el.value;
+  probe.style.cssText += `;position:absolute;top:0;left:0;visibility:hidden;pointer-events:none;box-sizing:border-box;width:${el.getBoundingClientRect().width}px;height:auto`;
+  el.after(probe);
+  // border-box: scrollHeight excludes the border, so add it or the text scrolls by 2px
+  const content = probe.scrollHeight + probe.offsetHeight - probe.clientHeight;
+  probe.remove();
+  return content;
+}
+
 function readPinned(key?: string): number | null {
   if (!key) return null;
   try {
@@ -67,10 +85,8 @@ export function useAutoGrowTextarea(
   const fit = useCallback(() => {
     const el = ref.current;
     if (!el || !el.clientWidth) return; // hidden: the ResizeObserver fits it once it shows
-    const cap = capOf(el); // before 'auto': a cap read from the layout needs the current height
-    el.style.height = 'auto';
-    // border-box: scrollHeight excludes the border, so add it or the text scrolls by 2px
-    const content = el.scrollHeight + el.offsetHeight - el.clientHeight;
+    const cap = capOf(el);
+    const content = contentHeight(el);
     // a stored height above the cap (smaller pane or window since) shows capped, stays stored
     // an empty field shows its whole placeholder: the cap is for typed text
     const floor = el.value ? min : Math.max(min, content);
