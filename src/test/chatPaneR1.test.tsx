@@ -144,10 +144,10 @@ const type = (value: string) => fireEvent.change(composer(), { target: { value }
 afterEach(() => localStorage.clear());
 
 describe('a waiting question is reachable from every tab', () => {
-  it('a prose question of a thread: the pane opens on it, other tabs hint where it waits', async () => {
+  it('a prose question of a thread: the pane stays, other tabs hint where it waits', async () => {
     mount({ agent: { question: prose('Ship it?') } });
-    await waitFor(() => expect(selected()).toBe('t1'));
-    fireEvent.click(tabOf('main'));
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
+    expect(selected()).toBe('main');
     const hint = await waitFor(() => {
       const el = within(panelOf('main')).getByText(/Waiting for you in thread/);
       return el;
@@ -157,13 +157,16 @@ describe('a waiting question is reachable from every tab', () => {
     await waitFor(() => expect(selected()).toBe('t1'));
   });
 
-  it('a prose question of the main chat: a pane left on a thread jumps back, the tab says so', async () => {
+  it('a prose question of the main chat: a pane left on a thread stays there and hints', async () => {
     const { update } = mount({ events: inMain });
     await waitFor(() => expect(tabOf('t1')).toBeTruthy());
     fireEvent.click(tabOf('t1'));
     await waitFor(() => expect(selected()).toBe('t1'));
     update({ question: prose('Shall I deploy?') });
-    await waitFor(() => expect(selected()).toBe('main'));
+    await waitFor(() =>
+      expect(within(panelOf('t1')).getByText(/Waiting for you in the main chat/)).toBeTruthy()
+    );
+    expect(selected()).toBe('t1');
   });
 
   it('a prose question of the main chat: a thread tab hints and opens Main', async () => {
@@ -191,6 +194,8 @@ describe('the host view does not cover a question', () => {
       screen: dialogScreen,
       pane: { paneView: <div data-testid="host-view">Status</div>, onClosePaneView },
     });
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
+    fireEvent.click(tabOf('t1'));
     await waitFor(() => expect(selected()).toBe('t1'));
     await waitFor(() => expect(onClosePaneView).toHaveBeenCalledTimes(1));
   });
@@ -200,6 +205,8 @@ describe('the host view does not cover a question', () => {
       screen: dialogScreen,
       pane: { paneView: <div data-testid="host-view">Status</div> },
     });
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
+    fireEvent.click(tabOf('t1'));
     await waitFor(() => expect(selected()).toBe('t1'));
     // the host closed its view
     view.update({}, { paneView: null });

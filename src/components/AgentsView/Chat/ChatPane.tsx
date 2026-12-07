@@ -723,9 +723,6 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   }>({ activeTab, key: 'main', text, images, quote });
   // the thread a send created from the new-thread draft (the draft moves there)
   const promoted = useRef<string | null>(null);
-  // the question that waited when the user picked a tab by hand: that choice stays
-  const questionNow = useRef<string | null>(null);
-  const pickedFor = useRef<string | null>(null);
   // The key of a tab's draft: a thread merged into another has the draft of its target
   const draftKeyOf = (id: string | null) =>
     id === null || id === DRAFT_THREAD
@@ -751,11 +748,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     if (rest.text || rest.images.length || rest.quote) drafts.current.set(key, rest);
     else drafts.current.delete(key);
   };
-  const pickTab = (id: string | null) => {
-    pickedFor.current = questionNow.current;
-    openThreadIn(id);
-  };
+  const pickTab = (id: string | null) => openThreadIn(id);
   const openThreadIn = (id: string | null) => {
+    // a tab the user opens uncovers itself below: the question waiting now needs nothing more
+    uncoveredFor.current = questionKey;
     const now = latest.current;
     drafts.current.set(now.key, { text: now.text, images: now.images, quote: now.quote });
     // the visible draft is the only copy: a stored one would come back after it was sent
@@ -914,37 +910,23 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       </div>
     );
   };
-  // The tab of the question opens once per question, when the pane is on screen; a later manual
-  // choice of tab stays (a new-thread draft is not taken from the user)
+  // A question never changes the tab by itself (no unexpected context change, the user may be
+  // typing): other tabs show the hint above. On the open tab it must not stay covered by the
+  // host's view or a task's details
   const questionKey = dialogId ?? agent?.question?.text ?? null;
-  const switchedFor = useRef<string | null>(null);
-  questionNow.current = questionKey;
+  const uncoveredFor = useRef<string | null>(null);
   useEffect(() => {
     // the threads and the transcript decide the owner: before both are in, every question looks
-    // like Main's, and a question marked as revealed then would stay where it was
-    if (
-      !active ||
-      items.length === 0 ||
-      !questionKey ||
-      questionOwner === undefined ||
-      switchedFor.current === questionKey ||
-      pickedFor.current === questionKey ||
-      !threads.settled
-    )
-      return;
-    if (questionOwner && !listed.some((x) => x.id === questionOwner && !x.closed)) return;
-    switchedFor.current = questionKey;
-    const here = latest.current.activeTab;
-    if (here !== questionOwner && here !== DRAFT_THREAD) openThreadIn(questionOwner);
-    else {
-      // the question is on the open tab (or the tab is a draft the user keeps): the host's view
-      // and a task's details must not cover it either
-      setStatusTask(null);
-      if (hostViewShown.current) onClosePaneView?.();
-    }
-    // openThreadIn reads the current draft through a ref; the effect keys on the question only
+    // like Main's
+    if (!active || !questionKey || questionOwner === undefined || !threads.settled) return;
+    if (items.length === 0) return;
+    if (uncoveredFor.current === questionKey || latest.current.activeTab !== questionOwner) return;
+    uncoveredFor.current = questionKey;
+    setStatusTask(null);
+    if (hostViewShown.current) onClosePaneView?.();
+    // keyed on the question only: a later view the user opens stays
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, questionKey, questionOwner, listed, threads.settled, items.length]);
+  }, [active, questionKey, questionOwner, threads.settled, items.length]);
   // An explicit ask to see the question beats an earlier manual choice of tab; the draft stays
   // stored and comes back with its tab
   const revealed = useRef(revealSeq);
