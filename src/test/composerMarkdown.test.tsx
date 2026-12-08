@@ -60,6 +60,21 @@ describe('markdownMarks', () => {
     for (const k of kinds) expect(found).toContain(k);
   });
 
+  it('pasted deep nesting stays plain instead of blocking the field', () => {
+    for (const deep of [
+      '- '.repeat(10000),
+      '> '.repeat(20000),
+      '>'.repeat(20000),
+      '1. '.repeat(5000),
+    ]) {
+      const t0 = performance.now();
+      expect(markdownSegments(deep)).toEqual([{ text: deep, kinds: [] }]);
+      expect(performance.now() - t0).toBeLessThan(50);
+    }
+    // ordinary nesting keeps its styling
+    expect(markdownMarks('> > - **a**').map((m) => m.kind)).toContain('strong');
+  });
+
   it('a long draft parses in time for typing', () => {
     const long = Array.from(
       { length: 400 },

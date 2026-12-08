@@ -352,7 +352,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           </div>
         </div>
       )}
-      <div className="relative rounded-md bg-gray-900">
+      <div className={`relative rounded-md ${disabled ? 'bg-gray-900/50' : 'bg-gray-900'}`}>
         <ResizeGrip {...handleProps} />
         <MarkdownMirror value={value} inputRef={inputRef} disabled={disabled} />
         <textarea

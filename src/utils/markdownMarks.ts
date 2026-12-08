@@ -36,12 +36,17 @@ const INLINE: Partial<Record<string, MarkKind>> = {
   heading: 'heading',
 };
 
+// micromark is quadratic in container nesting: a pasted `- - - …` or `> > > …` line would block
+// the field for seconds, so a text nested this deep stays unstyled (each step eats its own blanks)
+const DEEP = /^(?:[ \t]*(?:>|(?:[*+-]|\d{1,9}[.)])[ \t])){16}/m;
+
 const startOf = (n: Nodes) => n.position?.start.offset;
 const endOf = (n: Nodes) => n.position?.end.offset;
 
 /** Marks for the Markdown in `text` (CommonMark + GFM), as offsets into it; the text is not changed */
 export function markdownMarks(text: string): Mark[] {
   const marks: Mark[] = [];
+  if (DEEP.test(text)) return marks;
   const add = (start: number | undefined, end: number | undefined, kind: MarkKind) => {
     if (start !== undefined && end !== undefined && end > start) marks.push({ start, end, kind });
   };
