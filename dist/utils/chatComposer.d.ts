@@ -14,7 +14,10 @@ export declare function endKey(text: string, caret: number): number | null;
 export declare function continueList(text: string, caret: number): Edit | null;
 /** Tab / Shift+Tab on a list line: indent by 2 / outdent by up to 2. Other lines keep Tab (focus). */
 export declare function indentList(text: string, caret: number, outdent: boolean): Edit | null;
-/** Arrow up/down walks earlier messages only while the caret is on the first / last line */
+/**
+ * Arrow up walks earlier messages only from line 1, column 1 (elsewhere, a wrapped first line
+ * included, it moves the caret first); arrow down only from the last line
+ */
 export declare function historyStep(text: string, caret: number, direction: 'up' | 'down'): boolean;
 /**
  * Message history cursor. `index` -1 = the draft; 0 = newest sent message.

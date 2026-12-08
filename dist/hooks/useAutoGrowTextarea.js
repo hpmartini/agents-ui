@@ -32,7 +32,7 @@ function contentHeight(el, text = el.value) {
  * the caret anywhere, the browser only follows typed text). The line ends where the text before
  * the caret ends, measured like contentHeight.
  */
-function keepCaretInView(el) {
+export function keepCaretInView(el) {
     const cs = getComputedStyle(el);
     const padTop = parseFloat(cs.paddingTop) || 0;
     const padBottom = parseFloat(cs.paddingBottom) || 0;

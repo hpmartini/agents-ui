@@ -4,7 +4,7 @@ import { isSubmitKey } from '../../../utils/chatEvents';
 import { browseHistory, chatSuggestions, continueList, endKey, historyStep, homeKey, indentList, suggestionQuery, takesPath, } from '../../../utils/chatComposer';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
-import { useAutoGrowTextarea } from '../../../hooks/useAutoGrowTextarea';
+import { keepCaretInView, useAutoGrowTextarea } from '../../../hooks/useAutoGrowTextarea';
 import { ResizeGrip } from '../../ResizeGrip';
 const MAX_HEIGHT = 320;
 // One full line: leading-6 + py-2 + border
@@ -200,6 +200,7 @@ export const ChatComposer = ({ chatId, value, onChange, onSubmit, onStop, busy, 
             e.preventDefault();
             if (target !== null) {
                 el.setSelectionRange(target, target);
+                keepCaretInView(el); // a caret set in code: the browser does not scroll to it
                 setCaret(target);
             }
             return;

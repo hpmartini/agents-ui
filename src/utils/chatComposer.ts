@@ -60,11 +60,12 @@ export function indentList(text: string, caret: number, outdent: boolean): Edit 
   };
 }
 
-/** Arrow up/down walks earlier messages only while the caret is on the first / last line */
+/**
+ * Arrow up walks earlier messages only from line 1, column 1 (elsewhere, a wrapped first line
+ * included, it moves the caret first); arrow down only from the last line
+ */
 export function historyStep(text: string, caret: number, direction: 'up' | 'down'): boolean {
-  return direction === 'up'
-    ? !text.slice(0, caret).includes('\n')
-    : !text.slice(caret).includes('\n');
+  return direction === 'up' ? caret === 0 : !text.slice(caret).includes('\n');
 }
 
 /**

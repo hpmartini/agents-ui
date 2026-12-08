@@ -95,4 +95,19 @@ describe('the field scrolls with the caret in a list', () => {
     expect(caretLineTop(input())).toBe(5 * LINE);
     expect(top).toBe(LINE);
   });
+
+  it('Home again and again from the end keeps the caret line in view', () => {
+    layout();
+    render(<Composer />);
+    fireEvent.change(input(), { target: { value: LIST } });
+    caretAt(input(), 39);
+    top = 40 * LINE - 120; // at the end
+    for (let i = 0; i < 40; i++) {
+      fireEvent.keyDown(input(), { key: 'Home' });
+      const caret = caretLineTop(input());
+      expect(caret).toBeGreaterThanOrEqual(top);
+      expect(caret + LINE).toBeLessThanOrEqual(top + 120);
+    }
+    expect(input().selectionStart).toBe(0);
+  });
 });
