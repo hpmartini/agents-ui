@@ -69,32 +69,27 @@ export const MarkdownMirror: React.FC<{
   const parsed = value.length < LONG_DRAFT ? deferred : settled;
   const segments = useMemo(() => markdownSegments(parsed), [parsed]);
 
-  // follow the field's text box: its size (auto-grow, drag, scrollbar) and its scroll
-  const sync = () => {
+  // follow the field's text box: its size (auto-grow, drag, scrollbar) and its scroll. Re-subscribed
+  // on every render on purpose: the textarea behind the ref can be replaced while this layer stays
+  useLayoutEffect(() => {
     const el = inputRef.current;
     const box = boxRef.current;
     const text = textRef.current;
     if (!el || !box || !text) return;
-    box.style.width = `${el.clientWidth}px`;
-    box.style.height = `${el.clientHeight}px`;
-    text.style.transform = `translateY(${-el.scrollTop}px)`;
-  };
-  // every render: the text may have grown the field or moved its scroll
-  useLayoutEffect(sync);
-  const syncRef = useRef(sync);
-  syncRef.current = sync;
-  useLayoutEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    const onChange = () => syncRef.current();
-    el.addEventListener('scroll', onChange);
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onChange);
+    const sync = () => {
+      box.style.width = `${el.clientWidth}px`;
+      box.style.height = `${el.clientHeight}px`;
+      text.style.transform = `translateY(${-el.scrollTop}px)`;
+    };
+    sync();
+    el.addEventListener('scroll', sync);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
     observer?.observe(el);
     return () => {
-      el.removeEventListener('scroll', onChange);
+      el.removeEventListener('scroll', sync);
       observer?.disconnect();
     };
-  }, [inputRef]);
+  });
 
   return (
     <div
