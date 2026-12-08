@@ -301,6 +301,16 @@ export interface TerminalLabels {
     tabWorking: string;
     tabUnread: string;
     allThreads: (count: number) => string;
+    threadSearch: string;
+    threadSearchNone: (query: string) => string;
+    noThreads: string;
+    threadGroupWaiting: string;
+    threadGroupActive: string;
+    threadGroupDone: string;
+    threadKindAgent: string;
+    threadKindTopic: string;
+    threadLayoutSide: string;
+    threadLayoutTabs: string;
     toTarget: string;
     messagePlaceholderEnter: (agent: string) => string;
     messagePlaceholderModEnter: (agent: string) => string;

@@ -30,6 +30,7 @@ const stateOf = (t: ChatThread, extra: Partial<ThreadTabState> = {}): ThreadTabS
   need: null,
   noAnswerAt: null,
   unread: 0,
+  lastAt: t.createdAt,
   ...extra,
 });
 
@@ -141,10 +142,12 @@ describe('thread tabs', () => {
     const heading = within(menu).getByText('Closed');
     expect(heading.closest('[role="menuitem"]')).toBeNull();
     // the heading comes before the closed thread and after the open ones
-    const order = [...menu.querySelectorAll('[role="menuitem"], [data-menu-heading]')].map(
-      (x) => x.textContent
-    );
-    expect(order.indexOf('Closed')).toBeLessThan(order.indexOf('Shop · Task old'));
+    const old = within(menu).getByRole('menuitem', { name: 'Shop · Task old' });
+    const open = within(menu).getByRole('menuitem', { name: 'Shop · Task t1' });
+    const after = (a: Node, b: Node) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(heading, old)).toBe(true);
+    expect(after(open, heading)).toBe(true);
   });
 
   it('a thread tab reserves room for its hover menu, so the title is never covered', () => {

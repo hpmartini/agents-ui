@@ -272,12 +272,16 @@ describe('automatic names, tidy-up overrides and undo', () => {
     await openOverflow();
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Undo tidy-up' }));
     await waitFor(() => expect(undoTidy).toHaveBeenCalledWith('p1'));
-    await waitFor(() => expect(screen.queryByRole('button', { name: /All threads/ })).toBeNull());
+    // a narrow pane keeps the popup for the search; the undo is gone from it
+    await openOverflow();
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Undo tidy-up' })).toBeNull()
+    );
   });
 
   it('no Undo tidy-up when the host has no undo', async () => {
     await mount({ list: { canUndo: true } });
-    expect(screen.queryByRole('button', { name: /All threads/ })).toBeNull();
+    await openOverflow();
     expect(screen.queryByRole('menuitem', { name: 'Undo tidy-up' })).toBeNull();
   });
 

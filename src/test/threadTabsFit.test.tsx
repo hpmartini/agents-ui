@@ -24,6 +24,7 @@ const stateOf = (t: ChatThread, extra: Partial<ThreadTabState> = {}): ThreadTabS
   need: null,
   noAnswerAt: null,
   unread: 0,
+  lastAt: t.createdAt,
   ...extra,
 });
 
@@ -116,10 +117,10 @@ describe('a narrow tab strip', () => {
     const shown = screen.getAllByRole('tab');
     expect(shown.length).toBeLessThan(5);
     expect(shown.length).toBeGreaterThanOrEqual(2);
-    // the rest goes to "All threads" earlier, nothing is lost
+    // the rest goes to "All threads" earlier, nothing is lost: the popup lists Main and every thread
     fireEvent.click(screen.getByRole('button', { name: /All threads \(4\)/ }));
     const menu = screen.getByRole('menu', { name: /All threads/ });
-    expect(within(menu).getAllByRole('menuitem').length).toBe(4 - (shown.length - 1));
+    expect(within(menu).getAllByRole('menuitem').length).toBe(1 + 4);
   });
 
   it('says the minutes of a missing answer short', () => {

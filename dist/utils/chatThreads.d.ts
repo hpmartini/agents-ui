@@ -42,6 +42,8 @@ export interface ChatThread {
     }[];
     /** Renamed by the user in the UI: never named automatically again */
     renamed?: boolean;
+    /** The most pressing state of the thread's agents (the host's `displayState`), null: none known */
+    agentState?: string | null;
     /**
      * The request that opened the thread (the host fills it): its text, when, and who sent it
      * (`user`: Hape, `agent`: another agent)
