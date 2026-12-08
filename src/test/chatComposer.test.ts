@@ -64,8 +64,11 @@ describe('indentList', () => {
 });
 
 describe('history', () => {
-  it('only steps from the first / last line', () => {
-    expect(historyStep('a\nb', 1, 'up')).toBe(true);
+  it('up only from line 1, column 1; down only from the last line', () => {
+    expect(historyStep('a\nb', 0, 'up')).toBe(true);
+    // anywhere else on line 1 (also a wrapped second row of it) the caret moves first
+    expect(historyStep('a\nb', 1, 'up')).toBe(false);
+    expect(historyStep('a long first line', 9, 'up')).toBe(false);
     expect(historyStep('a\nb', 3, 'up')).toBe(false);
     expect(historyStep('a\nb', 1, 'down')).toBe(false);
   });

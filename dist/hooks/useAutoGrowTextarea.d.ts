@@ -12,6 +12,12 @@ export declare function fitHeight(content: number, { min, max, pinned }: {
     scroll: boolean;
 };
 /**
+ * Scrolls a field that scrolls just enough to show the caret's line (an edit made in code puts
+ * the caret anywhere, the browser only follows typed text). The line ends where the text before
+ * the caret ends, measured like contentHeight.
+ */
+export declare function keepCaretInView(el: HTMLTextAreaElement): void;
+/**
  * Keeps a textarea's height fitted to its wrapped content. It re-measures on every value
  * change and on every width change: the wrap depends on the width, and a textarea measured
  * while hidden (other tab, session switch) reports scrollHeight 0 and stayed padding-high.

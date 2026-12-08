@@ -183,3 +183,21 @@ describe('no automatic switch to the tab of a question', () => {
     await waitFor(() => expect(selected()).toBe('t1'));
   });
 });
+
+describe('AC-5: opening a thread from the list focuses its tab', () => {
+  it('a thread that has a tab opens in it: no second tab, the draft of Main stays', async () => {
+    localStorage.setItem('agents-ui.threadLayout', 'tabs');
+    mount();
+    await waitFor(() => expect(tabOf('t1')).toBeTruthy());
+    fireEvent.change(composer(), { target: { value: 'main draft' } });
+    fireEvent.click(screen.getByRole('button', { name: /All threads/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Shop · Checkout' }));
+    await waitFor(() => expect(selected()).toBe('t1'));
+    expect(document.querySelectorAll('[data-thread-tab="t1"]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /All threads/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Shop · Checkout' }));
+    expect(document.querySelectorAll('[data-thread-tab]')).toHaveLength(2);
+    fireEvent.click(tabOf('main'));
+    await waitFor(() => expect(composer().value).toBe('main draft'));
+  });
+});

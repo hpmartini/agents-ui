@@ -333,6 +333,16 @@ export interface TerminalLabels {
   tabWorking: string;
   tabUnread: string;
   allThreads: (count: number) => string;
+  threadSearch: string;
+  threadSearchNone: (query: string) => string;
+  noThreads: string;
+  threadGroupWaiting: string;
+  threadGroupActive: string;
+  threadGroupDone: string;
+  threadKindAgent: string;
+  threadKindTopic: string;
+  threadLayoutSide: string;
+  threadLayoutTabs: string;
   toTarget: string;
   messagePlaceholderEnter: (agent: string) => string;
   messagePlaceholderModEnter: (agent: string) => string;
@@ -717,6 +727,16 @@ export const terminalEn: TerminalLabels = {
   tabWorking: 'Working',
   tabUnread: 'Unread',
   allThreads: (count) => `All threads (${count})`,
+  threadSearch: 'Search threads',
+  threadSearchNone: (query) => `No thread matches “${query}”`,
+  noThreads: 'No threads yet. “+” starts one.',
+  threadGroupWaiting: 'Waiting',
+  threadGroupActive: 'Active',
+  threadGroupDone: 'Done',
+  threadKindAgent: 'Agent thread',
+  threadKindTopic: 'Topic thread',
+  threadLayoutSide: 'Show the thread list beside the chat',
+  threadLayoutTabs: 'Show threads as tabs only',
   toTarget: 'To:',
   messagePlaceholderEnter: (agent) => `Message ${agent} · Enter sends`,
   messagePlaceholderModEnter: (agent) => `Message ${agent} · Cmd/Ctrl+Enter sends`,
@@ -1120,6 +1140,16 @@ export const terminalDe: TerminalLabels = {
   tabWorking: 'Arbeitet',
   tabUnread: 'Ungelesen',
   allThreads: (count) => `Alle Threads (${count})`,
+  threadSearch: 'Threads durchsuchen',
+  threadSearchNone: (query) => `Kein Thread passt zu „${query}“`,
+  noThreads: 'Noch keine Threads. „+“ legt einen an.',
+  threadGroupWaiting: 'Wartet',
+  threadGroupActive: 'Aktiv',
+  threadGroupDone: 'Fertig',
+  threadKindAgent: 'Agent-Thread',
+  threadKindTopic: 'Themen-Thread',
+  threadLayoutSide: 'Thread-Liste neben dem Chat zeigen',
+  threadLayoutTabs: 'Threads nur als Tabs zeigen',
   toTarget: 'An:',
   messagePlaceholderEnter: (agent) => `Nachricht ${agent} · Enter sendet`,
   messagePlaceholderModEnter: (agent) => `Nachricht ${agent} · Cmd/Ctrl+Enter sendet`,

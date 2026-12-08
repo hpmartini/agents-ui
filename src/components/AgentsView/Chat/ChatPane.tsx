@@ -81,6 +81,8 @@ import {
   ThreadTabs,
   type StatusTask,
   sortThreadTabs,
+  ThreadList,
+  useThreadLayout,
   threadTabState,
   useChatThreads,
 } from './ChatThreads';
@@ -236,6 +238,8 @@ const NO_ITEMS: never[] = [];
 
 /** Below this pane width the header drops path, model and harness and puts its buttons on a second row, so the name stays readable */
 const NARROW_PANE = 640;
+/** Pane width (px) from which the thread list fits beside the chat */
+const SIDE_LIST_PANE = 760;
 
 const iconBtn =
   'p-1 rounded text-gray-400 hover:text-white hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-40 shrink-0';
@@ -692,6 +696,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     return () => observer.disconnect();
   }, []);
   const narrowPane = rowWidth > 0 && rowWidth < NARROW_PANE;
+  // the thread list stands beside the chat when the user wants it and the pane has the room
+  const [threadLayout, setThreadLayout] = useThreadLayout();
   // The report task whose details the pane shows over its log (H-6)
   const [statusTask, setStatusTask] = useState<StatusTask | null>(null);
   const hostView = paneView !== null && paneView !== false && paneView !== undefined;
@@ -997,6 +1003,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       ),
     [tabThreads, routed.byThread, questionOwner, lastThread, busy, heldByTab, tags]
   );
+  const sideList = threads.enabled && threadLayout === 'side' && rowWidth >= SIDE_LIST_PANE;
   // Read what the open thread shows, while the pane is on screen
   const { update: updateThread } = threads;
   useEffect(() => {
@@ -1288,184 +1295,151 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           }
           onShowStatus={statusAvailable ? setStatusTask : undefined}
           mainQuestion={questionOwner === null}
+          layout={threadLayout}
+          onLayout={setThreadLayout}
+          sideShown={sideList}
         />
       )}
 
-      <div ref={rowRef} className="relative flex-1 min-h-0 flex flex-col">
-        {/* the host's own view over the chat */}
-        {hostView && !statusTask && (
-          <div data-pane-view className="absolute inset-0 z-30 flex flex-col bg-gray-950">
-            {paneView}
-          </div>
-        )}
-        {/* the details of a report task over the whole pane */}
-        {statusView && (
-          <div
-            data-pane-status
-            className="absolute inset-0 z-40 flex flex-col bg-gray-950"
-            onKeyDown={(e) => {
-              // a host view that took its Esc (its own back) leaves it alone
-              if (e.key !== 'Escape' || e.defaultPrevented) return;
-              e.preventDefault();
-              closeStatus();
-            }}
+      <div ref={rowRef} className="flex flex-1 min-h-0">
+        {sideList && (
+          <nav
+            aria-label={t.threads}
+            data-thread-side
+            className="flex w-60 shrink-0 flex-col border-r border-gray-800 bg-gray-900/40"
           >
-            <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-gray-800 px-2 text-xs">
-              <button
-                type="button"
-                onClick={closeStatus}
-                aria-label={t.backToThread}
-                title={t.backToThread}
-                className="rounded px-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200 focus-visible:outline-2 focus-visible:outline-blue-400"
-              >
-                <ArrowLeft size={12} aria-hidden />
-              </button>
-              <Layers size={12} aria-hidden className="shrink-0 text-blue-300" />
-              <span className="min-w-0 truncate font-medium text-gray-200">
-                {statusTaskTitle ? t.statusOf(statusTaskTitle) : t.statusList}
-              </span>
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col">{statusView}</div>
-          </div>
+            <ThreadList
+              tabs={tabStates}
+              closed={closedThreads}
+              activeId={activeTab === DRAFT_THREAD ? DRAFT_THREAD : openId}
+              mainQuestion={questionOwner === null}
+              onSelect={pickTab}
+              onReopen={(id) =>
+                threads
+                  .update(id, { closed: false })
+                  .then(() => openThreadIn(id))
+                  .catch((e: Error) => setError(e.message))
+              }
+            />
+          </nav>
         )}
-        {/* the main chat: hidden, not unmounted, while a thread tab is open */}
-        <div
-          data-thread-panel="main"
-          className={`relative flex-1 min-w-0 min-h-0 flex flex-col ${activeTab ? 'hidden' : ''}`}
-        >
-          {starts.length > 0 && (
-            <div className="shrink-0 border-b border-gray-800 bg-gray-900/60 text-xs">
-              <button
-                type="button"
-                onClick={() => setStartsOpen((o) => !o)}
-                className="flex w-full items-center gap-1 px-3 py-1 text-gray-400 hover:text-gray-200"
-                aria-expanded={startsOpen}
-                data-chat-starts
-              >
-                <ChevronRight
-                  size={12}
-                  aria-hidden
-                  className={`transition-transform ${startsOpen ? 'rotate-90' : ''}`}
-                />
-                {t.startPrompts(starts.length)}
-                <span className="text-gray-600">{t.startPromptsHint}</span>
-              </button>
-              {startsOpen && (
-                <ol className="max-h-40 overflow-y-auto pb-1">
-                  {starts.map((m, i) => (
-                    <li key={m.key}>
-                      <button
-                        type="button"
-                        onClick={() => jumpTo(m.key)}
-                        className="block w-full truncate px-3 py-0.5 pl-7 text-left text-gray-300 hover:bg-gray-800 hover:text-white"
-                        title={m.text}
-                      >
-                        <span className="mr-1.5 text-gray-600">{i + 1}.</span>
-                        {splitImages(m.text).text || m.text}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              )}
+        <div className="relative flex-1 min-w-0 min-h-0 flex flex-col">
+          {/* the host's own view over the chat */}
+          {hostView && !statusTask && (
+            <div data-pane-view className="absolute inset-0 z-30 flex flex-col bg-gray-950">
+              {paneView}
             </div>
           )}
-
-          <div
-            ref={listRef}
-            role="log"
-            aria-label={t.chatLog(pane.name)}
-            className="flex-1 min-h-0 overflow-y-auto [overflow-anchor:none] px-3 sm:px-4 py-2"
-            onWheel={mainLog.onWheel}
-            onScroll={(e) => {
-              mainLog.onScroll();
-              if (e.currentTarget.scrollTop < LOAD_OLDER_PX) loadOlder();
-            }}
-          >
-            <div ref={contentRef}>
-              {state.older?.more && (
-                <div className="flex justify-center py-2" role="status">
-                  {loadingOlder ? (
-                    <span className="text-xs text-gray-500">{t.loadingEarlier}</span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={loadOlder}
-                      className="text-xs text-gray-400 hover:text-gray-200 underline-offset-2 hover:underline"
-                    >
-                      {t.loadEarlier}
-                    </button>
-                  )}
-                </div>
-              )}
-              {state.messages.length === 0 && (
-                <div className="h-full flex items-center justify-center text-sm text-gray-500">
-                  {sessionId
-                    ? t.emptyChat(harnessName, !!uploads)
-                    : t.waitingForSession(harnessName)}
-                </div>
-              )}
-              <ChatFileContext.Provider value={pane.cwd}>
-                <ChatRepliesContext.Provider value={replies}>
-                  <ThreadLog
-                    items={shown}
-                    threads={listed}
-                    byThread={routed.byThread}
-                    onOpenThread={openThreadIn}
-                    showSteps={showSteps}
-                    harness={harnessName}
-                    model={state.model}
-                    live={isLive}
-                    held={heldByTab.get('main')}
-                  />
-                </ChatRepliesContext.Provider>
-                {workingCard && !promptsOnly && !lastThread && (
-                  <ChatItemView
-                    item={null}
-                    showSteps={showSteps}
-                    live
-                    harness={harnessName}
-                    model={state.model}
-                  />
-                )}
-              </ChatFileContext.Provider>
-            </div>
-          </div>
-          {mainLog.unseen && <NewMessages onClick={mainLog.toEnd} />}
-          {questionSlot(null)}
-        </div>
-        {activeTab && (
-          <div
-            data-thread-panel={openId ?? DRAFT_THREAD}
-            className="relative flex min-h-0 min-w-0 flex-1 flex-col"
-          >
+          {/* the details of a report task over the whole pane */}
+          {statusView && (
             <div
-              ref={threadListRef}
-              role="log"
-              aria-label={openThread ? threadTitle(openThread.name) : t.threads}
-              className="min-h-20 flex-1 overflow-y-auto [overflow-anchor:none] px-3 py-1 sm:px-4"
-              onScroll={threadLog.onScroll}
-              onWheel={threadLog.onWheel}
+              data-pane-status
+              className="absolute inset-0 z-40 flex flex-col bg-gray-950"
+              onKeyDown={(e) => {
+                // a host view that took its Esc (its own back) leaves it alone
+                if (e.key !== 'Escape' || e.defaultPrevented) return;
+                e.preventDefault();
+                closeStatus();
+              }}
             >
-              <div ref={threadContentRef}>
-                {needsOlder && (
-                  <div role="status" className="py-2 text-center text-xs text-gray-500">
-                    {t.loadingThreadHistory}
+              <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-gray-800 px-2 text-xs">
+                <button
+                  type="button"
+                  onClick={closeStatus}
+                  aria-label={t.backToThread}
+                  title={t.backToThread}
+                  className="rounded px-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200 focus-visible:outline-2 focus-visible:outline-blue-400"
+                >
+                  <ArrowLeft size={12} aria-hidden />
+                </button>
+                <Layers size={12} aria-hidden className="shrink-0 text-blue-300" />
+                <span className="min-w-0 truncate font-medium text-gray-200">
+                  {statusTaskTitle ? t.statusOf(statusTaskTitle) : t.statusList}
+                </span>
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col">{statusView}</div>
+            </div>
+          )}
+          {/* the main chat: hidden, not unmounted, while a thread tab is open */}
+          <div
+            data-thread-panel="main"
+            className={`relative flex-1 min-w-0 min-h-0 flex flex-col ${activeTab ? 'hidden' : ''}`}
+          >
+            {starts.length > 0 && (
+              <div className="shrink-0 border-b border-gray-800 bg-gray-900/60 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setStartsOpen((o) => !o)}
+                  className="flex w-full items-center gap-1 px-3 py-1 text-gray-400 hover:text-gray-200"
+                  aria-expanded={startsOpen}
+                  data-chat-starts
+                >
+                  <ChevronRight
+                    size={12}
+                    aria-hidden
+                    className={`transition-transform ${startsOpen ? 'rotate-90' : ''}`}
+                  />
+                  {t.startPrompts(starts.length)}
+                  <span className="text-gray-600">{t.startPromptsHint}</span>
+                </button>
+                {startsOpen && (
+                  <ol className="max-h-40 overflow-y-auto pb-1">
+                    {starts.map((m, i) => (
+                      <li key={m.key}>
+                        <button
+                          type="button"
+                          onClick={() => jumpTo(m.key)}
+                          className="block w-full truncate px-3 py-0.5 pl-7 text-left text-gray-300 hover:bg-gray-800 hover:text-white"
+                          title={m.text}
+                        >
+                          <span className="mr-1.5 text-gray-600">{i + 1}.</span>
+                          {splitImages(m.text).text || m.text}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            )}
+
+            <div
+              ref={listRef}
+              role="log"
+              aria-label={t.chatLog(pane.name)}
+              className="flex-1 min-h-0 overflow-y-auto [overflow-anchor:none] px-3 sm:px-4 py-2"
+              onWheel={mainLog.onWheel}
+              onScroll={(e) => {
+                mainLog.onScroll();
+                if (e.currentTarget.scrollTop < LOAD_OLDER_PX) loadOlder();
+              }}
+            >
+              <div ref={contentRef}>
+                {state.older?.more && (
+                  <div className="flex justify-center py-2" role="status">
+                    {loadingOlder ? (
+                      <span className="text-xs text-gray-500">{t.loadingEarlier}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={loadOlder}
+                        className="text-xs text-gray-400 hover:text-gray-200 underline-offset-2 hover:underline"
+                      >
+                        {t.loadEarlier}
+                      </button>
+                    )}
                   </div>
                 )}
-                {threadParent && (
-                  <div className="opacity-70" data-thread-parent>
-                    <ChatItemView
-                      item={threadParent}
-                      showSteps={false}
-                      harness={harnessName}
-                      model={state.model}
-                    />
+                {state.messages.length === 0 && (
+                  <div className="h-full flex items-center justify-center text-sm text-gray-500">
+                    {sessionId
+                      ? t.emptyChat(harnessName, !!uploads)
+                      : t.waitingForSession(harnessName)}
                   </div>
                 )}
                 <ChatFileContext.Provider value={pane.cwd}>
                   <ChatRepliesContext.Provider value={replies}>
                     <ThreadLog
-                      items={threadItems}
+                      items={shown}
                       threads={listed}
                       byThread={routed.byThread}
                       onOpenThread={openThreadIn}
@@ -1473,60 +1447,119 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                       harness={harnessName}
                       model={state.model}
                       live={isLive}
-                      origin={openThread?.origin}
-                      noAnswerAt={noAnswerSince(threadItems, tags)}
-                      held={openId ? heldByTab.get(openId) : undefined}
+                      held={heldByTab.get('main')}
                     />
-                    {workingCard && openThread && lastThread === openThread.id && (
+                  </ChatRepliesContext.Provider>
+                  {workingCard && !promptsOnly && !lastThread && (
+                    <ChatItemView
+                      item={null}
+                      showSteps={showSteps}
+                      live
+                      harness={harnessName}
+                      model={state.model}
+                    />
+                  )}
+                </ChatFileContext.Provider>
+              </div>
+            </div>
+            {mainLog.unseen && <NewMessages onClick={mainLog.toEnd} />}
+            {questionSlot(null)}
+          </div>
+          {activeTab && (
+            <div
+              data-thread-panel={openId ?? DRAFT_THREAD}
+              className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+            >
+              <div
+                ref={threadListRef}
+                role="log"
+                aria-label={openThread ? threadTitle(openThread.name) : t.threads}
+                className="min-h-20 flex-1 overflow-y-auto [overflow-anchor:none] px-3 py-1 sm:px-4"
+                onScroll={threadLog.onScroll}
+                onWheel={threadLog.onWheel}
+              >
+                <div ref={threadContentRef}>
+                  {needsOlder && (
+                    <div role="status" className="py-2 text-center text-xs text-gray-500">
+                      {t.loadingThreadHistory}
+                    </div>
+                  )}
+                  {threadParent && (
+                    <div className="opacity-70" data-thread-parent>
                       <ChatItemView
-                        item={null}
-                        showSteps={showSteps}
-                        live
+                        item={threadParent}
+                        showSteps={false}
                         harness={harnessName}
                         model={state.model}
                       />
-                    )}
-                  </ChatRepliesContext.Provider>
-                </ChatFileContext.Provider>
-                {openThread && threadItems.length === 0 && !threadParent && (
-                  <p className="py-3 text-xs text-gray-500">
-                    {t.firstThreadMessage(openThread.tag)}
-                  </p>
-                )}
-                {!openThread && (
-                  <p className="py-3 text-xs text-gray-500">{t.threadWithoutTaskHint}</p>
-                )}
+                    </div>
+                  )}
+                  <ChatFileContext.Provider value={pane.cwd}>
+                    <ChatRepliesContext.Provider value={replies}>
+                      <ThreadLog
+                        items={threadItems}
+                        threads={listed}
+                        byThread={routed.byThread}
+                        onOpenThread={openThreadIn}
+                        showSteps={showSteps}
+                        harness={harnessName}
+                        model={state.model}
+                        live={isLive}
+                        origin={openThread?.origin}
+                        noAnswerAt={noAnswerSince(threadItems, tags)}
+                        held={openId ? heldByTab.get(openId) : undefined}
+                      />
+                      {workingCard && openThread && lastThread === openThread.id && (
+                        <ChatItemView
+                          item={null}
+                          showSteps={showSteps}
+                          live
+                          harness={harnessName}
+                          model={state.model}
+                        />
+                      )}
+                    </ChatRepliesContext.Provider>
+                  </ChatFileContext.Provider>
+                  {openThread && threadItems.length === 0 && !threadParent && (
+                    <p className="py-3 text-xs text-gray-500">
+                      {t.firstThreadMessage(openThread.tag)}
+                    </p>
+                  )}
+                  {!openThread && (
+                    <p className="py-3 text-xs text-gray-500">{t.threadWithoutTaskHint}</p>
+                  )}
+                </div>
               </div>
+              {threadLog.unseen && <NewMessages onClick={threadLog.toEnd} />}
+              {questionSlot(openId)}
+              {openThread?.binding && (
+                <div className="shrink-0 px-2 pb-1 text-[11px] text-gray-500">
+                  <span className="truncate">{t.boundTo(openThread.repo ?? null)}</span>
+                </div>
+              )}
             </div>
-            {threadLog.unseen && <NewMessages onClick={threadLog.toEnd} />}
-            {questionSlot(openId)}
-            {openThread?.binding && (
-              <div className="shrink-0 px-2 pb-1 text-[11px] text-gray-500">
-                <span className="truncate">{t.boundTo(openThread.repo ?? null)}</span>
-              </div>
-            )}
-          </div>
-        )}
+          )}
 
-        <div className="shrink-0 border-t border-gray-800 p-2">
-          {failure !== null && (
-            <section
-              role="alert"
-              aria-label={glyph.label}
-              data-failure-card
-              className="mb-2 flex gap-2 rounded-md border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm"
-            >
-              <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0 text-red-300" />
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-medium text-red-200">{glyph.label}</div>
-                {failure && (
-                  <p className="mt-0.5 max-h-32 max-w-[60ch] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-gray-200">
-                    {failure}
-                  </p>
-                )}
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {FAILURE_ACTIONS.flatMap((id) => rowActions?.find((a) => a.id === id) ?? []).map(
-                    (a) => (
+          <div className="shrink-0 border-t border-gray-800 p-2">
+            {failure !== null && (
+              <section
+                role="alert"
+                aria-label={glyph.label}
+                data-failure-card
+                className="mb-2 flex gap-2 rounded-md border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm"
+              >
+                <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0 text-red-300" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-medium text-red-200">{glyph.label}</div>
+                  {failure && (
+                    <p className="mt-0.5 max-h-32 max-w-[60ch] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-gray-200">
+                      {failure}
+                    </p>
+                  )}
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {FAILURE_ACTIONS.flatMap(
+                      (id) => rowActions?.find((a) => a.id === id) ?? []
+                    ).map((a) => (
                       <button
                         key={a.id}
                         type="button"
@@ -1536,150 +1569,150 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                       >
                         {a.label}
                       </button>
-                    )
-                  )}
-                  <button
-                    type="button"
-                    onClick={onShowTerminal}
-                    className="rounded border border-red-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-red-500/20 focus-visible:outline-2 focus-visible:outline-blue-400"
-                  >
-                    {t.showLog}
-                  </button>
-                </div>
-              </div>
-            </section>
-          )}
-          {recap && (
-            <section
-              aria-label={t.recap}
-              data-chat-recap
-              className="mb-2 flex gap-2 rounded-md border border-gray-700/70 bg-gray-900/70 px-3 py-2 text-sm text-gray-300"
-            >
-              <History size={14} aria-hidden className="mt-0.5 shrink-0 text-gray-500" />
-              <p className="max-h-24 min-w-0 overflow-y-auto whitespace-pre-wrap">
-                <span className="text-gray-500">{t.recapPrefix}</span>
-                {recap.text}
-              </p>
-            </section>
-          )}
-          {prompt !== null && !dialog && (
-            <div
-              role="status"
-              className="mb-2 rounded-md border border-amber-400/40 bg-amber-500/10 p-2"
-            >
-              <div className="text-xs font-medium text-amber-200">{t.agentAskingPrompt}</div>
-              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-gray-200 font-mono">
-                {prompt}
-              </pre>
-              {choices.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {choices.map((c) => (
+                    ))}
                     <button
-                      key={c.number}
                       type="button"
-                      disabled={!connected}
-                      onClick={() => answerPrompt(String(c.number))}
-                      className="rounded border border-amber-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-amber-500/20 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50"
+                      onClick={onShowTerminal}
+                      className="rounded border border-red-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-red-500/20 focus-visible:outline-2 focus-visible:outline-blue-400"
                     >
-                      {c.number}. {c.label}
+                      {t.showLog}
                     </button>
-                  ))}
+                  </div>
                 </div>
-              )}
-            </div>
-          )}
-          {question && questionOwner === viewTab && activeTab !== DRAFT_THREAD && (
-            <button
-              type="button"
-              data-question-banner
-              onClick={() => inputRef.current?.focus()}
-              className="mb-2 flex w-full items-start gap-2 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-left text-xs text-amber-100 hover:bg-amber-500/15 focus-visible:outline-2 focus-visible:outline-blue-400"
-            >
-              <MessageSquare size={13} aria-hidden className="mt-0.5 shrink-0 text-amber-300" />
-              <span className="min-w-0 flex-1 whitespace-pre-wrap">{question.text}</span>
-              {question.source === 'prose' && (
-                <span className="shrink-0 text-gray-500">{t.fromAnswerText}</span>
-              )}
-            </button>
-          )}
-          {chatId && (
-            <ChatActivity
-              chatId={chatId}
-              messages={tabMessages}
-              sub={state.sub}
-              busy={busy}
-              endedTasks={endedTasks}
-            />
-          )}
-          {openError && (
-            <div role="alert" className="mb-1 flex items-center gap-2 text-xs text-red-300">
-              <span className="min-w-0">{t.uiViewFailed(openError)}</span>
+              </section>
+            )}
+            {recap && (
+              <section
+                aria-label={t.recap}
+                data-chat-recap
+                className="mb-2 flex gap-2 rounded-md border border-gray-700/70 bg-gray-900/70 px-3 py-2 text-sm text-gray-300"
+              >
+                <History size={14} aria-hidden className="mt-0.5 shrink-0 text-gray-500" />
+                <p className="max-h-24 min-w-0 overflow-y-auto whitespace-pre-wrap">
+                  <span className="text-gray-500">{t.recapPrefix}</span>
+                  {recap.text}
+                </p>
+              </section>
+            )}
+            {prompt !== null && !dialog && (
+              <div
+                role="status"
+                className="mb-2 rounded-md border border-amber-400/40 bg-amber-500/10 p-2"
+              >
+                <div className="text-xs font-medium text-amber-200">{t.agentAskingPrompt}</div>
+                <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-gray-200 font-mono">
+                  {prompt}
+                </pre>
+                {choices.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {choices.map((c) => (
+                      <button
+                        key={c.number}
+                        type="button"
+                        disabled={!connected}
+                        onClick={() => answerPrompt(String(c.number))}
+                        className="rounded border border-amber-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-amber-500/20 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50"
+                      >
+                        {c.number}. {c.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {question && questionOwner === viewTab && activeTab !== DRAFT_THREAD && (
               <button
                 type="button"
-                onClick={() => (setOpenError(null), setGeneration((g) => g + 1))}
-                className="shrink-0 rounded border border-red-400/40 px-2 py-0.5 text-red-200 hover:bg-red-500/10 focus-visible:outline focus-visible:outline-1 focus-visible:outline-red-300"
+                data-question-banner
+                onClick={() => inputRef.current?.focus()}
+                className="mb-2 flex w-full items-start gap-2 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-left text-xs text-amber-100 hover:bg-amber-500/15 focus-visible:outline-2 focus-visible:outline-blue-400"
               >
-                {t.tryAgain}
+                <MessageSquare size={13} aria-hidden className="mt-0.5 shrink-0 text-amber-300" />
+                <span className="min-w-0 flex-1 whitespace-pre-wrap">{question.text}</span>
+                {question.source === 'prose' && (
+                  <span className="shrink-0 text-gray-500">{t.fromAnswerText}</span>
+                )}
+              </button>
+            )}
+            {chatId && (
+              <ChatActivity
+                chatId={chatId}
+                messages={tabMessages}
+                sub={state.sub}
+                busy={busy}
+                endedTasks={endedTasks}
+              />
+            )}
+            {openError && (
+              <div role="alert" className="mb-1 flex items-center gap-2 text-xs text-red-300">
+                <span className="min-w-0">{t.uiViewFailed(openError)}</span>
+                <button
+                  type="button"
+                  onClick={() => (setOpenError(null), setGeneration((g) => g + 1))}
+                  className="shrink-0 rounded border border-red-400/40 px-2 py-0.5 text-red-200 hover:bg-red-500/10 focus-visible:outline focus-visible:outline-1 focus-visible:outline-red-300"
+                >
+                  {t.tryAgain}
+                </button>
+              </div>
+            )}
+            {error && (
+              <div role="alert" className="mb-1 text-xs text-red-300">
+                {error}
+              </div>
+            )}
+            {quote && <QuoteChip quote={quote} onRemove={() => setQuote(null)} />}
+            {threads.enabled && (
+              <div data-composer-target className="mb-1 truncate text-[11px] text-gray-500">
+                {t.toTarget}{' '}
+                <strong className="font-semibold text-gray-300">
+                  {openThread
+                    ? threadTitle(openThread.name)
+                    : activeTab === DRAFT_THREAD
+                      ? t.newThread
+                      : t.tabMain}
+                </strong>
+              </div>
+            )}
+            <div className="flex items-end gap-2">
+              <ChatComposer
+                chatId={chatId}
+                value={text}
+                onChange={setText}
+                onSubmit={submit}
+                onStop={stopTurn}
+                busy={busy}
+                disabled={!connected}
+                submitKey={submitKey}
+                history={activeTab ? threadHistory : history}
+                placeholders={composerPlaceholders}
+                commands={state.commands}
+                agents={state.agents}
+                suggestion={suggestion?.text}
+                suggestionCut={suggestion?.truncated}
+                takeSuggestion={() => takePaneSuggestion(pane.id)}
+                inputRef={inputRef}
+                pinMax={composerMaxHeight}
+              />
+              <button
+                type="button"
+                onClick={submit}
+                disabled={sending || !connected}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
+                aria-label={t.sendMessage}
+              >
+                <Send size={13} aria-hidden />
+                <span className="hidden sm:inline">{t.send}</span>
               </button>
             </div>
-          )}
-          {error && (
-            <div role="alert" className="mb-1 text-xs text-red-300">
-              {error}
-            </div>
-          )}
-          {quote && <QuoteChip quote={quote} onRemove={() => setQuote(null)} />}
-          {threads.enabled && (
-            <div data-composer-target className="mb-1 truncate text-[11px] text-gray-500">
-              {t.toTarget}{' '}
-              <strong className="font-semibold text-gray-300">
-                {openThread
-                  ? threadTitle(openThread.name)
-                  : activeTab === DRAFT_THREAD
-                    ? t.newThread
-                    : t.tabMain}
-              </strong>
-            </div>
-          )}
-          <div className="flex items-end gap-2">
-            <ChatComposer
-              chatId={chatId}
-              value={text}
-              onChange={setText}
-              onSubmit={submit}
-              onStop={stopTurn}
-              busy={busy}
-              disabled={!connected}
-              submitKey={submitKey}
-              history={activeTab ? threadHistory : history}
-              placeholders={composerPlaceholders}
-              commands={state.commands}
-              agents={state.agents}
-              suggestion={suggestion?.text}
-              suggestionCut={suggestion?.truncated}
-              takeSuggestion={() => takePaneSuggestion(pane.id)}
-              inputRef={inputRef}
-              pinMax={composerMaxHeight}
-            />
-            <button
-              type="button"
-              onClick={submit}
-              disabled={sending || !connected}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
-              aria-label={t.sendMessage}
-            >
-              <Send size={13} aria-hidden />
-              <span className="hidden sm:inline">{t.send}</span>
-            </button>
+            {uploads && (
+              <ImageAttachments
+                images={images}
+                onChange={setImages}
+                disabled={sending || !connected}
+                files={uploads.attachmentExtensions}
+              />
+            )}
           </div>
-          {uploads && (
-            <ImageAttachments
-              images={images}
-              onChange={setImages}
-              disabled={sending || !connected}
-              files={uploads.attachmentExtensions}
-            />
-          )}
         </div>
       </div>
       {chatId && (
