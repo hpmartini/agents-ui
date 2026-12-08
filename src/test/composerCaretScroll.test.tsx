@@ -110,4 +110,20 @@ describe('the field scrolls with the caret in a list', () => {
     }
     expect(input().selectionStart).toBe(0);
   });
+
+  it('End again and again from the top keeps the caret line in view', () => {
+    layout();
+    render(<Composer />);
+    fireEvent.change(input(), { target: { value: LIST } });
+    caretAt(input(), 0);
+    input().setSelectionRange(0, 0);
+    top = 0;
+    for (let i = 0; i < 40; i++) {
+      fireEvent.keyDown(input(), { key: 'End' });
+      const caret = caretLineTop(input());
+      expect(caret).toBeGreaterThanOrEqual(top);
+      expect(caret + LINE).toBeLessThanOrEqual(top + 120);
+    }
+    expect(input().selectionStart).toBe(LIST.length);
+  });
 });
