@@ -167,6 +167,9 @@ describe('an ask started from a thread waits in that thread', () => {
       events: ASK_TURN,
       threads: [OPS_THREAD],
     });
+    // the pane stays on Main (AC-4): the user opens the thread
+    await waitFor(() => expect(tabOf('t2')).toBeTruthy());
+    fireEvent.click(tabOf('t2'));
     await waitFor(() => expect(selected('t2')).toBe(true));
     await waitFor(() =>
       expect(within(panelOf('t2')).getAllByText('Welche Farbe?').length).toBeGreaterThan(0)
@@ -208,6 +211,9 @@ describe('a text question of the omp form has its own field', () => {
       events: ASK_TURN,
       threads: [OPS_THREAD],
     });
+    // the pane stays on Main (AC-4): the user opens the thread
+    await waitFor(() => expect(tabOf('t2')).toBeTruthy());
+    fireEvent.click(tabOf('t2'));
     await waitFor(() => expect(selected('t2')).toBe(true));
     const input = await within(panelOf('t2')).findByRole('textbox', { name: 'Queue name' });
     fireEvent.change(input, { target: { value: 'retry-queue-eu' } });
