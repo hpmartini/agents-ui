@@ -15,7 +15,7 @@ import {
 } from '../../../utils/chatComposer';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
-import { useAutoGrowTextarea } from '../../../hooks/useAutoGrowTextarea';
+import { keepCaretInView, useAutoGrowTextarea } from '../../../hooks/useAutoGrowTextarea';
 import { ResizeGrip } from '../../ResizeGrip';
 
 const MAX_HEIGHT = 320;
@@ -274,6 +274,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       e.preventDefault();
       if (target !== null) {
         el.setSelectionRange(target, target);
+        keepCaretInView(el); // a caret set in code: the browser does not scroll to it
         setCaret(target);
       }
       return;

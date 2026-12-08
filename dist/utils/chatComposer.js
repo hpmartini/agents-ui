@@ -54,11 +54,12 @@ export function indentList(text, caret, outdent) {
         caret: Math.max(start, caret - spaces),
     };
 }
-/** Arrow up/down walks earlier messages only while the caret is on the first / last line */
+/**
+ * Arrow up walks earlier messages only from line 1, column 1 (elsewhere, a wrapped first line
+ * included, it moves the caret first); arrow down only from the last line
+ */
 export function historyStep(text, caret, direction) {
-    return direction === 'up'
-        ? !text.slice(0, caret).includes('\n')
-        : !text.slice(caret).includes('\n');
+    return direction === 'up' ? caret === 0 : !text.slice(caret).includes('\n');
 }
 /**
  * Message history cursor. `index` -1 = the draft; 0 = newest sent message.
