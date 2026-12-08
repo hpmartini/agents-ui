@@ -17,6 +17,7 @@ import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
 import { useAutoGrowTextarea } from '../../../hooks/useAutoGrowTextarea';
 import { ResizeGrip } from '../../ResizeGrip';
+import { MarkdownMirror } from './MarkdownMirror';
 
 const MAX_HEIGHT = 320;
 // One full line: leading-6 + py-2 + border
@@ -351,8 +352,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           </div>
         </div>
       )}
-      <div className="relative">
+      <div className="relative rounded-md bg-gray-900">
         <ResizeGrip {...handleProps} />
+        <MarkdownMirror value={value} inputRef={inputRef} disabled={disabled} />
         <textarea
           id={`chat-input-${domId}`}
           ref={inputRef}
@@ -376,7 +378,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           aria-controls={open ? listId : undefined}
           aria-activedescendant={open ? `${listId}-${highlighted}` : undefined}
           style={{ minHeight: MIN_HEIGHT }}
-          className="block w-full resize-none rounded-md bg-gray-900 border border-gray-700 px-2.5 py-2 text-sm leading-6 text-gray-100 placeholder:text-gray-500 focus:outline-none focus:border-blue-400 disabled:opacity-50"
+          className="relative block w-full resize-none rounded-md bg-transparent border border-gray-700 px-2.5 py-2 text-sm leading-6 text-transparent caret-gray-100 [font-kerning:none] [font-variant-ligatures:none] placeholder:text-gray-500 selection:bg-blue-500/35 focus:outline-none focus:border-blue-400 disabled:opacity-50"
         />
       </div>
     </div>
