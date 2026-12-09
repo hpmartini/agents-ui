@@ -502,4 +502,41 @@ describe('without the setting "horizontal thread tabs" (default)', () => {
       width.mockRestore();
     }
   });
+
+  it('a header with more controls than room folds its view toggles into ⋯, nothing is clipped', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    // the pane header (first child of the pane) needs 1000 px for everything in one line
+    const scroll = vi
+      .spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.parentElement?.hasAttribute('data-chat-pane') ? 1000 : 800;
+      });
+    try {
+      await mount({ threadTabs: false, noTab: true });
+      const pane = document.querySelector('[data-chat-pane]') as HTMLElement;
+      await waitFor(() =>
+        expect(within(pane).queryByRole('button', { name: 'Terminal view' })).toBeNull()
+      );
+      fireEvent.click(within(pane).getByRole('button', { name: 'Pane actions' }));
+      expect(within(pane).getByRole('menuitem', { name: /Terminal view/ })).toBeInTheDocument();
+    } finally {
+      scroll.mockRestore();
+      width.mockRestore();
+    }
+  });
+
+  it('a header that fits keeps its view toggles as buttons', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(800);
+    try {
+      await mount({ threadTabs: false, noTab: true });
+      const pane = document.querySelector('[data-chat-pane]') as HTMLElement;
+      expect(
+        await within(pane).findByRole('button', { name: 'Terminal view' })
+      ).toBeInTheDocument();
+    } finally {
+      scroll.mockRestore();
+      width.mockRestore();
+    }
+  });
 });

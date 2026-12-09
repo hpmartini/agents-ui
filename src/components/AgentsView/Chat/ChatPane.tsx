@@ -700,7 +700,17 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     setRowWidth(row.clientWidth);
     return () => observer.disconnect();
   }, []);
-  const narrowPane = rowWidth > 0 && rowWidth < NARROW_PANE;
+  // The row width the full header needs: host buttons and thread controls can ask for more than
+  // NARROW_PANE; measured while wide, forgotten on resize so a wider pane unfolds again
+  const headRef = useRef<HTMLDivElement>(null);
+  const [wideNeed, setWideNeed] = useState(0);
+  useLayoutEffect(() => setWideNeed(0), [rowWidth]);
+  const narrowPane = rowWidth > 0 && rowWidth < Math.max(NARROW_PANE, wideNeed);
+  useLayoutEffect(() => {
+    const head = headRef.current;
+    if (!head || narrowPane || head.scrollWidth <= head.clientWidth + 1) return;
+    setWideNeed(rowWidth + head.scrollWidth - head.clientWidth);
+  });
   // the thread list stands beside the chat when the user wants it and the pane has the room
   const [threadLayout, setThreadLayout] = useThreadLayout();
   // The report task whose details the pane shows over its log (H-6)
@@ -1196,6 +1206,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     >
       <div
         {...headerProps}
+        ref={headRef}
         className={`flex flex-nowrap items-center gap-x-1.5 h-8 px-2 border-b text-xs shrink-0 bg-gray-900 border-gray-800 ${
           headerProps?.draggable ? 'cursor-grab active:cursor-grabbing' : ''
         } ${headerProps?.className ?? ''}`}
