@@ -18,6 +18,8 @@ interface ChatPaneProps {
     /** Thinking and tool calls inline in the transcript (else only in the work panel) */
     showSteps: boolean;
     onToggleSteps: () => void;
+    /** Threads also as a tab row over the chat (setting); else only the list and its controls */
+    threadTabs?: boolean;
     onFocus: () => void;
     /** Closes the pane, exactly like closing its terminal */
     onClose: () => void;

@@ -43,6 +43,7 @@ export const DEFAULT_AGENT_VIEW_SETTINGS = {
     disabled: false,
     chatSubmitKey: 'mod+enter',
     chatShowSteps: false,
+    threadTabs: false,
     agentOpenView: 'chat',
     mainAgent: { name: 'main-orchestrator', keepAlive: true },
     orchestrators: [],

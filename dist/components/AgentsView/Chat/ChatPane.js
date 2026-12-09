@@ -13,7 +13,7 @@ import { ChatFileContext } from './ChatMarkdown';
 import { ChatArtifactsButton, ChatArtifactsModal, artifactRefreshKey, useChatArtifacts, } from './ChatArtifacts';
 import { ChatComposer } from './ChatComposer';
 import { ChatIdContext, ChatItemView, ChatRepliesContext, ChatTagsContext, } from './ChatMessages';
-import { DRAFT_THREAD, QuoteChip, ThreadLog, ThreadTabs, sortThreadTabs, ThreadList, useThreadLayout, threadTabState, useChatThreads, } from './ChatThreads';
+import { DRAFT_THREAD, QuoteChip, ThreadLog, ThreadTabs, sortThreadTabs, ThreadList, useThreadLayout, isThreadKey, threadTabState, useChatThreads, } from './ChatThreads';
 import { answerText, entryKey, heldByThread, noAnswerSince, threadTarget, visibleThreads, visibleThreadTabs, itemTime, parseQuote, quoteHeader, stripTag, queuedCommands, routeThreads, threadCommand, threadTitle, } from '../../../utils/chatThreads';
 import { useFollowLog } from '../../../hooks/useFollowLog';
 import { ChatActivity } from './ChatActivity';
@@ -142,7 +142,7 @@ const NewMessages = ({ onClick }) => {
  * UI view of an agent pane (#189): renders the agent's transcript and types into the pane's
  * terminal. The terminal process is the agent; this view never starts or stops a process.
  */
-export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focused, submitKey, showSteps, onToggleSteps, onFocus, onClose, onMaximize, onShowTerminal, headerProps, hostActions, contextTokens, handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens, paneView = null, onClosePaneView, rowActions, revealSeq = 0, renderStatus, meta, }) => {
+export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focused, submitKey, showSteps, onToggleSteps, threadTabs = false, onFocus, onClose, onMaximize, onShowTerminal, headerProps, hostActions, contextTokens, handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens, paneView = null, onClosePaneView, rowActions, revealSeq = 0, renderStatus, meta, }) => {
     const [state, dispatch] = useReducer(reducer, initialChatState);
     const { chat, uploads } = useTransport();
     const labels = useLabels();
@@ -807,13 +807,33 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                 : []),
         ]
         : [];
+    // the threads' tab row (setting) or their controls in the list head / pane header
+    const threadBar = (variant) => (_jsx(ThreadTabs, { status: threads.status, tabs: tabStates, closed: closedThreads, tasks: threads.tasks, activeId: openId, draft: activeTab === DRAFT_THREAD, onSelect: pickTab, onRetry: () => threads.reload(), onNewTask: (task) => threads
+            .create({ task })
+            .then((made) => openThreadIn(made.id))
+            .catch((e) => setError(e.message)), onNewFree: () => pickTab(DRAFT_THREAD), onClose: (id, closed) => threads.update(id, { closed }).catch((e) => setError(e.message)), onRename: (id, name) => threads.update(id, { name }).catch((e) => setError(e.message)), canUndo: threads.canUndo, onUndo: threads.undoTidy &&
+            (() => threads.undoTidy?.().catch((e) => setError(e.message))), onShowStatus: statusAvailable ? setStatusTask : undefined, mainQuestion: questionOwner === null, layout: threadLayout, onLayout: setThreadLayout, sideShown: sideList, variant: variant }));
+    // without the tab row and without the list beside the chat, the controls sit in the pane header
+    const headerThreads = threads.enabled && !threadTabs && !sideList;
+    const threadKeys = (e) => {
+        if (!threads.enabled)
+            return;
+        if (isThreadKey(e, 'KeyN')) {
+            e.preventDefault();
+            pickTab(DRAFT_THREAD);
+        }
+        else if (isThreadKey(e, 'KeyB')) {
+            e.preventDefault();
+            setThreadLayout(threadLayout === 'side' ? 'tabs' : 'side');
+        }
+    };
     const paneDrop = uploads &&
         imageDropHandlers((files) => setImages((prev) => [...prev, ...files]), (list) => attachableFiles(list, uploads.attachmentExtensions));
     const view = (_jsxs("div", { className: `flex flex-col h-full min-h-0 bg-gray-950 border rounded-lg overflow-hidden ${focused
             ? 'border-blue-300 ring-2 ring-blue-300/70'
             : active
                 ? 'border-blue-400/40'
-                : 'border-gray-800'}`, onMouseDown: onFocus, ref: paneRef, "data-agent-pane": pane.id, "data-chat-pane": true, "data-pane-active": active, ...(paneDrop && {
+                : 'border-gray-800'}`, onMouseDown: onFocus, onKeyDown: threadKeys, ref: paneRef, "data-agent-pane": pane.id, "data-chat-pane": true, "data-pane-active": active, ...(paneDrop && {
             onDragOver: paneDrop.onDragOver,
             onPaste: paneDrop.onPaste,
             // a file let go elsewhere on the panel is dropped, not opened by the window
@@ -822,14 +842,14 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                             setError(null);
                             if (!reattachPane(pane.id))
                                 setError(t.noTerminalToReattach);
-                        }, className: "shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] text-amber-100 bg-amber-500/15 border border-amber-400/40 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-blue-400", title: t.reattachTitle, children: [_jsx(RefreshCw, { size: 11, "aria-hidden": true }), t.reattach] })), meta && (_jsx("div", { className: "flex items-center gap-x-2 min-w-0 overflow-hidden text-[11px] text-gray-400", children: meta })), _jsx("span", { className: "flex-1" }), _jsx(HandoffResetButton, { control: handoff, compact: narrowPane, onMouseDown: keepFocus }), hostActions?.(narrowPane), !narrowPane && (_jsxs(_Fragment, { children: [_jsx("button", { type: "button", onClick: onToggleSteps, onMouseDown: keepFocus, className: `${iconBtn} ${showSteps ? 'text-blue-300' : ''}`, title: showSteps ? t.hideStepsTitle : t.showStepsTitle, "aria-label": t.showSteps, "aria-pressed": showSteps, children: _jsx(ListTree, { size: 13 }) }), _jsx("button", { type: "button", onClick: togglePromptsOnly, onMouseDown: keepFocus, disabled: !sessionId, className: `${iconBtn} ${promptsOnly ? 'text-blue-300' : ''}`, title: promptsOnly ? t.showAnswersTitle : t.promptsOnlyTitle, "aria-label": t.promptsOnly, "aria-pressed": promptsOnly, children: _jsx(MessagesSquare, { size: 13 }) })] })), busy && connected && (_jsx("button", { type: "button", onClick: stopTurn, onMouseDown: keepFocus, className: iconBtn, title: t.stopTurnTitle, "aria-label": t.stopTurn, children: _jsx(Square, { size: 13 }) })), !narrowPane && (_jsx(_Fragment, { children: _jsx("button", { type: "button", onClick: onShowTerminal, onMouseDown: keepFocus, className: iconBtn, title: t.terminalViewTitle, "aria-label": t.terminalView, children: _jsx(SquareTerminal, { size: 14 }) }) })), _jsx(PaneMenu, { items: [...narrowItems, ...detailItems], buttonClassName: iconBtn, onButtonMouseDown: keepFocus, iconSize: 13 }), onMaximize && !narrowPane && (_jsx("button", { type: "button", onClick: onMaximize, onMouseDown: keepFocus, className: iconBtn, title: t.ownTab, "aria-label": t.moveToItsOwnTab, children: _jsx(Maximize2, { size: 13 }) })), _jsx("button", { type: "button", onClick: onClose, onMouseDown: keepFocus, className: iconBtn, title: t.closeAgentTitle, "aria-label": t.closeNamed(pane.name), children: _jsx(X, { size: 14 }) })] }), _jsx(HandoffResetNotice, { control: handoff }), _jsx(HandoffResetDialog, { control: handoff }), threads.enabled && (_jsx(ThreadTabs, { status: threads.status, tabs: tabStates, closed: closedThreads, tasks: threads.tasks, activeId: openId, draft: activeTab === DRAFT_THREAD, onSelect: pickTab, onRetry: () => threads.reload(), onNewTask: (task) => threads
-                    .create({ task })
-                    .then((made) => openThreadIn(made.id))
-                    .catch((e) => setError(e.message)), onNewFree: () => pickTab(DRAFT_THREAD), onClose: (id, closed) => threads.update(id, { closed }).catch((e) => setError(e.message)), onRename: (id, name) => threads.update(id, { name }).catch((e) => setError(e.message)), canUndo: threads.canUndo, onUndo: threads.undoTidy &&
-                    (() => threads.undoTidy?.().catch((e) => setError(e.message))), onShowStatus: statusAvailable ? setStatusTask : undefined, mainQuestion: questionOwner === null, layout: threadLayout, onLayout: setThreadLayout, sideShown: sideList })), _jsxs("div", { ref: rowRef, className: "flex flex-1 min-h-0", children: [sideList && (_jsx("nav", { "aria-label": t.threads, "data-thread-side": true, className: "flex w-60 shrink-0 flex-col border-r border-gray-800 bg-gray-900/40", children: _jsx(ThreadList, { tabs: tabStates, closed: closedThreads, activeId: activeTab === DRAFT_THREAD ? DRAFT_THREAD : openId, mainQuestion: questionOwner === null, onSelect: pickTab, onReopen: (id) => threads
-                                .update(id, { closed: false })
-                                .then(() => openThreadIn(id))
-                                .catch((e) => setError(e.message)) }) })), _jsxs("div", { className: "relative flex-1 min-w-0 min-h-0 flex flex-col", children: [hostView && !statusTask && (_jsx("div", { "data-pane-view": true, className: "absolute inset-0 z-30 flex flex-col bg-gray-950", children: paneView })), statusView && (_jsxs("div", { "data-pane-status": true, className: "absolute inset-0 z-40 flex flex-col bg-gray-950", onKeyDown: (e) => {
+                        }, className: "shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] text-amber-100 bg-amber-500/15 border border-amber-400/40 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-blue-400", title: t.reattachTitle, children: [_jsx(RefreshCw, { size: 11, "aria-hidden": true }), t.reattach] })), meta && (_jsx("div", { className: "flex items-center gap-x-2 min-w-0 overflow-hidden text-[11px] text-gray-400", children: meta })), _jsx("span", { className: "flex-1" }), headerThreads && threadBar('controls'), _jsx(HandoffResetButton, { control: handoff, compact: narrowPane, onMouseDown: keepFocus }), hostActions?.(narrowPane), !narrowPane && (_jsxs(_Fragment, { children: [_jsx("button", { type: "button", onClick: onToggleSteps, onMouseDown: keepFocus, className: `${iconBtn} ${showSteps ? 'text-blue-300' : ''}`, title: showSteps ? t.hideStepsTitle : t.showStepsTitle, "aria-label": t.showSteps, "aria-pressed": showSteps, children: _jsx(ListTree, { size: 13 }) }), _jsx("button", { type: "button", onClick: togglePromptsOnly, onMouseDown: keepFocus, disabled: !sessionId, className: `${iconBtn} ${promptsOnly ? 'text-blue-300' : ''}`, title: promptsOnly ? t.showAnswersTitle : t.promptsOnlyTitle, "aria-label": t.promptsOnly, "aria-pressed": promptsOnly, children: _jsx(MessagesSquare, { size: 13 }) })] })), busy && connected && (_jsx("button", { type: "button", onClick: stopTurn, onMouseDown: keepFocus, className: iconBtn, title: t.stopTurnTitle, "aria-label": t.stopTurn, children: _jsx(Square, { size: 13 }) })), !narrowPane && (_jsx(_Fragment, { children: _jsx("button", { type: "button", onClick: onShowTerminal, onMouseDown: keepFocus, className: iconBtn, title: t.terminalViewTitle, "aria-label": t.terminalView, children: _jsx(SquareTerminal, { size: 14 }) }) })), _jsx(PaneMenu, { items: [...narrowItems, ...detailItems], buttonClassName: iconBtn, onButtonMouseDown: keepFocus, iconSize: 13 }), onMaximize && !narrowPane && (_jsx("button", { type: "button", onClick: onMaximize, onMouseDown: keepFocus, className: iconBtn, title: t.ownTab, "aria-label": t.moveToItsOwnTab, children: _jsx(Maximize2, { size: 13 }) })), _jsx("button", { type: "button", onClick: onClose, onMouseDown: keepFocus, className: iconBtn, title: t.closeAgentTitle, "aria-label": t.closeNamed(pane.name), children: _jsx(X, { size: 14 }) })] }), _jsx(HandoffResetNotice, { control: handoff }), _jsx(HandoffResetDialog, { control: handoff }), threads.enabled && threadTabs && threadBar('strip'), _jsxs("div", { ref: rowRef, className: "flex flex-1 min-h-0", children: [sideList && (_jsxs("nav", { "aria-label": t.threads, "data-thread-side": true, className: "flex w-60 shrink-0 flex-col border-r border-gray-800 bg-gray-900/40", children: [!threadTabs && (_jsxs("div", { "data-thread-head": true, className: "flex h-8 shrink-0 items-center gap-1 border-b border-gray-800 pl-3 pr-1 text-xs", children: [_jsx("span", { className: "min-w-0 flex-1 truncate font-medium text-gray-300", children: t.threads }), threadBar('controls')] })), _jsx(ThreadList, { tabs: tabStates, closed: closedThreads, activeId: activeTab === DRAFT_THREAD ? DRAFT_THREAD : openId, mainQuestion: questionOwner === null, onSelect: pickTab, onReopen: (id) => threads
+                                    .update(id, { closed: false })
+                                    .then(() => openThreadIn(id))
+                                    .catch((e) => setError(e.message)), ...(!threadTabs && {
+                                    onRename: (id, name) => threads.update(id, { name }).catch((e) => setError(e.message)),
+                                    onClose: (id) => threads.update(id, { closed: true }).catch((e) => setError(e.message)),
+                                    onShowStatus: statusAvailable ? setStatusTask : undefined,
+                                }) })] })), _jsxs("div", { className: "relative flex-1 min-w-0 min-h-0 flex flex-col", children: [hostView && !statusTask && (_jsx("div", { "data-pane-view": true, className: "absolute inset-0 z-30 flex flex-col bg-gray-950", children: paneView })), statusView && (_jsxs("div", { "data-pane-status": true, className: "absolute inset-0 z-40 flex flex-col bg-gray-950", onKeyDown: (e) => {
                                     // a host view that took its Esc (its own back) leaves it alone
                                     if (e.key !== 'Escape' || e.defaultPrevented)
                                         return;

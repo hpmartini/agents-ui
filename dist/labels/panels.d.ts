@@ -16,6 +16,7 @@ export interface PanelsLabels {
     settingsDensityComfortable: string;
     settingsDensityCompact: string;
     settingsChatSubmit: string;
+    settingsThreadTabs: string;
     settingsSubmitModEnter: string;
     settingsSubmitEnter: string;
     settingsOpenAgentsIn: string;

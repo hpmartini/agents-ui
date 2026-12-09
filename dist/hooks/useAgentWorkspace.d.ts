@@ -9,7 +9,7 @@ export type PaneView = 'terminal' | 'chat';
  * Attached agent sessions as tabs of panes, persisted in localStorage.
  * All actions are stable callbacks over the pure reducers in utils/agentWorkspace.
  */
-export declare function useAgentWorkspace(contextId?: string): {
+export declare function useAgentWorkspace(): {
     attach: (id: string) => void;
     focusPane: (id: string) => void;
     activateTab: (tabId: string) => void;
@@ -26,7 +26,6 @@ export declare function useAgentWorkspace(contextId?: string): {
     /** Switches what pane `id` shows; the process behind it is never touched */
     setView: (id: string, view: PaneView) => void;
     workspace: Workspace;
-    parked: Record<string, Workspace>;
     openIds: Set<string>;
     views: Record<string, PaneView>;
 };

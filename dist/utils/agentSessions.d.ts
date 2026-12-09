@@ -94,11 +94,6 @@ export interface ProjectApp {
 }
 /** The one group of sessions no project contains (non-git folders, deleted dirs, tmp runs) */
 export declare const NO_PROJECT_KEY: GroupKey;
-/**
- * Sessions belonging to a project context (#133): those whose project is a member, or holds a
- * member merged into it. `appIds === null` is the "all" context and keeps every session.
- */
-export declare function sessionsInContext(sessions: AgentSession[], apps: ProjectApp[], appIds: string[] | null | undefined, lookup?: SessionLookup): AgentSession[];
 /** A dev-server port of a Orkumo app that lives in a session's directory */
 export interface AgentServer {
     port: number;

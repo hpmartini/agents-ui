@@ -26,24 +26,8 @@ function loadViews() {
  * Attached agent sessions as tabs of panes, persisted in localStorage.
  * All actions are stable callbacks over the pure reducers in utils/agentWorkspace.
  */
-export function useAgentWorkspace(contextId) {
-    const [state, setState] = useState(() => ({
-        contextId,
-        workspace: load(),
-        /** Workspaces of contexts left this session: their terminals stay mounted, hidden */
-        parked: {},
-    }));
-    // A project context switch swaps the stored workspace (useProjectContexts): pick it up in
-    // the same render, so the left context's panes move to `parked` without an unmount
-    if (state.contextId !== contextId) {
-        const parked = { ...state.parked };
-        if (state.contextId)
-            parked[state.contextId] = state.workspace;
-        if (contextId)
-            delete parked[contextId];
-        setState({ contextId, workspace: load(), parked });
-    }
-    const { workspace, parked } = state;
+export function useAgentWorkspace() {
+    const [workspace, setWorkspace] = useState(load);
     /** Panes shown in the UI view; every other pane shows its terminal */
     const [views, setViews] = useState(loadViews);
     useEffect(() => {
@@ -55,7 +39,7 @@ export function useAgentWorkspace(contextId) {
         }
     }, [workspace]);
     const actions = useMemo(() => {
-        const apply = (fn) => setState((s) => ({ ...s, workspace: fn(s.workspace) }));
+        const apply = (fn) => setWorkspace(fn);
         return {
             attach: (id) => apply((ws) => openSession(ws, id)),
             focusPane: (id) => apply((ws) => focusSession(ws, id)),
@@ -84,17 +68,13 @@ export function useAgentWorkspace(contextId) {
         };
     }, []);
     const openIds = useMemo(() => new Set(workspace.tabs.flatMap((t) => t.panes)), [workspace.tabs]);
-    // A closed pane forgets its view; panes of parked workspaces keep theirs
+    // A closed pane forgets its view
     useEffect(() => {
-        const open = new Set([
-            ...openIds,
-            ...Object.values(parked).flatMap((ws) => ws.tabs.flatMap((t) => t.panes)),
-        ]);
         setViews((prev) => {
-            const kept = Object.entries(prev).filter(([id]) => open.has(id));
+            const kept = Object.entries(prev).filter(([id]) => openIds.has(id));
             return kept.length === Object.keys(prev).length ? prev : Object.fromEntries(kept);
         });
-    }, [openIds, parked]);
+    }, [openIds]);
     useEffect(() => {
         try {
             localStorage.setItem(VIEWS_STORAGE_KEY, JSON.stringify(views));
@@ -103,5 +83,5 @@ export function useAgentWorkspace(contextId) {
             // storage unavailable: panes come back in the terminal view
         }
     }, [views]);
-    return { workspace, parked, openIds, views, ...actions };
+    return { workspace, openIds, views, ...actions };
 }

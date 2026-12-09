@@ -272,6 +272,8 @@ export interface AgentViewSettings {
     chatSubmitKey: 'enter' | 'mod+enter';
     /** Chat pane: thinking and tool calls inline in the transcript (else only in the work panel) */
     chatShowSteps: boolean;
+    /** Chat pane: threads also as horizontal tabs over the chat (else the list and its head only) */
+    threadTabs: boolean;
     /** View an opened agent pane starts in; both views show the same process */
     agentOpenView: 'chat' | 'terminal';
     /** Main agent (#252): name of the session behind the "Main Agent" dialog; keepAlive respawns it when stopped */

@@ -116,6 +116,8 @@ export declare function threadTabState(input: {
  * order they were created.
  */
 export declare function sortThreadTabs(tabs: ThreadTabState[]): ThreadTabState[];
+/** Chat pane shortcuts: Cmd+Alt (macOS) or Ctrl+Alt with N (new thread) or B (thread list) */
+export declare const isThreadKey: (e: React.KeyboardEvent | KeyboardEvent, code: "KeyN" | "KeyB") => boolean;
 /** The actions of a thread: rename it, close it, and show its status task */
 export interface ThreadMenuItems {
     onRename: () => void;
@@ -163,6 +165,10 @@ export interface ThreadListProps {
     focusSearch?: boolean;
     /** the closed threads start unfolded */
     openClosed?: boolean;
+    /** rename, close and status per open thread (the list beside the chat; tabs carry them else) */
+    onRename?: (id: string, name: ThreadNameParts) => void;
+    onClose?: (id: string) => void;
+    onShowStatus?: (task: StatusTask) => void;
 }
 /**
  * Every thread of the chat, found by a live search and grouped by where it stands (waiting,
@@ -218,6 +224,11 @@ export interface ThreadTabsProps {
     onLayout?: (layout: ThreadLayout) => void;
     /** the list stands beside the chat (a narrow pane hides it even in the side layout) */
     sideShown?: boolean;
+    /**
+     * strip: the tab row (setting "horizontal thread tabs"); controls: only state, all threads, new
+     * thread and the list toggle, for the head of the thread list or the pane header
+     */
+    variant?: 'strip' | 'controls';
 }
 /**
  * The tabs of an orchestrator chat: the main chat first, then one tab per thread with its state.
