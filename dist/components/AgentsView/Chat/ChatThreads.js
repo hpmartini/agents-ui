@@ -701,7 +701,9 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
                         return setNewOpen(false);
                     const r = e.currentTarget.getBoundingClientRect();
                     setNewOpen(controls
-                        ? { at: clampMenuPosition(r.right - 288, r.bottom + 4, 288, 40, innerWidth, innerHeight) }
+                        ? {
+                            at: clampMenuPosition(r.right - 288, r.bottom + 4, 288, 40, innerWidth, innerHeight),
+                        }
                         : {});
                 }, "aria-haspopup": "menu", "aria-expanded": !!newOpen, "aria-label": t.newThread, "aria-keyshortcuts": THREAD_KEYS.newThread, title: `${t.newThread} (${threadKey('N')})`, "data-thread-new": true, className: `${smallBtn} shrink-0 px-1`, children: _jsx(Plus, { size: 12, "aria-hidden": true }) }), onLayout && (_jsx("button", { type: "button", onClick: () => onLayout(layout === 'side' ? 'tabs' : 'side'), "aria-pressed": layout === 'side', "aria-label": layout === 'side' ? t.threadLayoutTabs : t.threadLayoutSide, "aria-keyshortcuts": THREAD_KEYS.layout, title: `${layout === 'side' ? t.threadLayoutTabs : t.threadLayoutSide} (${threadKey('B')})`, "data-thread-layout": layout, className: `${smallBtn} shrink-0 px-1 ${layout === 'side' ? 'text-blue-300' : ''}`, children: _jsx(PanelLeft, { size: 12, "aria-hidden": true }) }))] }));
     if (controls)

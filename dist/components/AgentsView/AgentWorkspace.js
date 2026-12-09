@@ -355,9 +355,7 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
                             }, className: `group relative flex items-center pl-2.5 pr-1 h-full min-w-[120px] max-w-[220px] border-r border-gray-800 shrink-0 text-xs transition-colors ${isActive
                                 ? 'bg-gray-800 text-white'
                                 : 'text-gray-400 hover:bg-gray-850 hover:text-gray-200'} ${drag?.kind === 'tab' && drag.id === tab.id ? 'opacity-40' : ''}`, title: panes.map((s) => t.tabPaneTitle(s.name, s.cwd, s.sessionId)).join('\n'), children: [isActive && _jsx("div", { className: "absolute top-0 left-0 right-0 h-0.5 bg-blue-500" }), indicator && (_jsx("div", { className: `absolute inset-y-1 w-0.5 rounded bg-blue-400 pointer-events-none ${indicator === 'before' ? 'left-0' : 'right-0'}` })), _jsxs("button", { type: "button", role: "tab", id: `agent-tab-${tab.id}`, "data-tab-id": tab.id, "aria-selected": isActive, "aria-controls": `agent-tabpanel-${tab.id}`, "aria-keyshortcuts": "Alt+Shift+ArrowLeft Alt+Shift+ArrowRight", "aria-label": t.tabAria(title, glyph.label, panes.length, needsInput), tabIndex: isActive ? 0 : -1, onClick: () => onActivateTab(tab.id), onKeyDown: (e) => {
-                                        if (e.altKey &&
-                                            e.shiftKey &&
-                                            (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                                        if (e.altKey && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
                                             e.preventDefault();
                                             const delta = e.key === 'ArrowLeft' ? -1 : 1;
                                             const step = stepIndices(order, tab.id, delta);

@@ -811,8 +811,7 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     const threadBar = (variant) => (_jsx(ThreadTabs, { status: threads.status, tabs: tabStates, closed: closedThreads, tasks: threads.tasks, activeId: openId, draft: activeTab === DRAFT_THREAD, onSelect: pickTab, onRetry: () => threads.reload(), onNewTask: (task) => threads
             .create({ task })
             .then((made) => openThreadIn(made.id))
-            .catch((e) => setError(e.message)), onNewFree: () => pickTab(DRAFT_THREAD), onClose: (id, closed) => threads.update(id, { closed }).catch((e) => setError(e.message)), onRename: (id, name) => threads.update(id, { name }).catch((e) => setError(e.message)), canUndo: threads.canUndo, onUndo: threads.undoTidy &&
-            (() => threads.undoTidy?.().catch((e) => setError(e.message))), onShowStatus: statusAvailable ? setStatusTask : undefined, mainQuestion: questionOwner === null, layout: threadLayout, onLayout: setThreadLayout, sideShown: sideList, variant: variant }));
+            .catch((e) => setError(e.message)), onNewFree: () => pickTab(DRAFT_THREAD), onClose: (id, closed) => threads.update(id, { closed }).catch((e) => setError(e.message)), onRename: (id, name) => threads.update(id, { name }).catch((e) => setError(e.message)), canUndo: threads.canUndo, onUndo: threads.undoTidy && (() => threads.undoTidy?.().catch((e) => setError(e.message))), onShowStatus: statusAvailable ? setStatusTask : undefined, mainQuestion: questionOwner === null, layout: threadLayout, onLayout: setThreadLayout, sideShown: sideList, variant: variant }));
     // without the tab row and without the list beside the chat, the controls sit in the pane header
     const headerThreads = threads.enabled && !threadTabs && !sideList;
     const threadKeys = (e) => {
