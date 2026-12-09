@@ -232,16 +232,16 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
                     { value: 'enter', label: t.settingsSubmitEnter },
                   ]}
                 />
+                <label className="mt-2 flex items-center gap-2 cursor-pointer text-sm text-gray-300">
+                  <input
+                    type="checkbox"
+                    data-setting="threadTabs"
+                    checked={settings.threadTabs}
+                    onChange={(e) => onUpdate({ threadTabs: e.target.checked })}
+                  />
+                  {t.settingsThreadTabs}
+                </label>
               </div>
-              <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-300">
-                <input
-                  type="checkbox"
-                  data-setting="threadTabs"
-                  checked={settings.threadTabs}
-                  onChange={(e) => onUpdate({ threadTabs: e.target.checked })}
-                />
-                {t.settingsThreadTabs}
-              </label>
               <div>
                 <span className={label}>{t.settingsOpenAgentsIn}</span>
                 <Choice<AgentViewSettings['agentOpenView']>
