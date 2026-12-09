@@ -116,6 +116,10 @@ export declare function threadTabState(input: {
  * order they were created.
  */
 export declare function sortThreadTabs(tabs: ThreadTabState[]): ThreadTabState[];
+/** The thread list failed to load: in words, with its retry (tab row, or above the chat without it) */
+export declare const ThreadsFailed: React.FC<{
+    onRetry: () => void;
+}>;
 /** Chat pane shortcuts: Cmd+Alt (macOS) or Ctrl+Alt with N (new thread) or B (thread list) */
 export declare const isThreadKey: (e: React.KeyboardEvent | KeyboardEvent, code: "KeyN" | "KeyB") => boolean;
 /** The actions of a thread: rename it, close it, and show its status task */
