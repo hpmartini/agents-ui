@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { tabSessionLabel } from '../../utils/sessionCopies';
 import { Group, Panel, Separator } from 'react-resizable-panels';
@@ -35,6 +35,7 @@ import {
   insertPosition,
   stepIndices,
   hiddenTabIds,
+  stripScroll,
   tabTitle,
   type DropZone,
   type InsertPosition,
@@ -376,53 +377,52 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
     });
   }, [onOpenLink]);
 
-  // Overflowing strip: the wheel scrolls it sideways, a list on the right reaches every tab
+  // Overflowing strip (Priority+): tabs that don't fit whole are hidden and listed on the right;
+  // the strip shifts only so far that the active tab is whole and none is cut at the left edge
   const [hiddenTabs, setHiddenTabs] = useState<string[]>([]);
   const [overflow, setOverflow] = useState(false);
   const [tabListOpen, setTabListOpen] = useState(false);
+  const measureStrip = useRef<() => void>(() => {});
+  measureStrip.current = () => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    setOverflow(strip.scrollWidth > strip.clientWidth + 1);
+    const tabEls = [...strip.querySelectorAll<HTMLElement>('[data-tab-id]')].flatMap((el) =>
+      el.parentElement ? [{ id: el.dataset.tabId ?? '', box: el.parentElement }] : []
+    );
+    strip.scrollLeft = stripScroll(
+      tabEls.map(({ id, box }) => ({
+        left: box.offsetLeft,
+        right: box.offsetLeft + box.offsetWidth,
+        active: id === activeTabId,
+      })),
+      strip.clientWidth
+    );
+    const next = hiddenTabIds(
+      strip.getBoundingClientRect(),
+      tabEls.map(({ id, box }) => {
+        const r = box.getBoundingClientRect();
+        return { id, left: r.left, right: r.right };
+      })
+    );
+    // set here, not in render: a tab must be visible again before it takes focus
+    for (const { id, box } of tabEls) box.style.visibility = next.includes(id) ? 'hidden' : '';
+    setHiddenTabs((prev) => (prev.join('|') === next.join('|') ? prev : next));
+  };
   useEffect(() => {
     const strip = stripRef.current;
     if (!strip) return;
-    const measure = () => {
-      setOverflow(strip.scrollWidth > strip.clientWidth + 1);
-      const tabsEls = [...strip.querySelectorAll<HTMLElement>('[data-tab-id]')];
-      const next = hiddenTabIds(
-        strip.getBoundingClientRect(),
-        tabsEls.map((el) => {
-          const r = el.getBoundingClientRect();
-          return { id: el.dataset.tabId ?? '', left: r.left, right: r.right };
-        })
-      );
-      setHiddenTabs((prev) => (prev.join('|') === next.join('|') ? prev : next));
-    };
-    // React's onWheel is passive: preventDefault needs a native listener
-    const onWheel = (e: WheelEvent) => {
-      if (strip.scrollWidth <= strip.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      e.preventDefault();
-      strip.scrollLeft += e.deltaY;
-    };
-    measure();
-    strip.addEventListener('scroll', measure, { passive: true });
-    strip.addEventListener('wheel', onWheel, { passive: false });
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => measureStrip.current());
     observer.observe(strip);
-    return () => {
-      strip.removeEventListener('scroll', measure);
-      strip.removeEventListener('wheel', onWheel);
-      observer.disconnect();
-    };
-  }, [order.join('|'), noTabs, stripOutlet]);
-
-  // Keep the active tab visible in an overflowing strip
-  useEffect(() => {
-    if (activeTabId) findTab(activeTabId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [activeTabId, order.length]);
-
-  // A keyboard move re-parents the DOM node, which drops focus
-  useEffect(() => {
+    return () => observer.disconnect();
+  }, [noTabs, stripOutlet]);
+  // a keyboard move re-parents the tab's DOM node, which drops focus
+  useLayoutEffect(() => {
+    measureStrip.current();
     if (refocusId.current) findTab(refocusId.current)?.focus();
     refocusId.current = null;
-  }, [order.join('|')]);
+  }, [activeTabId, order.join('|'), noTabs, stripOutlet]);
+
 
   const finishDrag = () => {
     setDrag(null);
@@ -675,7 +675,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
           ref={stripRef}
           role="tablist"
           aria-label={t.attachedAgents}
-          className={`${stripOutlet ? 'min-w-0' : 'flex-1'} flex items-center overflow-x-auto scrollbar-hide h-full`}
+          className={`${stripOutlet ? 'min-w-0' : 'flex-1'} relative flex items-center overflow-hidden h-full`}
         >
           {tabs.map(({ tab, sessions: panes }) => {
             const isActive = tab.id === activeTabId;
@@ -769,8 +769,8 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
                               : -1;
                     if (next >= 0 && next < order.length && !e.altKey) {
                       e.preventDefault();
+                      refocusId.current = order[next];
                       onActivateTab(order[next]);
-                      findTab(order[next])?.focus();
                     }
                   }}
                   className={`flex items-center gap-1.5 flex-1 min-w-0 h-full text-left ${focusRing}`}
@@ -914,7 +914,6 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
                 onPick={(id) => {
                   setTabListOpen(false);
                   onActivateTab(id);
-                  findTab(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                 }}
                 onClose={() => setTabListOpen(false)}
               />

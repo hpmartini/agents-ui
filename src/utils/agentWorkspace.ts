@@ -484,6 +484,20 @@ export function migrateWorkspace(raw: unknown): Workspace {
 }
 
 /**
+ * Scroll offset of a strip that never scrolls by hand: the active tab ends up whole and the
+ * first visible tab starts at the left edge (positions in strip content coordinates)
+ */
+export function stripScroll(
+  tabs: { left: number; right: number; active: boolean }[],
+  width: number
+): number {
+  const active = tabs.find((t) => t.active);
+  if (!active || active.right <= width + 0.5) return 0;
+  const start = tabs.find((t) => t.left >= active.right - width - 0.5)?.left ?? active.left;
+  return Math.min(start, active.left);
+}
+
+/**
  * Tabs not fully inside the visible part of an overflowing strip (by their on-screen edges);
  * 1px of slack for rounding
  */
