@@ -3048,9 +3048,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             <ServersPanel rows={serverRows} onSelectAgent={attach} onClose={() => setPanel(null)} />
           )}
           <div className="flex-1" />
-          {/* The focus zone shows as the ring around rail or pane; its words only where room is plenty */}
+          {/* The focus zone shows as the ring around rail or pane; its words only where room is plenty,
+              below that screen readers still hear them */}
           <div
-            className={`hidden ${active ? '2xl:flex' : ''} shrink-0 items-center gap-1.5 text-[11px] text-gray-300`}
+            className={`${active ? 'sr-only 2xl:not-sr-only 2xl:flex' : 'hidden'} shrink-0 items-center gap-1.5 text-[11px] text-gray-300`}
             role="status"
             title={t.focusSwitchTitle}
           >
