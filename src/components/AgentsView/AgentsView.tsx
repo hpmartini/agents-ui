@@ -3311,11 +3311,11 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 sessions={allPanes}
                 workspace={workspace}
                 stripOutlet={tabsOutlet}
-            // a tab picked in the title bar from another route brings the agents back
-            onActivateTab={(id) => {
-              workspaceActions.activateTab(id);
-              if (!active) onOpenView?.();
-            }}
+                // a tab picked in the title bar from another route brings the agents back
+                onActivateTab={(id) => {
+                  workspaceActions.activateTab(id);
+                  if (!active) onOpenView?.();
+                }}
                 onFocusPane={workspaceActions.focusPane}
                 onClosePane={closePane}
                 onCloseTab={workspaceActions.closeTab}
@@ -3324,9 +3324,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 chatSubmitKey={settings.chatSubmitKey}
                 chatShowSteps={settings.chatShowSteps}
                 threadTabs={settings.threadTabs}
-                      onToggleChatSteps={() =>
-                  updateSettings({ chatShowSteps: !settings.chatShowSteps })
-                }
+                onToggleChatSteps={() => updateSettings({ chatShowSteps: !settings.chatShowSteps })}
                 views={paneViews}
                 onSetView={setPaneView}
                 onMoveTab={workspaceActions.moveTab}
@@ -3353,8 +3351,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 }}
                 renderPaneActions={
                   host.renderPaneActions &&
-                  ((pane, compact) =>
-                    host.renderPaneActions?.({ ...paneInfo(pane), compact }))
+                  ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact }))
                 }
                 reveal={reveal}
                 closePaneView={
@@ -3362,8 +3359,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 }
                 renderPaneView={
                   host.renderPaneView &&
-                  ((pane, status) =>
-                    host.renderPaneView?.({ ...paneInfo(pane), ...status }))
+                  ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status }))
                 }
               />
             </div>

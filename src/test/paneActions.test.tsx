@@ -342,7 +342,9 @@ describe('agent tabs in the host title bar (tabsOutlet)', () => {
     try {
       render(orkumoHost(), {}, { tabsOutlet: outlet, active: false, onOpenView });
       const strip = await within(outlet).findByRole('tablist', { name: 'Attached agents' });
-      expect(document.querySelectorAll('[role="tablist"][aria-label="Attached agents"]')).toHaveLength(1);
+      expect(
+        document.querySelectorAll('[role="tablist"][aria-label="Attached agents"]')
+      ).toHaveLength(1);
       const tabs = within(strip).getAllByRole('tab');
       expect(tabs).toHaveLength(2);
       act(() => fireEvent.click(tabs[1]));

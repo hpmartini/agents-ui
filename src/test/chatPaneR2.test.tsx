@@ -26,7 +26,10 @@ vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
 }));
 
 const dialogScreen = fs
-  .readFileSync(path.join(__dirname, 'fixtures', 'agentDialogs', 'claude-question-single.txt'), 'utf8')
+  .readFileSync(
+    path.join(__dirname, 'fixtures', 'agentDialogs', 'claude-question-single.txt'),
+    'utf8'
+  )
   .split('\n')
   .filter((l) => l.trim())
   .slice(-40)
@@ -68,7 +71,11 @@ const inThread = [
   answer('m1', 'The form is done.'),
   done,
 ];
-const inMain = [{ type: 'devorbit_user', text: 'status?', ts: 2 }, answer('m1', 'Shall I deploy?'), done];
+const inMain = [
+  { type: 'devorbit_user', text: 'status?', ts: 2 },
+  answer('m1', 'Shall I deploy?'),
+  done,
+];
 const prose = (text: string) => ({ text, source: 'prose' as const });
 
 const props = (agent: AgentSession, extra: Partial<React.ComponentProps<typeof ChatPane>> = {}) => (
@@ -128,7 +135,9 @@ function mount(
     },
     threads: { fetchThreads, createThread, updateThread: vi.fn(async () => T1) },
     uploads: {
-      uploadAttachment: vi.fn(opts.uploadAttachment ?? (async () => ({ path: '/a.pdf', kind: 'file' as const }))),
+      uploadAttachment: vi.fn(
+        opts.uploadAttachment ?? (async () => ({ path: '/a.pdf', kind: 'file' as const }))
+      ),
       agentImageUrl: () => null,
       attachmentExtensions: ['pdf'],
     },
@@ -138,8 +147,10 @@ function mount(
   return {
     ...view,
     createThread,
-    update: (patch: Partial<AgentSession>, pane: Partial<React.ComponentProps<typeof ChatPane>> = opts.pane ?? {}) =>
-      view.rerender(props({ ...agent, ...patch }, pane)),
+    update: (
+      patch: Partial<AgentSession>,
+      pane: Partial<React.ComponentProps<typeof ChatPane>> = opts.pane ?? {}
+    ) => view.rerender(props({ ...agent, ...patch }, pane)),
   };
 }
 
@@ -148,7 +159,9 @@ const panelOf = (id: string) =>
 const tabOf = (id: string) =>
   document.querySelector<HTMLElement>(`[data-thread-tab="${id}"]`) as HTMLElement;
 const selected = () =>
-  document.querySelector('[data-thread-tab][aria-selected="true"]')?.getAttribute('data-thread-tab');
+  document
+    .querySelector('[data-thread-tab][aria-selected="true"]')
+    ?.getAttribute('data-thread-tab');
 const composer = () => document.querySelector('textarea') as HTMLTextAreaElement;
 const type = (value: string) => fireEvent.change(composer(), { target: { value } });
 const openDraft = async () => {
@@ -285,7 +298,11 @@ describe('m2: a task stopped from another tab ends in its own tab', () => {
 });
 
 describe('M2: a send clears only the draft it sent', () => {
-  const withAnswers = [{ type: 'devorbit_user', text: 'status?', ts: 2 }, answer('m1', 'All good.'), done];
+  const withAnswers = [
+    { type: 'devorbit_user', text: 'status?', ts: 2 },
+    answer('m1', 'All good.'),
+    done,
+  ];
 
   it('an edit typed while the upload runs survives a switch to another tab', async () => {
     const { g, upload } = gate();
@@ -324,7 +341,12 @@ describe('M2: a send clears only the draft it sent', () => {
   it('a quote chosen in another tab meanwhile is not taken by the send', async () => {
     const { g, upload } = gate();
     mount({
-      events: [...inThread, { type: 'devorbit_user', text: 'status?', ts: 5 }, answer('m9', 'Fine.'), done],
+      events: [
+        ...inThread,
+        { type: 'devorbit_user', text: 'status?', ts: 5 },
+        answer('m9', 'Fine.'),
+        done,
+      ],
       uploadAttachment: upload,
     });
     await waitFor(() => expect(tabOf('t1')).toBeTruthy());
@@ -345,7 +367,17 @@ describe('M4: the New thread menu is sized by the space below it', () => {
   it('gets the viewport height below its top, not a share of the tab strip', async () => {
     const rect = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockReturnValue({ top: 40, bottom: 40, left: 0, right: 0, width: 0, height: 0, x: 0, y: 40, toJSON: () => ({}) });
+      .mockReturnValue({
+        top: 40,
+        bottom: 40,
+        left: 0,
+        right: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 40,
+        toJSON: () => ({}),
+      });
     vi.stubGlobal('innerHeight', 600);
     try {
       mount({ events: inMain });
@@ -362,7 +394,15 @@ describe('M4: the New thread menu is sized by the space below it', () => {
 
 describe('M5: the options of an omp dropdown come from the ask call', () => {
   it('a seven-option dropdown is searchable; the pick steps to the option on the live screen', async () => {
-    const html = `<form><label>Ort? <select name="ort">${['Berlin', 'Hamburg', 'Muenchen', 'Koeln', 'Frankfurt', 'Stuttgart', 'Dresden']
+    const html = `<form><label>Ort? <select name="ort">${[
+      'Berlin',
+      'Hamburg',
+      'Muenchen',
+      'Koeln',
+      'Frankfurt',
+      'Stuttgart',
+      'Dresden',
+    ]
       .map((c) => `<option>${c}</option>`)
       .join('')}</select></label></form>`;
     mount({
@@ -375,7 +415,10 @@ describe('M5: the options of an omp dropdown come from the ask call', () => {
         ...inThread.slice(0, 1),
         {
           type: 'assistant',
-          message: { id: 'a', content: [{ type: 'tool_use', id: 'ask1', name: 'ask', input: { html } }] },
+          message: {
+            id: 'a',
+            content: [{ type: 'tool_use', id: 'ask1', name: 'ask', input: { html } }],
+          },
         },
       ],
     });
@@ -383,8 +426,12 @@ describe('M5: the options of an omp dropdown come from the ask call', () => {
     fireEvent.click(tabOf('t1'));
     await waitFor(() => expect(selected()).toBe('t1'));
     const panel = within(panelOf('t1'));
-    fireEvent.click(await waitFor(() => panel.getByRole('button', { name: /Ort\?/, expanded: false })));
-    fireEvent.change(screen.getByRole('combobox', { name: /Search/ }), { target: { value: 'dres' } });
+    fireEvent.click(
+      await waitFor(() => panel.getByRole('button', { name: /Ort\?/, expanded: false }))
+    );
+    fireEvent.change(screen.getByRole('combobox', { name: /Search/ }), {
+      target: { value: 'dres' },
+    });
     fireEvent.click(screen.getByRole('option', { hidden: true }));
     // value 3 of 7 on the screen: four steps to the right
     await waitFor(() => expect(pty.pressed).toEqual(['\x1b[C\x1b[C\x1b[C\x1b[C']));

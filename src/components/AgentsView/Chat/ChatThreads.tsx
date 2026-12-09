@@ -1487,7 +1487,16 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
           const r = e.currentTarget.getBoundingClientRect();
           setNewOpen(
             controls
-              ? { at: clampMenuPosition(r.right - 288, r.bottom + 4, 288, 40, innerWidth, innerHeight) }
+              ? {
+                  at: clampMenuPosition(
+                    r.right - 288,
+                    r.bottom + 4,
+                    288,
+                    40,
+                    innerWidth,
+                    innerHeight
+                  ),
+                }
               : {}
           );
         }}
@@ -1523,7 +1532,11 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
       <div data-thread-controls className="flex shrink-0 items-center gap-0.5">
         {status === 'loading' && (
           <span role="status" title={t.loadingThreads} className="px-1 text-gray-500">
-            <Loader2 size={12} aria-label={t.loadingThreads} className="animate-spin motion-reduce:animate-none" />
+            <Loader2
+              size={12}
+              aria-label={t.loadingThreads}
+              className="animate-spin motion-reduce:animate-none"
+            />
           </span>
         )}
         {status === 'error' && (
