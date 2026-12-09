@@ -27,7 +27,7 @@ interface AgentTerminalProps {
     /** Present when the agent has a UI view: switches the pane to it, the process keeps running */
     onShowChat?: () => void;
     /** Host buttons before the pane's own actions (`host.renderPaneActions`) */
-    hostActions?: React.ReactNode;
+    hostActions?: (compact: boolean) => React.ReactNode;
     /** Tokens in the agent's context (`AgentContext.contextTokens`); Handoff + Reset shows above the threshold */
     contextTokens?: number | null;
     /** Context size above which the header offers Handoff + Reset */

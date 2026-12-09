@@ -476,6 +476,9 @@ const MAIN_TAB_PX = 64;
 const STRIP_CHROME_PX = 170;
 const OVERFLOW_W = 288;
 const LAYOUT_BUTTON_PX = 28;
+// below this the "All threads" button shows its count only
+const NARROW_STRIP_PX = 640;
+const NARROW_CHROME_PX = 90;
 /**
  * The tabs of an orchestrator chat: the main chat first, then one tab per thread with its state.
  * Threads that do not fit, the closed ones, the report tasks and the undo wait in the overflow
@@ -540,8 +543,9 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
     };
     // The strip's room: all tabs with the state in words, else symbols and only as many as fit; the
     // open tab always stays. Unknown width (0): all tabs, in words
+    const narrowStrip = stripWidth > 0 && stripWidth < NARROW_STRIP_PX;
     const room = Math.max(0, stripWidth -
-        STRIP_CHROME_PX -
+        (narrowStrip ? NARROW_CHROME_PX : STRIP_CHROME_PX) -
         (onLayout ? LAYOUT_BUTTON_PX : 0) -
         MAIN_TAB_PX -
         (draft ? COMPACT_TAB_PX : 0));
@@ -573,7 +577,9 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
         const asking = id === 'main' && mainQuestion;
         const words = compact && state ? stateWords(state, t) : null;
         const named = words ? `${label} – ${words}` : undefined;
-        return (_jsxs("div", { className: "group relative flex shrink-0 items-center", children: [renaming === id ? (_jsx("div", { className: "flex items-center gap-1 px-1", children: _jsx(RenameField, { thread: thread, onDone: rename(id) }) })) : (_jsxs("button", { type: "button", role: "tab", "aria-selected": selected, tabIndex: selected ? 0 : -1, "data-thread-tab": id, ref: (el) => {
+        return (
+        // thread tabs give way (truncate) before anything scrolls; Main keeps its size
+        _jsxs("div", { className: `group relative flex items-center ${thread ? 'min-w-[4.5rem] shrink' : 'shrink-0'}`, children: [renaming === id ? (_jsx("div", { className: "flex items-center gap-1 px-1", children: _jsx(RenameField, { thread: thread, onDone: rename(id) }) })) : (_jsxs("button", { type: "button", role: "tab", "aria-selected": selected, tabIndex: selected ? 0 : -1, "data-thread-tab": id, ref: (el) => {
                         tabRefs.current[index] = el;
                     }, title: named, "aria-label": named, onClick: () => onSelect(id === 'main' ? null : id), onDoubleClick: () => thread && setRenaming(id), onContextMenu: (e) => {
                         if (!thread)
@@ -592,7 +598,7 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
                             e.preventDefault();
                             move(index, -1);
                         }
-                    }, className: `flex ${compact ? 'max-w-[11rem]' : 'max-w-[16rem]'} items-center gap-1.5 rounded-t-md py-1 pl-2 ${thread ? 'pr-7' : 'pr-2'} text-xs ${focusRing} ${selected
+                    }, className: `flex min-w-0 ${compact ? 'max-w-[11rem]' : 'max-w-[16rem]'} items-center gap-1.5 rounded-t-md py-1 pl-2 ${thread ? 'pr-7' : 'pr-2'} text-xs ${focusRing} ${selected
                         ? 'border-b-2 border-blue-400 bg-gray-800/70 text-gray-100'
                         : 'text-gray-400 hover:bg-gray-800/60 hover:text-gray-200'}`, children: [thread ? (_jsx(ThreadKindIcon, { thread: thread })) : (_jsx(MessageSquare, { size: 12, "aria-hidden": true, className: "shrink-0 text-blue-300" })), _jsx("span", { className: "min-w-0 truncate", children: label }), asking && _jsx(TabState, { need: "question", noAnswerAt: null, unread: 0, compact: compact }), state && (_jsx(TabState, { need: state.need, noAnswerAt: state.noAnswerAt, unread: state.unread, compact: compact }))] })), renaming !== id && thread && (_jsx(ThreadMenu, { items: {
                         onRename: () => setRenaming(id),
@@ -602,14 +608,14 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
                         setMenuAt(at ? { thread, at } : null);
                     } }))] }, id));
     };
-    return (_jsxs("div", { ref: stripRef, className: "relative shrink-0 border-b border-gray-800 bg-gray-900/40", children: [status === 'loading' && (_jsxs("div", { role: "status", "data-threads-status": true, className: "flex items-center gap-2 border-b border-gray-800 px-3 py-1.5 text-xs text-gray-500", children: [_jsx(Loader2, { size: 13, "aria-hidden": true, className: "animate-spin motion-reduce:animate-none" }), t.loadingThreads] })), status === 'error' && (_jsxs("div", { role: "alert", "data-threads-status": true, className: "m-2 rounded-md border border-red-500/30 bg-red-500/10 p-2.5 text-xs", children: [_jsx("div", { className: "font-medium text-red-200", children: t.threadsFailed }), _jsx("div", { className: "mt-0.5 text-red-200/70", children: t.threadsFailedHint }), _jsxs("button", { type: "button", onClick: onRetry, className: `${smallBtn} mt-1.5 -ml-1.5 text-red-200`, children: [_jsx(RotateCcw, { size: 11, "aria-hidden": true }), t.tryAgain] })] })), _jsxs("div", { role: "tablist", "aria-label": t.threads, "data-thread-tabs": true, className: "flex items-center gap-1 overflow-x-auto px-2 pt-1", children: [tab('main', t.tabMain, null, 0, activeId === null, null), shown.map((s, i) => tab(s.thread.id, names.get(s.thread.id) ?? threadName(s.thread), s, i + 1, activeId === s.thread.id, s.thread)), draft &&
+    return (_jsxs("div", { ref: stripRef, className: "relative shrink-0 border-b border-gray-800 bg-gray-900/40", children: [status === 'loading' && (_jsxs("div", { role: "status", "data-threads-status": true, className: "flex items-center gap-2 border-b border-gray-800 px-3 py-1.5 text-xs text-gray-500", children: [_jsx(Loader2, { size: 13, "aria-hidden": true, className: "animate-spin motion-reduce:animate-none" }), t.loadingThreads] })), status === 'error' && (_jsxs("div", { role: "alert", "data-threads-status": true, className: "m-2 rounded-md border border-red-500/30 bg-red-500/10 p-2.5 text-xs", children: [_jsx("div", { className: "font-medium text-red-200", children: t.threadsFailed }), _jsx("div", { className: "mt-0.5 text-red-200/70", children: t.threadsFailedHint }), _jsxs("button", { type: "button", onClick: onRetry, className: `${smallBtn} mt-1.5 -ml-1.5 text-red-200`, children: [_jsx(RotateCcw, { size: 11, "aria-hidden": true }), t.tryAgain] })] })), _jsxs("div", { role: "tablist", "aria-label": t.threads, "data-thread-tabs": true, className: "flex min-w-0 items-center gap-1 overflow-hidden px-2 pt-1", children: [tab('main', t.tabMain, null, 0, activeId === null, null), shown.map((s, i) => tab(s.thread.id, names.get(s.thread.id) ?? threadName(s.thread), s, i + 1, activeId === s.thread.id, s.thread)), draft &&
                         tab(DRAFT_THREAD, t.newThread, null, shown.length + 1, activeId === DRAFT_THREAD, null), _jsx("span", { className: "flex-1" }), overflowNeeded && (_jsxs("button", { type: "button", ref: overflowButton, onClick: (e) => {
                             if (overflow)
                                 return closeOverflow();
                             const r = e.currentTarget.getBoundingClientRect();
                             const at = clampMenuPosition(r.right - OVERFLOW_W, r.bottom + 4, OVERFLOW_W, 40, innerWidth, innerHeight);
                             setOverflowAt({ ...at, maxHeight: Math.max(120, innerHeight - at.top - 8) });
-                        }, "aria-haspopup": "menu", "aria-expanded": overflow, "data-thread-overflow": true, className: `${smallBtn} px-1`, children: [_jsx(ChevronRight, { size: 12, "aria-hidden": true, className: "rotate-90" }), _jsx("span", { className: "whitespace-nowrap", children: t.allThreads(all) })] })), _jsx("button", { type: "button", onClick: () => setNewOpen((o) => !o), "aria-haspopup": "menu", "aria-expanded": newOpen, "aria-label": t.newThread, title: t.newThread, "data-thread-new": true, className: `${smallBtn} px-1`, children: _jsx(Plus, { size: 12, "aria-hidden": true }) }), onLayout && (_jsx("button", { type: "button", onClick: () => onLayout(layout === 'side' ? 'tabs' : 'side'), "aria-pressed": layout === 'side', "aria-label": layout === 'side' ? t.threadLayoutTabs : t.threadLayoutSide, title: layout === 'side' ? t.threadLayoutTabs : t.threadLayoutSide, "data-thread-layout": layout, className: `${smallBtn} px-1 ${layout === 'side' ? 'text-blue-300' : ''}`, children: _jsx(PanelLeft, { size: 12, "aria-hidden": true }) }))] }), newOpen && (_jsx(NewThreadMenu, { tasks: tasks, onDismiss: () => setNewOpen(false), onTask: (task) => {
+                        }, "aria-haspopup": "menu", "aria-expanded": overflow, "data-thread-overflow": true, "aria-label": narrowStrip ? t.allThreads(all) : undefined, title: narrowStrip ? t.allThreads(all) : undefined, className: `${smallBtn} shrink-0 px-1`, children: [_jsx(ChevronRight, { size: 12, "aria-hidden": true, className: "rotate-90" }), _jsx("span", { className: "whitespace-nowrap tabular-nums", children: narrowStrip ? all : t.allThreads(all) })] })), _jsx("button", { type: "button", onClick: () => setNewOpen((o) => !o), "aria-haspopup": "menu", "aria-expanded": newOpen, "aria-label": t.newThread, title: t.newThread, "data-thread-new": true, className: `${smallBtn} shrink-0 px-1`, children: _jsx(Plus, { size: 12, "aria-hidden": true }) }), onLayout && (_jsx("button", { type: "button", onClick: () => onLayout(layout === 'side' ? 'tabs' : 'side'), "aria-pressed": layout === 'side', "aria-label": layout === 'side' ? t.threadLayoutTabs : t.threadLayoutSide, title: layout === 'side' ? t.threadLayoutTabs : t.threadLayoutSide, "data-thread-layout": layout, className: `${smallBtn} shrink-0 px-1 ${layout === 'side' ? 'text-blue-300' : ''}`, children: _jsx(PanelLeft, { size: 12, "aria-hidden": true }) }))] }), newOpen && (_jsx(NewThreadMenu, { tasks: tasks, onDismiss: () => setNewOpen(false), onTask: (task) => {
                     setNewOpen(false);
                     onNewTask(task);
                 }, onFree: () => {

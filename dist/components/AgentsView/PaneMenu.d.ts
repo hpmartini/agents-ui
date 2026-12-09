@@ -18,4 +18,6 @@ export declare const PaneMenu: React.FC<{
     /** The header's buttons keep focus and pane state from changing between mousedown and click */
     onButtonMouseDown?: React.MouseEventHandler<HTMLButtonElement>;
     iconSize?: number;
+    /** Name of the button and the menu; the pane's by default */
+    label?: string;
 }>;

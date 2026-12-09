@@ -146,6 +146,37 @@ describe('host.renderPaneActions', () => {
     );
   });
 
+  it('asks for compact buttons in a narrow pane, whose header keeps one line with the toggles in its menu', async () => {
+    // every pane row is 500 px wide: narrower than a header in words
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(500);
+    const renderPaneActions = vi.fn(
+      (p: Parameters<NonNullable<AgentsHost['renderPaneActions']>>[0]) => (
+        <button type="button" data-host-action={p.paneId} data-compact={String(!!p.compact)} />
+      )
+    );
+    try {
+      render(orkumoHost({ renderPaneActions }));
+      await waitFor(() =>
+        expect(
+          [...document.querySelectorAll('[data-host-action]')].map(
+            (b) => `${b.getAttribute('data-host-action')}:${b.getAttribute('data-compact')}`
+          )
+        ).toContain('s2:true')
+      );
+      // the UI view: s2's terminal pane stays mounted beside it under the same id
+      const chat = document.querySelector('[data-chat-pane][data-agent-pane="s2"]') as HTMLElement;
+      // the UI view's toggles leave the header for its menu
+      expect(chat.querySelector('button[aria-label="Terminal view"]')).toBeNull();
+      fireEvent.click(chat.querySelector('button[aria-label="Pane actions"]')!);
+      const items = [...chat.querySelectorAll('[role="menuitem"]')].map((b) =>
+        b.textContent?.trim()
+      );
+      expect(items).toEqual(expect.arrayContaining(['Terminal view', 'Move to its own tab']));
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it('adds nothing to the pane headers without the hook', () => {
     const headers = () => ['s1', 's3'].map((id) => pane(id).firstElementChild!.outerHTML);
     render(orkumoHost());

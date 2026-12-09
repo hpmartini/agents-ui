@@ -6,6 +6,7 @@ import {
   HelpCircle,
   RefreshCw,
   Braces,
+  Cpu,
   AlertTriangle,
   Power,
   X,
@@ -14,6 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
+import { PaneMenu } from './PaneMenu';
 import type { AgentConfigLike } from './types';
 import type {
   AgentSession,
@@ -2955,7 +2957,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       <div className="flex-1 min-w-0 flex flex-col min-h-0">
         {/* Header; small screens show it on /agents only, other routes have the app header */}
         <div
-          className={`relative ${active ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 border-b border-gray-800 shrink-0`}
+          className={`relative ${active ? 'flex' : 'hidden md:flex'} flex-nowrap items-center gap-x-3 px-4 h-10 border-b border-gray-800 shrink-0`}
         >
           {/* Without an activity bar the agent list needs its own switch (from md up; below
             md the list and the workspace take turns) */}
@@ -2998,7 +3000,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             hidden={hiddenKinds}
           />
           {host.headerSlot}
-          <div className="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="min-w-0 flex items-center gap-x-3">
             <AgentSummaryBar
               counts={{
                 ...counts,
@@ -3046,8 +3048,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             <ServersPanel rows={serverRows} onSelectAgent={attach} onClose={() => setPanel(null)} />
           )}
           <div className="flex-1" />
+          {/* The focus zone shows as the ring around rail or pane; its words only where room is plenty,
+              below that screen readers still hear them */}
           <div
-            className={`hidden ${active ? 'md:flex' : ''} items-center gap-1.5 text-[11px] text-gray-300`}
+            className={`${active ? 'sr-only 2xl:not-sr-only 2xl:flex' : 'hidden'} shrink-0 items-center gap-1.5 text-[11px] text-gray-300`}
             role="status"
             title={t.focusSwitchTitle}
           >
@@ -3059,55 +3063,72 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
               {t.focusZones[focusZone === 'terminal' || focusZone === 'rail' ? focusZone : 'page']}
             </span>
             <kbd className="kbd">{FOCUS_CHORD_LABEL}</kbd>
-            <span className="text-gray-400 hidden xl:inline">{t.switches}</span>
+            <span className="text-gray-400">{t.switches}</span>
           </div>
-          <span className="text-[11px] text-gray-500 font-mono" title={modelTitle}>
-            {t.modelPrefix} {modelLabel}
-            <span className="sr-only"> ({modelTitle})</span>
-          </span>
-          <div className="hidden xl:flex items-center gap-3 text-[11px] text-gray-500 font-mono">
+          <div className="hidden 2xl:flex shrink-0 items-center gap-3 text-[11px] text-gray-500 font-mono">
+            <span title={modelTitle}>
+              {t.modelPrefix} {modelLabel}
+              <span className="sr-only"> ({modelTitle})</span>
+            </span>
             {settings.dispatch.effort && (
               <span title={t.effortTitle}>
                 {t.effortPrefix} {settings.dispatch.effort}
               </span>
             )}
             {settings.dispatch.permissionMode && <span>{settings.dispatch.permissionMode}</span>}
-            {settings.dispatch.skipPermissions && (
-              <span className="text-orange-400">{t.bypassPermissions}</span>
-            )}
             {settings.scopeCwd && <span title={t.scopeTitle}>cwd {settings.scopeCwd}</span>}
-            {!connected && <span className="text-yellow-500">{t.reconnecting}</span>}
           </div>
-          {manage && (
-            <button
-              onClick={copyJson}
-              className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-800"
-              title={t.copyJsonTitle}
-            >
-              <Braces size={15} />
-            </button>
+          {/* warnings stay in sight at every width */}
+          {settings.dispatch.skipPermissions && (
+            <span className="shrink-0 text-[11px] font-mono text-orange-400">
+              {t.bypassPermissions}
+            </span>
           )}
-          <button
-            onClick={refresh}
-            className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-800"
-            title={t.refresh}
-          >
-            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-          </button>
-          <button
-            onClick={() => setShowSettings(true)}
-            className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-800"
-            title={t.settingsTitle}
-          >
-            <Settings2 size={15} />
-          </button>
-          <button
-            onClick={() => setShowHelp(true)}
-            className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-800"
-            title={t.shortcutsTitle}
-          >
-            <HelpCircle size={15} />
-          </button>
+          {!connected && (
+            <span className="shrink-0 text-[11px] text-yellow-500">{t.reconnecting}</span>
+          )}
+          {loading && (
+            <RefreshCw
+              size={13}
+              aria-hidden
+              className="shrink-0 animate-spin motion-reduce:animate-none text-gray-500"
+            />
+          )}
+          {/* Rare actions and the dispatch defaults (below 2xl) live in one menu */}
+          <PaneMenu
+            label={t.moreActions}
+            buttonClassName="p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cursor"
+            iconSize={15}
+            items={[
+              {
+                label: [
+                  `${t.modelPrefix} ${modelLabel}`,
+                  settings.dispatch.effort && `${t.effortPrefix} ${settings.dispatch.effort}`,
+                  settings.dispatch.permissionMode,
+                  settings.scopeCwd && `cwd ${settings.scopeCwd}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+                title: modelTitle,
+                icon: <Cpu size={12} />,
+                run: () => setShowSettings(true),
+              },
+              {
+                label: t.settingsTitle,
+                icon: <Settings2 size={12} />,
+                run: () => setShowSettings(true),
+              },
+              {
+                label: t.shortcutsTitle,
+                icon: <HelpCircle size={12} />,
+                run: () => setShowHelp(true),
+              },
+              { label: t.refresh, icon: <RefreshCw size={12} />, run: refresh },
+              ...(manage
+                ? [{ label: t.copyJsonTitle, icon: <Braces size={12} />, run: copyJson }]
+                : []),
+            ]}
+          />
         </div>
 
         {/* Before any list arrived the rail shows the error in place of the list */}
@@ -3358,7 +3379,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                         }}
                         renderPaneActions={
                           host.renderPaneActions &&
-                          ((pane) => host.renderPaneActions?.(paneInfo(pane)))
+                          ((pane, compact) =>
+                            host.renderPaneActions?.({ ...paneInfo(pane), compact }))
                         }
                         reveal={reveal}
                         closePaneView={

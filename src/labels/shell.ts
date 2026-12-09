@@ -355,6 +355,8 @@ export interface ShellLabels {
   refresh: string;
   settingsTitle: string;
   shortcutsTitle: string;
+  /** the ⋯ menu of the header: settings, help, refresh and what the bar has no room for */
+  moreActions: string;
   loadingSessions: string;
   filterActive: (shown: number, total: number) => string;
   clearFilter: string;
@@ -863,6 +865,7 @@ export const shellEn: ShellLabels = {
   refresh: 'Refresh',
   settingsTitle: 'Dispatch defaults & settings',
   shortcutsTitle: 'Shortcuts (?)',
+  moreActions: 'More actions',
   loadingSessions: 'Loading sessions…',
   filterActive: (shown, total) => `filter active — ${shown} of ${total} sessions`,
   clearFilter: 'Clear filter',
@@ -1376,6 +1379,7 @@ export const shellDe: ShellLabels = {
   refresh: 'Aktualisieren',
   settingsTitle: 'Startvorgaben & Einstellungen',
   shortcutsTitle: 'Tastenkürzel (?)',
+  moreActions: 'Weitere Aktionen',
   loadingSessions: 'Sessions werden geladen…',
   filterActive: (shown, total) => `Filter aktiv — ${shown} von ${total} Sessions`,
   clearFilter: 'Filter zurücksetzen',
