@@ -6,7 +6,7 @@ const job = (over: Partial<AgentSession>): AgentSession => ({
   id: 'x',
   sessionId: null,
   kind: 'background',
-  cwd: '/Users/hape/MAGOS',
+  cwd: '/work/project',
   startedAt: 0,
   name: 'x',
   state: null,
