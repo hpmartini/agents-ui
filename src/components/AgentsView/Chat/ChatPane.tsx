@@ -274,7 +274,7 @@ interface ChatPaneProps {
   onShowTerminal: () => void;
   headerProps?: React.HTMLAttributes<HTMLDivElement>;
   /** Host buttons before the pane's own actions (`host.renderPaneActions`) */
-  hostActions?: React.ReactNode;
+  hostActions?: (compact: boolean) => React.ReactNode;
   /** Tokens in the agent's context (`AgentContext.contextTokens`); Handoff + Reset shows above the threshold */
   contextTokens?: number | null;
   /** Context size above which the header offers Handoff + Reset */
@@ -1092,6 +1092,26 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       : []),
     ...(handoff.supported ? [handoff.menuItem] : []),
   ];
+  // A narrow header stays one line: its view toggles move into the ⋯ menu (as in the terminal pane)
+  const narrowItems = narrowPane
+    ? [
+        {
+          label: showSteps ? t.hideStepsTitle : t.showSteps,
+          icon: <ListTree size={12} />,
+          run: onToggleSteps,
+        },
+        {
+          label: promptsOnly ? t.showAnswersTitle : t.promptsOnly,
+          icon: <MessagesSquare size={12} />,
+          run: togglePromptsOnly,
+          disabled: !sessionId,
+        },
+        { label: t.terminalView, icon: <SquareTerminal size={12} />, run: onShowTerminal },
+        ...(onMaximize
+          ? [{ label: t.moveToItsOwnTab, icon: <Maximize2 size={12} />, run: onMaximize }]
+          : []),
+      ]
+    : [];
 
   const paneDrop =
     uploads &&
@@ -1123,17 +1143,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     >
       <div
         {...headerProps}
-        className={`flex items-center gap-x-1.5 px-2 border-b text-xs shrink-0 bg-gray-900 border-gray-800 ${
-          narrowPane ? 'flex-wrap min-h-8 py-0.5' : 'flex-nowrap h-8'
-        } ${
+        className={`flex flex-nowrap items-center gap-x-1.5 h-8 px-2 border-b text-xs shrink-0 bg-gray-900 border-gray-800 ${
           headerProps?.draggable ? 'cursor-grab active:cursor-grabbing' : ''
         } ${headerProps?.className ?? ''}`}
       >
         <MessageSquare size={13} aria-hidden className="text-blue-300 shrink-0" />
         <span
-          className={`font-medium text-gray-200 truncate ${
-            narrowPane ? 'min-w-0 flex-1 basis-[calc(100%-6rem)] leading-7' : 'min-w-[9rem]'
-          }`}
+          className={`font-medium text-gray-200 truncate ${narrowPane ? 'min-w-0' : 'min-w-[9rem]'}`}
           title={pane.name}
         >
           {pane.name}
@@ -1156,13 +1172,15 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           <span
             className={`shrink-0 flex items-center gap-1 ${glyph.className}`}
             data-pane-state={headerState}
+            title={narrowPane ? glyph.label : undefined}
           >
             <glyph.Icon
               size={12}
               aria-hidden
               className={glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}
             />
-            {glyph.label}
+            {/* narrow: the symbol only, its words stay for screen readers and the tooltip */}
+            <span className={narrowPane ? 'sr-only' : ''}>{glyph.label}</span>
           </span>
         ) : (
           <span className="shrink-0 text-amber-300">{t.statusDisconnected}</span>
@@ -1188,30 +1206,34 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         )}
         <span className="flex-1" />
         <HandoffResetButton control={handoff} compact={narrowPane} onMouseDown={keepFocus} />
-        {hostActions}
-        <button
-          type="button"
-          onClick={onToggleSteps}
-          onMouseDown={keepFocus}
-          className={`${iconBtn} ${showSteps ? 'text-blue-300' : ''}`}
-          title={showSteps ? t.hideStepsTitle : t.showStepsTitle}
-          aria-label={t.showSteps}
-          aria-pressed={showSteps}
-        >
-          <ListTree size={13} />
-        </button>
-        <button
-          type="button"
-          onClick={togglePromptsOnly}
-          onMouseDown={keepFocus}
-          disabled={!sessionId}
-          className={`${iconBtn} ${promptsOnly ? 'text-blue-300' : ''}`}
-          title={promptsOnly ? t.showAnswersTitle : t.promptsOnlyTitle}
-          aria-label={t.promptsOnly}
-          aria-pressed={promptsOnly}
-        >
-          <MessagesSquare size={13} />
-        </button>
+        {hostActions?.(narrowPane)}
+        {!narrowPane && (
+          <>
+            <button
+              type="button"
+              onClick={onToggleSteps}
+              onMouseDown={keepFocus}
+              className={`${iconBtn} ${showSteps ? 'text-blue-300' : ''}`}
+              title={showSteps ? t.hideStepsTitle : t.showStepsTitle}
+              aria-label={t.showSteps}
+              aria-pressed={showSteps}
+            >
+              <ListTree size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={togglePromptsOnly}
+              onMouseDown={keepFocus}
+              disabled={!sessionId}
+              className={`${iconBtn} ${promptsOnly ? 'text-blue-300' : ''}`}
+              title={promptsOnly ? t.showAnswersTitle : t.promptsOnlyTitle}
+              aria-label={t.promptsOnly}
+              aria-pressed={promptsOnly}
+            >
+              <MessagesSquare size={13} />
+            </button>
+          </>
+        )}
         {busy && connected && (
           <button
             type="button"
@@ -1224,23 +1246,27 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             <Square size={13} />
           </button>
         )}
-        <button
-          type="button"
-          onClick={onShowTerminal}
-          onMouseDown={keepFocus}
-          className={iconBtn}
-          title={t.terminalViewTitle}
-          aria-label={t.terminalView}
-        >
-          <SquareTerminal size={14} />
-        </button>
+        {!narrowPane && (
+          <>
+            <button
+              type="button"
+              onClick={onShowTerminal}
+              onMouseDown={keepFocus}
+              className={iconBtn}
+              title={t.terminalViewTitle}
+              aria-label={t.terminalView}
+            >
+              <SquareTerminal size={14} />
+            </button>
+          </>
+        )}
         <PaneMenu
-          items={detailItems}
+          items={[...narrowItems, ...detailItems]}
           buttonClassName={iconBtn}
           onButtonMouseDown={keepFocus}
           iconSize={13}
         />
-        {onMaximize && (
+        {onMaximize && !narrowPane && (
           <button
             type="button"
             onClick={onMaximize}

@@ -24,8 +24,11 @@ export const PaneMenu: React.FC<{
   /** The header's buttons keep focus and pane state from changing between mousedown and click */
   onButtonMouseDown?: React.MouseEventHandler<HTMLButtonElement>;
   iconSize?: number;
-}> = ({ items, buttonClassName, onButtonMouseDown, iconSize = 14 }) => {
+  /** Name of the button and the menu; the pane's by default */
+  label?: string;
+}> = ({ items, buttonClassName, onButtonMouseDown, iconSize = 14, label }) => {
   const t = useLabels().terminal;
+  const name = label ?? t.paneActions;
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -81,15 +84,15 @@ export const PaneMenu: React.FC<{
         aria-haspopup="menu"
         aria-expanded={open}
         className={buttonClassName}
-        title={t.paneActions}
-        aria-label={t.paneActions}
+        title={name}
+        aria-label={name}
       >
         <MoreHorizontal size={iconSize} />
       </button>
       {open && (
         <div
           role="menu"
-          aria-label={t.paneActions}
+          aria-label={name}
           tabIndex={-1}
           // above the threads drawer (z-30) and a host view (z-40) of the UI view
           className="absolute right-0 top-full mt-1 z-50 min-w-40 outline-none py-1 rounded-md border border-gray-700 bg-gray-900 shadow-lg"

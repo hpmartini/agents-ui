@@ -106,13 +106,16 @@ export interface AgentsHost {
     /**
      * Buttons in the header of every agent pane (terminal and UI view, tabs and splits), before
      * the pane's own actions. `session` is the agent's row (a pane started here resolves to the row
-     * that claimed it); `orchestrator`/`role` as in the rail (`agentView.orchestrators`/`orchestratorRoles`)
+     * that claimed it); `orchestrator`/`role` as in the rail (`agentView.orchestrators`/`orchestratorRoles`).
+     * `compact`: the header is narrow and stays one line, so a button shows its icon and count only
+     * and carries its words in `aria-label`/`title`
      */
     renderPaneActions?: (pane: {
         paneId: string;
         session: AgentSession;
         orchestrator: boolean;
         role: string | null;
+        compact?: boolean;
     }) => ReactNode;
     /**
      * A view of the host in place of a pane's body (same argument as `renderPaneActions`), e.g. a

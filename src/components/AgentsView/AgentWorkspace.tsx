@@ -68,7 +68,7 @@ interface AgentWorkspaceProps {
   /** Extra header content per pane (linked PRs, issues, processes) */
   renderPaneMeta?: (session: AgentSession) => React.ReactNode;
   /** Host buttons in a pane's header (`host.renderPaneActions`) */
-  renderPaneActions?: (session: AgentSession) => React.ReactNode;
+  renderPaneActions?: (session: AgentSession, compact: boolean) => React.ReactNode;
   /** Context per listed session id: its `contextTokens` gate Handoff + Reset in the pane headers */
   contexts?: Record<string, AgentContext>;
   /** Context size above which a pane offers Handoff + Reset (`AgentViewSettings.handoffResetTokens`) */
@@ -510,7 +510,10 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
           className: drag?.id === session.id ? 'opacity-50' : '',
         }
       : undefined;
-    const hostActions = url === null ? renderPaneActions?.(session) : undefined;
+    const hostActions =
+      url === null && renderPaneActions
+        ? (compact: boolean) => renderPaneActions(session, compact)
+        : undefined;
     const paneView = url === null ? (renderPaneView?.(session) ?? null) : null;
     const custom = renderCustomPane?.(session, {
       active,
@@ -777,11 +780,12 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
                       <glyph.Icon size={11} aria-hidden="true" />
                     </span>
                   )}
-                  <span className="truncate flex-1">{title}</span>
+                  {/* the name keeps its room; the session id gives way first */}
+                  <span className="min-w-0 flex-[1_1_auto] truncate">{title}</span>
                   {/* a browser pane's id is its url, which the title already shows */}
                   {browserUrl(lead.id) === null && tabSessionLabel(lead) && (
                     <span
-                      className="shrink-0 font-mono text-[10px] text-gray-500"
+                      className="min-w-0 shrink-[4] truncate font-mono text-[10px] text-gray-500"
                       data-testid="tab-session-id"
                     >
                       {tabSessionLabel(lead)}

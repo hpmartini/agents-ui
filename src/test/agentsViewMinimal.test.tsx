@@ -78,6 +78,14 @@ describe('AgentsView with the required transport groups only', () => {
     expect(screen.queryByRole('button', { name: /open PRs?/ })).toBeNull();
     expect(screen.queryByTitle('Copy `claude agents --json --all`')).toBeNull();
     expect(screen.queryByLabelText('Open context dashboard')).toBeNull();
+    // the bar's "More actions" holds settings, shortcuts and refresh; no copy without `manage`
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    const more = within(screen.getByRole('menu', { name: 'More actions' }))
+      .getAllByRole('menuitem')
+      .map((b) => b.textContent?.trim());
+    expect(more).toEqual(expect.arrayContaining(['Shortcuts (?)', 'Refresh']));
+    expect(more.some((x) => x?.includes('claude agents --json'))).toBe(false);
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'More actions' }), { key: 'Escape' });
 
     const items = within(await rowMenu())
       .getAllByRole('menuitem')

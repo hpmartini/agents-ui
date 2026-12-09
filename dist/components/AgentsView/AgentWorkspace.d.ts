@@ -25,7 +25,7 @@ interface AgentWorkspaceProps {
     /** Extra header content per pane (linked PRs, issues, processes) */
     renderPaneMeta?: (session: AgentSession) => React.ReactNode;
     /** Host buttons in a pane's header (`host.renderPaneActions`) */
-    renderPaneActions?: (session: AgentSession) => React.ReactNode;
+    renderPaneActions?: (session: AgentSession, compact: boolean) => React.ReactNode;
     /** Context per listed session id: its `contextTokens` gate Handoff + Reset in the pane headers */
     contexts?: Record<string, AgentContext>;
     /** Context size above which a pane offers Handoff + Reset (`AgentViewSettings.handoffResetTokens`) */

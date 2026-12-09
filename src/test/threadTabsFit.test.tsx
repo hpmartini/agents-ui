@@ -124,12 +124,20 @@ describe('a narrow tab strip', () => {
   });
 
   it('says the minutes of a missing answer short', () => {
-    stripWidth(380);
+    stripWidth(300); // a narrow strip spends less on chrome (count only): 380 px fits one tab in words
     strip({
       tabs: [stateOf(thread('b'), { need: 'no-answer', noAnswerAt: Date.now() - 12 * 60_000 })],
     });
     expect(tabEl('b')!.textContent).toContain('12m');
     expect(tabEl('b')!.textContent).not.toContain('No answer');
+  });
+
+  it('never scrolls: a narrow strip keeps the count of "All threads" and its words in the label', () => {
+    stripWidth(400);
+    strip({ tabs: four() });
+    expect(screen.getByRole('tablist')).not.toHaveClass('overflow-x-auto');
+    const all = screen.getByRole('button', { name: 'All threads (4)' });
+    expect(all.textContent?.trim()).toBe('4');
   });
 
   it('keeps the open tab shown even when it is the last of many', () => {

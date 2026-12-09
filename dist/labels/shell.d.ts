@@ -336,6 +336,8 @@ export interface ShellLabels {
     refresh: string;
     settingsTitle: string;
     shortcutsTitle: string;
+    /** the ⋯ menu of the header: settings, help, refresh and what the bar has no room for */
+    moreActions: string;
     loadingSessions: string;
     filterActive: (shown: number, total: number) => string;
     clearFilter: string;

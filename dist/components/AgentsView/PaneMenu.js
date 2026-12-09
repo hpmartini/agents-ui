@@ -8,8 +8,9 @@ const itemFocus = 'focus-visible:outline focus-visible:outline-2 focus-visible:o
  * no room for as buttons. Closes on Escape, on a click elsewhere and when focus leaves it.
  * Arrow keys move between the entries.
  */
-export const PaneMenu = ({ items, buttonClassName, onButtonMouseDown, iconSize = 14 }) => {
+export const PaneMenu = ({ items, buttonClassName, onButtonMouseDown, iconSize = 14, label }) => {
     const t = useLabels().terminal;
+    const name = label ?? t.paneActions;
     const [open, setOpen] = useState(false);
     const rootRef = useRef(null);
     const buttonRef = useRef(null);
@@ -55,7 +56,7 @@ export const PaneMenu = ({ items, buttonClassName, onButtonMouseDown, iconSize =
                         e.stopPropagation();
                         setOpen(false);
                     }
-                }, "aria-haspopup": "menu", "aria-expanded": open, className: buttonClassName, title: t.paneActions, "aria-label": t.paneActions, children: _jsx(MoreHorizontal, { size: iconSize }) }), open && (_jsx("div", { role: "menu", "aria-label": t.paneActions, tabIndex: -1, 
+                }, "aria-haspopup": "menu", "aria-expanded": open, className: buttonClassName, title: name, "aria-label": name, children: _jsx(MoreHorizontal, { size: iconSize }) }), open && (_jsx("div", { role: "menu", "aria-label": name, tabIndex: -1, 
                 // above the threads drawer (z-30) and a host view (z-40) of the UI view
                 className: "absolute right-0 top-full mt-1 z-50 min-w-40 outline-none py-1 rounded-md border border-gray-700 bg-gray-900 shadow-lg", onKeyDown: (e) => {
                     if (e.key === 'Escape') {

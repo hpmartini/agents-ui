@@ -994,6 +994,9 @@ const MAIN_TAB_PX = 64;
 const STRIP_CHROME_PX = 170;
 const OVERFLOW_W = 288;
 const LAYOUT_BUTTON_PX = 28;
+// below this the "All threads" button shows its count only
+const NARROW_STRIP_PX = 640;
+const NARROW_CHROME_PX = 90;
 
 export interface ThreadTabsProps {
   status: ThreadsStatus;
@@ -1114,10 +1117,11 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
   };
   // The strip's room: all tabs with the state in words, else symbols and only as many as fit; the
   // open tab always stays. Unknown width (0): all tabs, in words
+  const narrowStrip = stripWidth > 0 && stripWidth < NARROW_STRIP_PX;
   const room = Math.max(
     0,
     stripWidth -
-      STRIP_CHROME_PX -
+      (narrowStrip ? NARROW_CHROME_PX : STRIP_CHROME_PX) -
       (onLayout ? LAYOUT_BUTTON_PX : 0) -
       MAIN_TAB_PX -
       (draft ? COMPACT_TAB_PX : 0)
@@ -1159,7 +1163,11 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
     const words = compact && state ? stateWords(state, t) : null;
     const named = words ? `${label} – ${words}` : undefined;
     return (
-      <div key={id} className="group relative flex shrink-0 items-center">
+      // thread tabs give way (truncate) before anything scrolls; Main keeps its size
+      <div
+        key={id}
+        className={`group relative flex items-center ${thread ? 'min-w-[4.5rem] shrink' : 'shrink-0'}`}
+      >
         {renaming === id ? (
           <div className="flex items-center gap-1 px-1">
             <RenameField thread={thread!} onDone={rename(id)} />
@@ -1195,7 +1203,7 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
                 move(index, -1);
               }
             }}
-            className={`flex ${compact ? 'max-w-[11rem]' : 'max-w-[16rem]'} items-center gap-1.5 rounded-t-md py-1 pl-2 ${thread ? 'pr-7' : 'pr-2'} text-xs ${focusRing} ${
+            className={`flex min-w-0 ${compact ? 'max-w-[11rem]' : 'max-w-[16rem]'} items-center gap-1.5 rounded-t-md py-1 pl-2 ${thread ? 'pr-7' : 'pr-2'} text-xs ${focusRing} ${
               selected
                 ? 'border-b-2 border-blue-400 bg-gray-800/70 text-gray-100'
                 : 'text-gray-400 hover:bg-gray-800/60 hover:text-gray-200'
@@ -1271,7 +1279,7 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
         role="tablist"
         aria-label={t.threads}
         data-thread-tabs
-        className="flex items-center gap-1 overflow-x-auto px-2 pt-1"
+        className="flex min-w-0 items-center gap-1 overflow-hidden px-2 pt-1"
       >
         {tab('main', t.tabMain, null, 0, activeId === null, null)}
         {shown.map((s, i) =>
@@ -1307,10 +1315,15 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
             aria-haspopup="menu"
             aria-expanded={overflow}
             data-thread-overflow
-            className={`${smallBtn} px-1`}
+            aria-label={narrowStrip ? t.allThreads(all) : undefined}
+            title={narrowStrip ? t.allThreads(all) : undefined}
+            className={`${smallBtn} shrink-0 px-1`}
           >
             <ChevronRight size={12} aria-hidden className="rotate-90" />
-            <span className="whitespace-nowrap">{t.allThreads(all)}</span>
+            {/* a narrow strip keeps the count, the words go to the label */}
+            <span className="whitespace-nowrap tabular-nums">
+              {narrowStrip ? all : t.allThreads(all)}
+            </span>
           </button>
         )}
         <button
@@ -1321,7 +1334,7 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
           aria-label={t.newThread}
           title={t.newThread}
           data-thread-new
-          className={`${smallBtn} px-1`}
+          className={`${smallBtn} shrink-0 px-1`}
         >
           <Plus size={12} aria-hidden />
         </button>
@@ -1333,7 +1346,7 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
             aria-label={layout === 'side' ? t.threadLayoutTabs : t.threadLayoutSide}
             title={layout === 'side' ? t.threadLayoutTabs : t.threadLayoutSide}
             data-thread-layout={layout}
-            className={`${smallBtn} px-1 ${layout === 'side' ? 'text-blue-300' : ''}`}
+            className={`${smallBtn} shrink-0 px-1 ${layout === 'side' ? 'text-blue-300' : ''}`}
           >
             <PanelLeft size={12} aria-hidden />
           </button>
