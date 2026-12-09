@@ -472,3 +472,13 @@ describe('AgentList manual agent order (#299)', () => {
     expect(row('a').hasAttribute('draggable')).toBe(false);
   });
 });
+
+describe('double-click on a card', () => {
+  it('opens the agent without selecting the word under the pointer', () => {
+    const { container } = renderList(session({ id: 'w', name: 'Pricing page copy' }));
+    const card = container.querySelector('[data-session-id="w"]') as HTMLElement;
+    // the browser selects a word on the second press of a double-click unless it is prevented
+    expect(fireEvent.mouseDown(card, { detail: 1 })).toBe(true);
+    expect(fireEvent.mouseDown(card, { detail: 2 })).toBe(false);
+  });
+});

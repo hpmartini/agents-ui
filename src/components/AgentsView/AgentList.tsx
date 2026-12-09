@@ -1060,6 +1060,8 @@ export const AgentList: React.FC<AgentListProps> = ({
                       role="option"
                       aria-selected={selected}
                       aria-current={isActive || undefined}
+                      // a double-click opens the agent; without this it also selects a word of the card
+                      onMouseDown={(e) => e.detail > 1 && e.preventDefault()}
                       onClick={(e) => {
                         setClickedId(session.id);
                         onSelectIndex(index);
