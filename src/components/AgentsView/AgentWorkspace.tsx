@@ -378,7 +378,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   }, [onOpenLink]);
 
   // Overflowing strip (Priority+): tabs that don't fit whole are hidden and listed on the right;
-  // the strip shifts only so far that the active tab is whole and none is cut at the left edge
+  // leading tabs give way only so far that the active tab is whole
   const [hiddenTabs, setHiddenTabs] = useState<string[]>([]);
   const [overflow, setOverflow] = useState(false);
   const [tabListOpen, setTabListOpen] = useState(false);
@@ -390,14 +390,17 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
     const tabEls = [...strip.querySelectorAll<HTMLElement>('[data-tab-id]')].flatMap((el) =>
       el.parentElement ? [{ id: el.dataset.tabId ?? '', box: el.parentElement }] : []
     );
-    strip.scrollLeft = stripScroll(
-      tabEls.map(({ id, box }) => ({
-        left: box.offsetLeft,
-        right: box.offsetLeft + box.offsetWidth,
-        active: id === activeTabId,
-      })),
-      strip.clientWidth
-    );
+    for (const { box } of tabEls) box.style.display = box.style.visibility = '';
+    const boxes = tabEls.map(({ id, box }) => ({
+      left: box.offsetLeft,
+      right: box.offsetLeft + box.offsetWidth,
+      active: id === activeTabId,
+    }));
+    // tabs before the start leave the layout; scrolling instead stops short at the strip's end
+    const start = stripScroll(boxes, strip.clientWidth);
+    tabEls.forEach(({ box }, i) => {
+      if (boxes[i].right <= start + 0.5) box.style.display = 'none';
+    });
     const next = hiddenTabIds(
       strip.getBoundingClientRect(),
       tabEls.map(({ id, box }) => {
