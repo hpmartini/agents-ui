@@ -80,6 +80,7 @@ const props = (agent: AgentSession, extra: Partial<React.ComponentProps<typeof C
     focused
     submitKey="mod+enter"
     showSteps={false}
+    threadTabs
     onToggleSteps={vi.fn()}
     onFocus={vi.fn()}
     onClose={vi.fn()}

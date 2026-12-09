@@ -90,6 +90,8 @@ interface AgentWorkspaceProps {
   /** UI views (#189): key that sends a message */
   chatSubmitKey?: ChatSubmitKey;
   chatShowSteps?: boolean;
+  /** `AgentViewSettings.threadTabs` */
+  threadTabs?: boolean;
   onToggleChatSteps?: () => void;
   /** Panes shown in the UI view; the rest show their terminal */
   views?: Record<string, PaneView>;
@@ -301,6 +303,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   handoffResetTokens,
   chatSubmitKey = 'mod+enter',
   chatShowSteps = false,
+  threadTabs = false,
   onToggleChatSteps,
   views = {},
   onSetView,
@@ -576,6 +579,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
               focused={focused}
               submitKey={chatSubmitKey}
               showSteps={chatShowSteps}
+              threadTabs={threadTabs}
               onToggleSteps={() => onToggleChatSteps?.()}
               onFocus={() => onFocusPane(session.id)}
               onClose={() => onClosePane(session.id)}

@@ -3350,6 +3350,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                         handoffResetTokens={settings.handoffResetTokens}
                         chatSubmitKey={settings.chatSubmitKey}
                         chatShowSteps={settings.chatShowSteps}
+                        threadTabs={settings.threadTabs}
                         onToggleChatSteps={() =>
                           updateSettings({ chatShowSteps: !settings.chatShowSteps })
                         }

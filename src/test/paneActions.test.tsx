@@ -54,6 +54,7 @@ const session = (id: string, over: Partial<AgentSession> = {}): AgentSession => 
 
 // s1 is marked by its transcript uuid, as the rail stores interactive sessions
 const SESSIONS = [session('s1', { sessionId: 'uuid-1' }), session('s2'), session('s3')];
+let threadTabs = false;
 
 vi.mock('../hooks/useAgentSessions', () => ({
   useAgentSessions: () => ({
@@ -66,6 +67,7 @@ vi.mock('../hooks/useAgentSessions', () => ({
       ...DEFAULT_AGENT_VIEW_SETTINGS,
       orchestrators: ['uuid-1'],
       orchestratorRoles: { 'uuid-1': 'planner' },
+      threadTabs,
     },
     updateSettings: () => {},
     loading: false,
@@ -109,6 +111,7 @@ const render = (host: AgentsHost, overrides: Partial<AgentsTransport> = {}) => {
 const pane = (id: string) => document.querySelector(`[data-agent-pane="${id}"]`) as HTMLElement;
 
 beforeEach(() => {
+  threadTabs = false;
   localStorage.clear();
   window.HTMLElement.prototype.scrollIntoView = () => {};
 });
@@ -315,6 +318,8 @@ describe('status over the pane', () => {
   it('"Show in Status" in a bound thread tab opens its task over the pane', async () => {
     const renderPaneView = (p: PaneArg) =>
       p.statusTask ? <div data-status-detail={p.statusTask.task} /> : null;
+    // the thread tab row is the setting "horizontal thread tabs"
+    threadTabs = true;
     render(orkumoHost({ renderPaneView }), threads);
     await waitFor(() =>
       expect(document.querySelector('[data-thread-tab="th1"]')).toBeInTheDocument()

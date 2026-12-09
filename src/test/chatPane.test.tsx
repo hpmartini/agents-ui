@@ -67,6 +67,8 @@ async function mount(
     list?: Partial<ChatThreadList>;
     undoTidy?: (s: string) => Promise<ChatThreadList>;
     noTab?: boolean;
+    /** the setting "horizontal thread tabs"; these tests use the tab row unless said otherwise */
+    threadTabs?: boolean;
   } = {}
 ) {
   const updateThread = vi.fn(async () => THREAD);
@@ -82,6 +84,7 @@ async function mount(
       focused
       submitKey="mod+enter"
       showSteps={false}
+      threadTabs={opts.threadTabs ?? true}
       onToggleSteps={vi.fn()}
       onFocus={vi.fn()}
       onClose={vi.fn()}
@@ -421,5 +424,70 @@ describe('thread tabs in the pane', () => {
     const { fetchThreads } = await mount({ list: { orchestrator: null as never }, noTab: true });
     await waitFor(() => expect(fetchThreads).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole('tablist')).toBeNull());
+  });
+});
+
+describe('without the setting "horizontal thread tabs" (default)', () => {
+  const to = () => document.querySelector('[data-composer-target]')?.textContent;
+
+  it('has no thread tab row; new thread and list toggle sit in the pane header', async () => {
+    await mount({ threadTabs: false, noTab: true });
+    await waitFor(() => expect(document.querySelector('[data-thread-controls]')).not.toBeNull());
+    expect(document.querySelector('[data-thread-tabs]')).toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    const controls = document.querySelector('[data-thread-controls]') as HTMLElement;
+    // the pane header holds them (no side list in a pane without width)
+    expect(controls.closest('[data-chat-pane] > div')).toBe(
+      document.querySelector('[data-chat-pane]')!.firstElementChild
+    );
+    fireEvent.click(within(controls).getByRole('button', { name: 'New thread' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /without a task/i }));
+    expect(to()).toBe('To: New thread');
+    // every thread stays reachable through "All threads"
+    fireEvent.click(within(controls).getByRole('button', { name: /All threads/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Checkout/ }));
+    expect(to()).toBe('To: Shop · Checkout');
+  });
+
+  it('Cmd/Ctrl+Alt+N opens a new thread, Cmd/Ctrl+Alt+B shows and hides the list', async () => {
+    await mount({ threadTabs: false, noTab: true });
+    await waitFor(() => expect(document.querySelector('[data-thread-controls]')).not.toBeNull());
+    const pane = document.querySelector('[data-chat-pane]') as HTMLElement;
+    const mod = navigator.platform.match(/mac/i) ? { metaKey: true } : { ctrlKey: true };
+    fireEvent.keyDown(pane, { code: 'KeyN', key: 'n', altKey: true, ...mod });
+    expect(to()).toBe('To: New thread');
+    fireEvent.keyDown(pane, { code: 'KeyB', key: 'b', altKey: true, ...mod });
+    expect(localStorage.getItem('agents-ui.threadLayout')).toBe('tabs');
+    fireEvent.keyDown(pane, { code: 'KeyB', key: 'b', altKey: true, ...mod });
+    expect(localStorage.getItem('agents-ui.threadLayout')).toBe('side');
+  });
+
+  it('with room the list stands beside the chat with the controls in its head', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+    try {
+      const { updateThread } = await mount({ threadTabs: false, noTab: true });
+      const head = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>('[data-thread-side] [data-thread-head]');
+        if (!el) throw new Error('no list head yet');
+        return el;
+      });
+      expect(document.querySelector('[data-thread-tabs]')).toBeNull();
+      expect(within(head).getByRole('button', { name: 'New thread' })).toBeInTheDocument();
+      fireEvent.click(within(head).getByRole('button', { name: /Hide the thread list/ }));
+      expect(document.querySelector('[data-thread-side]')).toBeNull();
+      // the toggle waits in the pane header to bring the list back
+      fireEvent.click(screen.getByRole('button', { name: /Show the thread list/ }));
+      // a thread row of the list carries rename and close (the tab menu without tabs)
+      const row = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>('[data-thread-side] [data-thread-row="t1"]');
+        if (!el) throw new Error('no row yet');
+        return el;
+      });
+      fireEvent.click(within(row.parentElement!).getByRole('button', { name: 'Thread actions' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Close thread/ }));
+      await waitFor(() => expect(updateThread).toHaveBeenCalledWith('p1', 't1', { closed: true }));
+    } finally {
+      width.mockRestore();
+    }
   });
 });

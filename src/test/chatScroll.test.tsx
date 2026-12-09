@@ -204,6 +204,7 @@ function setup({ older = false, status = false }: { older?: boolean; status?: bo
         focused={false}
         submitKey="enter"
         showSteps={false}
+        threadTabs
         onToggleSteps={vi.fn()}
         onFocus={vi.fn()}
         onClose={vi.fn()}

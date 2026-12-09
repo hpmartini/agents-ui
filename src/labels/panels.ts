@@ -19,6 +19,7 @@ export interface PanelsLabels {
   settingsDensityComfortable: string;
   settingsDensityCompact: string;
   settingsChatSubmit: string;
+  settingsThreadTabs: string;
   settingsSubmitModEnter: string;
   settingsSubmitEnter: string;
   settingsOpenAgentsIn: string;
@@ -240,6 +241,7 @@ export const panelsEn: PanelsLabels = {
   settingsDensityComfortable: 'Comfortable (metrics on their own line)',
   settingsDensityCompact: 'Compact',
   settingsChatSubmit: 'Chat: send message with',
+  settingsThreadTabs: 'Chat: horizontal thread tabs',
   settingsSubmitModEnter: 'Cmd/Ctrl+Enter (Enter = new line)',
   settingsSubmitEnter: 'Enter (Shift+Enter = new line)',
   settingsOpenAgentsIn: 'Open agents in',
@@ -292,6 +294,8 @@ export const panelsEn: PanelsLabels = {
       rows: [
         ['↑ / ↓', 'Move between rows'],
         ['Cmd/Ctrl+P', 'Command palette: > commands, @ agents, # projects'],
+        ['Cmd/Ctrl+Alt+N', 'Chat pane: new thread'],
+        ['Cmd/Ctrl+Alt+B', 'Chat pane: show / hide the thread list'],
         ['Cmd/Ctrl+K', 'Search agents, PRs and issues (in a terminal off macOS: Ctrl+Shift+K)'],
         ['Cmd+N (Ctrl+N)', 'New task (opens the task composer)'],
         ['N', 'Next agent that needs you'],
@@ -537,6 +541,7 @@ export const panelsDe: PanelsLabels = {
   settingsDensityComfortable: 'Großzügig (Kennzahlen in eigener Zeile)',
   settingsDensityCompact: 'Kompakt',
   settingsChatSubmit: 'Chat: Nachricht senden mit',
+  settingsThreadTabs: 'Chat: horizontale Thread-Tabs',
   settingsSubmitModEnter: 'Cmd/Ctrl+Enter (Enter = neue Zeile)',
   settingsSubmitEnter: 'Enter (Shift+Enter = neue Zeile)',
   settingsOpenAgentsIn: 'Agents öffnen in',
@@ -590,6 +595,8 @@ export const panelsDe: PanelsLabels = {
       rows: [
         ['↑ / ↓', 'Zwischen Zeilen wechseln'],
         ['Cmd/Ctrl+P', 'Befehlspalette: > Befehle, @ Agents, # Projekte'],
+        ['Cmd/Ctrl+Alt+N', 'Chat-Pane: neuer Thread'],
+        ['Cmd/Ctrl+Alt+B', 'Chat-Pane: Thread-Liste zeigen / ausblenden'],
         ['Cmd/Ctrl+K', 'Agents, PRs und Issues suchen (im Terminal außerhalb macOS: Ctrl+Shift+K)'],
         ['Cmd+N (Ctrl+N)', 'Neue Aufgabe (öffnet den Aufgaben-Editor)'],
         ['N', 'Nächster Agent, der dich braucht'],
