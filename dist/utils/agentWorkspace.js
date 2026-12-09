@@ -389,8 +389,8 @@ export function migrateWorkspace(raw) {
     return { tabs, activeTabId };
 }
 /**
- * Scroll offset of a strip that never scrolls by hand: the active tab ends up whole and the
- * first visible tab starts at the left edge (positions in strip content coordinates)
+ * Where a strip that does not scroll starts: the edge of the first tab to show so that the active
+ * tab is whole (positions in strip content coordinates)
  */
 export function stripScroll(tabs, width) {
     const active = tabs.find((t) => t.active);
