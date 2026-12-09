@@ -294,6 +294,7 @@ export const panelsEn: PanelsLabels = {
       rows: [
         ['↑ / ↓', 'Move between rows'],
         ['Cmd/Ctrl+P', 'Command palette: > commands, @ agents, # projects'],
+        ['Cmd+1 … Cmd+9', 'Go to agent tab n (title bar order)'],
         ['Cmd/Ctrl+Alt+N', 'Chat pane: new thread'],
         ['Cmd/Ctrl+Alt+B', 'Chat pane: show / hide the thread list'],
         ['Cmd/Ctrl+K', 'Search agents, PRs and issues (in a terminal off macOS: Ctrl+Shift+K)'],
@@ -595,6 +596,7 @@ export const panelsDe: PanelsLabels = {
       rows: [
         ['↑ / ↓', 'Zwischen Zeilen wechseln'],
         ['Cmd/Ctrl+P', 'Befehlspalette: > Befehle, @ Agents, # Projekte'],
+        ['Cmd+1 … Cmd+9', 'Zu Agent-Tab n (Reihenfolge der Titelleiste)'],
         ['Cmd/Ctrl+Alt+N', 'Chat-Pane: neuer Thread'],
         ['Cmd/Ctrl+Alt+B', 'Chat-Pane: Thread-Liste zeigen / ausblenden'],
         ['Cmd/Ctrl+K', 'Agents, PRs und Issues suchen (im Terminal außerhalb macOS: Ctrl+Shift+K)'],

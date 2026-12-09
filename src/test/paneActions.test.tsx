@@ -355,4 +355,25 @@ describe('agent tabs in the host title bar (tabsOutlet)', () => {
       outlet.remove();
     }
   });
+
+  it('Cmd+1…9 jumps to agent tab n; other modifiers and missing tabs do nothing', async () => {
+    const outlet = document.body.appendChild(document.createElement('div'));
+    const onOpenView = vi.fn();
+    try {
+      render(orkumoHost(), {}, { tabsOutlet: outlet, active: false, onOpenView });
+      const strip = await within(outlet).findByRole('tablist', { name: 'Attached agents' });
+      const tabs = within(strip).getAllByRole('tab');
+      expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+      act(() => void fireEvent.keyDown(window, { code: 'Digit2', key: '2', ctrlKey: true }));
+      act(() => void fireEvent.keyDown(window, { code: 'Digit3', key: '3', metaKey: true }));
+      expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+      expect(onOpenView).not.toHaveBeenCalled();
+      act(() => void fireEvent.keyDown(window, { code: 'Digit2', key: '2', metaKey: true }));
+      expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+      expect(onOpenView).toHaveBeenCalled();
+    } finally {
+      cleanup();
+      outlet.remove();
+    }
+  });
 });
