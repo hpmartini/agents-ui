@@ -113,6 +113,15 @@ export declare function tabTitle(names: string[], noun?: string): string;
  */
 export declare function migrateWorkspace(raw: unknown): Workspace;
 /**
+ * Scroll offset of a strip that never scrolls by hand: the active tab ends up whole and the
+ * first visible tab starts at the left edge (positions in strip content coordinates)
+ */
+export declare function stripScroll(tabs: {
+    left: number;
+    right: number;
+    active: boolean;
+}[], width: number): number;
+/**
  * Tabs not fully inside the visible part of an overflowing strip (by their on-screen edges);
  * 1px of slack for rounding
  */

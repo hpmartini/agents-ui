@@ -1,5 +1,5 @@
 import { jsx as _jsx, Fragment as _Fragment, jsxs as _jsxs } from "react/jsx-runtime";
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { tabSessionLabel } from '../../utils/sessionCopies';
 import { Group, Panel, Separator } from 'react-resizable-panels';
@@ -9,7 +9,7 @@ import { registerPaneBrowser } from '../../utils/links';
 import { stateGlyph, transcriptId, sessionHarness, UI_VIEW_HARNESSES, } from '../../utils/agentSessions';
 import { useHost, useTransport } from '../../host';
 import { useLabels } from '../../labels';
-import { AGENT_TAB_MIME, browserUrl, dropZone, prunedRoot, shellCwd, insertPosition, stepIndices, hiddenTabIds, tabTitle, } from '../../utils/agentWorkspace';
+import { AGENT_TAB_MIME, browserUrl, dropZone, prunedRoot, shellCwd, insertPosition, stepIndices, hiddenTabIds, stripScroll, tabTitle, } from '../../utils/agentWorkspace';
 import { AgentTerminal } from './AgentTerminal';
 import { ChatPane } from './Chat/ChatPane';
 const LAYOUTS = [
@@ -167,52 +167,47 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
             return true;
         });
     }, [onOpenLink]);
-    // Overflowing strip: the wheel scrolls it sideways, a list on the right reaches every tab
+    // Overflowing strip (Priority+): tabs that don't fit whole are hidden and listed on the right;
+    // the strip shifts only so far that the active tab is whole and none is cut at the left edge
     const [hiddenTabs, setHiddenTabs] = useState([]);
     const [overflow, setOverflow] = useState(false);
     const [tabListOpen, setTabListOpen] = useState(false);
+    const measureStrip = useRef(() => { });
+    measureStrip.current = () => {
+        const strip = stripRef.current;
+        if (!strip)
+            return;
+        setOverflow(strip.scrollWidth > strip.clientWidth + 1);
+        const tabEls = [...strip.querySelectorAll('[data-tab-id]')].flatMap((el) => el.parentElement ? [{ id: el.dataset.tabId ?? '', box: el.parentElement }] : []);
+        strip.scrollLeft = stripScroll(tabEls.map(({ id, box }) => ({
+            left: box.offsetLeft,
+            right: box.offsetLeft + box.offsetWidth,
+            active: id === activeTabId,
+        })), strip.clientWidth);
+        const next = hiddenTabIds(strip.getBoundingClientRect(), tabEls.map(({ id, box }) => {
+            const r = box.getBoundingClientRect();
+            return { id, left: r.left, right: r.right };
+        }));
+        // set here, not in render: a tab must be visible again before it takes focus
+        for (const { id, box } of tabEls)
+            box.style.visibility = next.includes(id) ? 'hidden' : '';
+        setHiddenTabs((prev) => (prev.join('|') === next.join('|') ? prev : next));
+    };
     useEffect(() => {
         const strip = stripRef.current;
         if (!strip)
             return;
-        const measure = () => {
-            setOverflow(strip.scrollWidth > strip.clientWidth + 1);
-            const tabsEls = [...strip.querySelectorAll('[data-tab-id]')];
-            const next = hiddenTabIds(strip.getBoundingClientRect(), tabsEls.map((el) => {
-                const r = el.getBoundingClientRect();
-                return { id: el.dataset.tabId ?? '', left: r.left, right: r.right };
-            }));
-            setHiddenTabs((prev) => (prev.join('|') === next.join('|') ? prev : next));
-        };
-        // React's onWheel is passive: preventDefault needs a native listener
-        const onWheel = (e) => {
-            if (strip.scrollWidth <= strip.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY))
-                return;
-            e.preventDefault();
-            strip.scrollLeft += e.deltaY;
-        };
-        measure();
-        strip.addEventListener('scroll', measure, { passive: true });
-        strip.addEventListener('wheel', onWheel, { passive: false });
-        const observer = new ResizeObserver(measure);
+        const observer = new ResizeObserver(() => measureStrip.current());
         observer.observe(strip);
-        return () => {
-            strip.removeEventListener('scroll', measure);
-            strip.removeEventListener('wheel', onWheel);
-            observer.disconnect();
-        };
-    }, [order.join('|'), noTabs, stripOutlet]);
-    // Keep the active tab visible in an overflowing strip
-    useEffect(() => {
-        if (activeTabId)
-            findTab(activeTabId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }, [activeTabId, order.length]);
-    // A keyboard move re-parents the DOM node, which drops focus
-    useEffect(() => {
+        return () => observer.disconnect();
+    }, [noTabs, stripOutlet]);
+    // a keyboard move re-parents the tab's DOM node, which drops focus
+    useLayoutEffect(() => {
+        measureStrip.current();
         if (refocusId.current)
             findTab(refocusId.current)?.focus();
         refocusId.current = null;
-    }, [order.join('|')]);
+    }, [activeTabId, order.join('|'), noTabs, stripOutlet]);
     const finishDrag = () => {
         setDrag(null);
         setDropTarget(null);
@@ -326,7 +321,7 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
         finishDrag();
     };
     // In the host's title bar the strip is as wide as its tabs, so the bar keeps room to drag the window
-    const strip = (_jsxs("div", { "data-agent-tab-strip": true, className: `flex items-center min-w-0 ${stripOutlet ? 'h-full' : 'bg-gray-900 border-b border-gray-800 shrink-0 h-9'}`, children: [_jsxs("div", { ref: stripRef, role: "tablist", "aria-label": t.attachedAgents, className: `${stripOutlet ? 'min-w-0' : 'flex-1'} flex items-center overflow-x-auto scrollbar-hide h-full`, children: [tabs.map(({ tab, sessions: panes }) => {
+    const strip = (_jsxs("div", { "data-agent-tab-strip": true, className: `flex items-center min-w-0 ${stripOutlet ? 'h-full' : 'bg-gray-900 border-b border-gray-800 shrink-0 h-9'}`, children: [_jsxs("div", { ref: stripRef, role: "tablist", "aria-label": t.attachedAgents, className: `${stripOutlet ? 'min-w-0' : 'flex-1'} relative flex items-center overflow-hidden h-full`, children: [tabs.map(({ tab, sessions: panes }) => {
                         const isActive = tab.id === activeTabId;
                         const lead = panes.find((s) => s.id === tab.activeSessionId) ?? panes[0];
                         const needsInput = panes.some((s) => s.displayState === 'needs-input');
@@ -379,8 +374,8 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
                                                         : -1;
                                         if (next >= 0 && next < order.length && !e.altKey) {
                                             e.preventDefault();
+                                            refocusId.current = order[next];
                                             onActivateTab(order[next]);
-                                            findTab(order[next])?.focus();
                                         }
                                     }, className: `flex items-center gap-1.5 flex-1 min-w-0 h-full text-left ${focusRing}`, children: [shellCwd(lead.id) !== null ? (_jsx(SquareTerminal, { size: 12, className: "text-gray-400 shrink-0", "aria-hidden": "true" })) : (_jsx("span", { className: `${glyph.className} ${glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}`, "aria-hidden": "true", children: _jsx(glyph.Icon, { size: 11, "aria-hidden": "true" }) })), _jsx("span", { className: "min-w-0 flex-[1_1_auto] truncate", children: title }), browserUrl(lead.id) === null && tabSessionLabel(lead) && (_jsx("span", { className: "min-w-0 shrink-[4] truncate font-mono text-[10px] text-gray-500", "data-testid": "tab-session-id", children: tabSessionLabel(lead) })), panes.length > 1 && (_jsx("span", { className: "px-1 rounded bg-gray-700 text-[10px] leading-4 text-gray-300 shrink-0", "aria-hidden": "true", children: panes.length })), needsInput && (_jsx("span", { className: "w-2 h-2 rounded-full bg-yellow-400 shrink-0", "aria-hidden": "true" }))] }), _jsxs("span", { className: `flex items-center shrink-0 ${isActive ? '' : 'opacity-0'} group-hover:opacity-100 group-focus-within:opacity-100`, children: [isActive && panes.length === 1 && tabs.length > 1 && (_jsxs("span", { className: "hidden group-hover:flex group-focus-within:flex items-center", children: [_jsx("button", { onClick: (e) => {
                                                         e.stopPropagation();
@@ -418,7 +413,6 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
                         })), onPick: (id) => {
                             setTabListOpen(false);
                             onActivateTab(id);
-                            findTab(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                         }, onClose: () => setTabListOpen(false) }))] })), (() => {
                 const activeTab = tabs.find((t) => t.tab.id === activeTabId);
                 if (!activeTab || activeTab.sessions.length < 2)
