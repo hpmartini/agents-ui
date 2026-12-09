@@ -1079,6 +1079,20 @@ export function formatAge(ms: number, units: ShellLabels['ageUnits'] = shellEn.a
   return `${days}${units.d}`;
 }
 
+/** Whole minutes in at most two units: 45m · 3h 12m · 5d 17h */
+export function formatMinutes(
+  minutes: number,
+  units: ShellLabels['ageUnits'] = shellEn.ageUnits
+): string {
+  if (minutes < 60) return `${minutes}${units.m}`;
+  const hours = Math.floor(minutes / 60);
+  const [big, rest, bigUnit, restUnit] =
+    hours < 24
+      ? [hours, minutes % 60, units.h, units.m]
+      : [Math.floor(hours / 24), hours % 24, units.d, units.h];
+  return rest ? `${big}${bigUnit} ${rest}${restUnit}` : `${big}${bigUnit}`;
+}
+
 /**
  * Icon + colour for a display state (#rd-rail): one word per state, the icon carries it next to
  * the word (`ShellLabels.displayStates` names the state).

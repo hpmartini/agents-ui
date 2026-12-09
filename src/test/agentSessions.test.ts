@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
+import { terminalDe, terminalEn } from '../labels/terminal';
 import {
   groupSessions,
   flattenGroups,
   summarizeSessions,
   sessionAgeMs,
   formatAge,
+  formatMinutes,
   prLabel,
   dirName,
   documentTitle,
@@ -224,6 +226,19 @@ describe('summaries and formatting', () => {
     expect(formatAge(3 * 60 * 1000)).toBe('3m');
     expect(formatAge(5 * 3600 * 1000)).toBe('5h');
     expect(formatAge(3 * 86400 * 1000)).toBe('3d');
+  });
+
+  it('formats long waits in two units: 45m · 3h 12m · 5d 17h, not 8275m', () => {
+    expect(formatMinutes(0)).toBe('0m');
+    expect(formatMinutes(45)).toBe('45m');
+    expect(formatMinutes(60)).toBe('1h');
+    expect(formatMinutes(192)).toBe('3h 12m');
+    expect(formatMinutes(24 * 60)).toBe('1d');
+    expect(formatMinutes(8275)).toBe('5d 17h');
+    expect(terminalEn.tabNoAnswerShort(8275)).toBe('5d 17h');
+    expect(terminalEn.noAnswerYet(192)).toBe('No answer yet · sent 3h 12m ago');
+    expect(terminalDe.tabNoAnswer(8275)).toBe('Keine Antwort · 5T 17h');
+    expect(terminalDe.tabNoAnswerShort(4)).toBe('4min');
   });
 
   it('renders PR labels with provider prefixes and counts', () => {
