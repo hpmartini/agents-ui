@@ -189,7 +189,7 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
         // tabs before the start leave the layout; scrolling instead stops short at the strip's end
         const start = stripScroll(boxes, strip.clientWidth);
         tabEls.forEach(({ box }, i) => {
-            if (boxes[i].right <= start + 0.5)
+            if (start > 0 && boxes[i].right <= start + 0.5)
                 box.style.display = 'none';
         });
         const next = hiddenTabIds(strip.getBoundingClientRect(), tabEls.map(({ id, box }) => {
