@@ -380,13 +380,11 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   // Overflowing strip (Priority+): tabs that don't fit whole are hidden and listed on the right;
   // leading tabs give way only so far that the active tab is whole
   const [hiddenTabs, setHiddenTabs] = useState<string[]>([]);
-  const [overflow, setOverflow] = useState(false);
   const [tabListOpen, setTabListOpen] = useState(false);
   const measureStrip = useRef<() => void>(() => {});
   measureStrip.current = () => {
     const strip = stripRef.current;
     if (!strip) return;
-    setOverflow(strip.scrollWidth > strip.clientWidth + 1);
     const tabEls = [...strip.querySelectorAll<HTMLElement>('[data-tab-id]')].flatMap((el) =>
       el.parentElement ? [{ id: el.dataset.tabId ?? '', box: el.parentElement }] : []
     );
@@ -886,7 +884,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
             }}
           />
         </div>
-        {overflow && (
+        {hiddenTabs.length > 0 && (
           <div className="relative shrink-0 h-full border-l border-gray-800">
             <button
               type="button"
@@ -898,9 +896,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
               title={t.allTabs}
               aria-label={t.allTabsHidden(hiddenTabs.length)}
             >
-              {hiddenTabs.length > 0 && (
-                <span className="tabular-nums text-[11px] text-gray-400">+{hiddenTabs.length}</span>
-              )}
+              <span className="tabular-nums text-[11px] text-gray-400">+{hiddenTabs.length}</span>
               <ChevronDown size={13} aria-hidden />
             </button>
             {tabListOpen && (
