@@ -144,6 +144,22 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
     const activeTabId = order.includes(workspace.activeTabId ?? '')
         ? workspace.activeTabId
         : (order[0] ?? null);
+    // Cmd+1 … Cmd+9: agent tab n in title bar order; capture phase so a focused terminal doesn't eat it
+    useEffect(() => {
+        const onKey = (e) => {
+            if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)
+                return;
+            const n = /^Digit([1-9])$/.exec(e.code)?.[1];
+            const id = n && order[Number(n) - 1];
+            if (!id)
+                return;
+            e.preventDefault();
+            e.stopPropagation();
+            onActivateTab(id);
+        };
+        window.addEventListener('keydown', onKey, { capture: true });
+        return () => window.removeEventListener('keydown', onKey, { capture: true });
+    });
     const noTabs = tabs.length === 0;
     useEffect(() => {
         const el = bodyRef.current;
