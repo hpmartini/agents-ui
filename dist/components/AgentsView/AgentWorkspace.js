@@ -170,14 +170,12 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
     // Overflowing strip (Priority+): tabs that don't fit whole are hidden and listed on the right;
     // leading tabs give way only so far that the active tab is whole
     const [hiddenTabs, setHiddenTabs] = useState([]);
-    const [overflow, setOverflow] = useState(false);
     const [tabListOpen, setTabListOpen] = useState(false);
     const measureStrip = useRef(() => { });
     measureStrip.current = () => {
         const strip = stripRef.current;
         if (!strip)
             return;
-        setOverflow(strip.scrollWidth > strip.clientWidth + 1);
         const tabEls = [...strip.querySelectorAll('[data-tab-id]')].flatMap((el) => el.parentElement ? [{ id: el.dataset.tabId ?? '', box: el.parentElement }] : []);
         for (const { box } of tabEls)
             box.style.display = box.style.visibility = '';
@@ -413,7 +411,7 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
                             if (drag.kind === 'pane')
                                 onDetach(drag.sessionId);
                             dropOnTab(order[order.length - 1], 'after');
-                        } })] }), overflow && (_jsxs("div", { className: "relative shrink-0 h-full border-l border-gray-800", children: [_jsxs("button", { type: "button", "data-popover-trigger": true, "aria-expanded": tabListOpen, "aria-haspopup": "menu", onClick: () => setTabListOpen((o) => !o), className: `flex items-center gap-1 h-full px-2 text-xs text-gray-300 hover:bg-gray-800 hover:text-white ${focusRing}`, title: t.allTabs, "aria-label": t.allTabsHidden(hiddenTabs.length), children: [hiddenTabs.length > 0 && (_jsxs("span", { className: "tabular-nums text-[11px] text-gray-400", children: ["+", hiddenTabs.length] })), _jsx(ChevronDown, { size: 13, "aria-hidden": true })] }), tabListOpen && (_jsx(TabList, { items: tabs.map(({ tab, sessions: panes }) => ({
+                        } })] }), hiddenTabs.length > 0 && (_jsxs("div", { className: "relative shrink-0 h-full border-l border-gray-800", children: [_jsxs("button", { type: "button", "data-popover-trigger": true, "aria-expanded": tabListOpen, "aria-haspopup": "menu", onClick: () => setTabListOpen((o) => !o), className: `flex items-center gap-1 h-full px-2 text-xs text-gray-300 hover:bg-gray-800 hover:text-white ${focusRing}`, title: t.allTabs, "aria-label": t.allTabsHidden(hiddenTabs.length), children: [_jsxs("span", { className: "tabular-nums text-[11px] text-gray-400", children: ["+", hiddenTabs.length] }), _jsx(ChevronDown, { size: 13, "aria-hidden": true })] }), tabListOpen && (_jsx(TabList, { items: tabs.map(({ tab, sessions: panes }) => ({
                             id: tab.id,
                             title: tabTitle(panes.map((s) => s.name), paneNoun),
                             active: tab.id === activeTabId,
