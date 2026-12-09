@@ -399,7 +399,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
     // tabs before the start leave the layout; scrolling instead stops short at the strip's end
     const start = stripScroll(boxes, strip.clientWidth);
     tabEls.forEach(({ box }, i) => {
-      if (boxes[i].right <= start + 0.5) box.style.display = 'none';
+      if (start > 0 && boxes[i].right <= start + 0.5) box.style.display = 'none';
     });
     const next = hiddenTabIds(
       strip.getBoundingClientRect(),
