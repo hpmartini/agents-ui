@@ -69,12 +69,18 @@ async function mount(
     noTab?: boolean;
     /** the setting "horizontal thread tabs"; these tests use the tab row unless said otherwise */
     threadTabs?: boolean;
+    /** the threads route fails after the first list */
+    failThreads?: boolean;
   } = {}
 ) {
   const updateThread = vi.fn(async () => THREAD);
   const createThread = vi.fn(async () => ({ ...THREAD, id: 't2' }));
   const list: ChatThreadList = { orchestrator: 'o1', threads: [THREAD], tasks: [], ...opts.list };
-  const fetchThreads = vi.fn(async () => list);
+  let calls = 0;
+  const fetchThreads = vi.fn(async () => {
+    if (opts.failThreads && calls++ > 0) throw new Error('fixture failure');
+    return list;
+  });
   renderWithAgents(
     <ChatPane
       pane={PANE}
@@ -523,6 +529,24 @@ describe('without the setting "horizontal thread tabs" (default)', () => {
       scroll.mockRestore();
       width.mockRestore();
     }
+  });
+
+  it('a failed thread list says so in words, with the tab row off too', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { fetchThreads } = await mount({ threadTabs: false, noTab: true, failThreads: true });
+    await waitFor(() => expect(fetchThreads).toHaveBeenCalledTimes(1));
+    // the next poll fails
+    await act(async () => {
+      vi.advanceTimersByTime(6_100);
+    });
+    vi.useRealTimers();
+    const card = await screen.findByText('Threads could not be loaded');
+    expect(card.closest('[role="alert"]')).not.toBeNull();
+    expect(
+      within(card.closest('[role="alert"]') as HTMLElement).getByRole('button', {
+        name: /Try again/,
+      })
+    ).toBeInTheDocument();
   });
 
   it('a header that fits keeps its view toggles as buttons', async () => {

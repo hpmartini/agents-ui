@@ -302,6 +302,25 @@ function useMinutesSince(at: number | null): number {
   return minutes;
 }
 
+/** The thread list failed to load: in words, with its retry (tab row, or above the chat without it) */
+export const ThreadsFailed: React.FC<{ onRetry: () => void }> = ({ onRetry }) => {
+  const t = useLabels().terminal;
+  return (
+    <div
+      role="alert"
+      data-threads-status
+      className="m-2 rounded-md border border-red-500/30 bg-red-500/10 p-2.5 text-xs"
+    >
+      <div className="font-medium text-red-200">{t.threadsFailed}</div>
+      <div className="mt-0.5 text-red-200/70">{t.threadsFailedHint}</div>
+      <button type="button" onClick={onRetry} className={`${smallBtn} mt-1.5 -ml-1.5 text-red-200`}>
+        <RotateCcw size={11} aria-hidden />
+        {t.tryAgain}
+      </button>
+    </div>
+  );
+};
+
 /** Under the newest own message of a thread that no answer follows */
 const NoAnswerNote: React.FC<{ at: number }> = ({ at }) => {
   const t = useLabels().terminal;
@@ -1569,24 +1588,7 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
           {t.loadingThreads}
         </div>
       )}
-      {status === 'error' && (
-        <div
-          role="alert"
-          data-threads-status
-          className="m-2 rounded-md border border-red-500/30 bg-red-500/10 p-2.5 text-xs"
-        >
-          <div className="font-medium text-red-200">{t.threadsFailed}</div>
-          <div className="mt-0.5 text-red-200/70">{t.threadsFailedHint}</div>
-          <button
-            type="button"
-            onClick={onRetry}
-            className={`${smallBtn} mt-1.5 -ml-1.5 text-red-200`}
-          >
-            <RotateCcw size={11} aria-hidden />
-            {t.tryAgain}
-          </button>
-        </div>
-      )}
+      {status === 'error' && <ThreadsFailed onRetry={onRetry} />}
       <div
         role="tablist"
         aria-label={t.threads}

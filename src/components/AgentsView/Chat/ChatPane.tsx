@@ -82,6 +82,7 @@ import {
   type StatusTask,
   sortThreadTabs,
   ThreadList,
+  ThreadsFailed,
   useThreadLayout,
   isThreadKey,
   threadTabState,
@@ -1357,6 +1358,9 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       <HandoffResetNotice control={handoff} />
       <HandoffResetDialog control={handoff} />
       {threads.enabled && threadTabs && threadBar('strip')}
+      {threads.enabled && !threadTabs && threads.status === 'error' && (
+        <ThreadsFailed onRetry={() => threads.reload()} />
+      )}
 
       <div ref={rowRef} className="flex flex-1 min-h-0">
         {sideList && (
