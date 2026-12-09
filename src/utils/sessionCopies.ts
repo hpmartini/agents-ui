@@ -16,13 +16,16 @@ export function transcriptIds(session: AgentSession): string[] {
 
 /**
  * One rail row per agent: a session whose transcript an earlier session already holds moves into
- * that session's `copies`. Background jobs are the source before interactive processes, then the
- * older session wins.
+ * that session's `copies`. Background jobs are the source before interactive processes, a running
+ * session (live pid) before an ended one, then the older session wins: an ended job on the
+ * transcript must not hide the agent that runs it now.
  */
 export function collapseCopies(sessions: AgentSession[]): AgentSession[] {
   const order = [...sessions].sort(
     (a, b) =>
-      Number(b.kind === 'background') - Number(a.kind === 'background') || a.startedAt - b.startedAt
+      Number(b.kind === 'background') - Number(a.kind === 'background') ||
+      Number(b.pid != null) - Number(a.pid != null) ||
+      a.startedAt - b.startedAt
   );
   const owner = new Map<string, AgentSession>();
   const copies = new Map<string, AgentSession[]>();
