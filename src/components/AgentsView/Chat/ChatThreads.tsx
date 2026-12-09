@@ -1390,6 +1390,12 @@ export const ThreadTabs: React.FC<ThreadTabsProps> = ({
                   setOverflowAt(null);
                   onClose(id, false);
                 }}
+                // no tab row and maybe no list: rename, close and status live on these rows
+                {...(controls && {
+                  onRename,
+                  onClose: (id: string) => onClose(id, true),
+                  onShowStatus,
+                })}
               />
               {statusAvailable && (
                 <div className="border-t border-gray-800 py-1 text-xs">

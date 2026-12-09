@@ -462,6 +462,18 @@ describe('without the setting "horizontal thread tabs" (default)', () => {
     expect(localStorage.getItem('agents-ui.threadLayout')).toBe('side');
   });
 
+  it('a narrow pane renames and closes threads in "All threads" (no list, no tab row)', async () => {
+    const { updateThread } = await mount({ threadTabs: false, noTab: true });
+    await waitFor(() => expect(document.querySelector('[data-thread-controls]')).not.toBeNull());
+    const controls = document.querySelector('[data-thread-controls]') as HTMLElement;
+    fireEvent.click(within(controls).getByRole('button', { name: /All threads/ }));
+    const menu = document.querySelector('[data-thread-overflow-menu]') as HTMLElement;
+    const row = menu.querySelector<HTMLElement>('[data-thread-row="t1"]')!;
+    fireEvent.click(within(row.parentElement!).getByRole('button', { name: 'Thread actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Close thread/ }));
+    await waitFor(() => expect(updateThread).toHaveBeenCalledWith('p1', 't1', { closed: true }));
+  });
+
   it('with room the list stands beside the chat with the controls in its head', async () => {
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
     try {

@@ -679,7 +679,11 @@ export const ThreadTabs = ({ status, tabs, closed, tasks, activeId, draft, onSel
                                 }, onReopen: (id) => {
                                     setOverflowAt(null);
                                     onClose(id, false);
-                                } }), statusAvailable && (_jsxs("div", { className: "border-t border-gray-800 py-1 text-xs", children: [_jsxs("div", { className: "flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-gray-400", children: [_jsx(Layers, { size: 11, "aria-hidden": true, className: "shrink-0" }), t.statusList] }), tasks.map((x) => (_jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
+                                }, ...(controls && {
+                                    onRename,
+                                    onClose: (id) => onClose(id, true),
+                                    onShowStatus,
+                                }) }), statusAvailable && (_jsxs("div", { className: "border-t border-gray-800 py-1 text-xs", children: [_jsxs("div", { className: "flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-gray-400", children: [_jsx(Layers, { size: 11, "aria-hidden": true, className: "shrink-0" }), t.statusList] }), tasks.map((x) => (_jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
                                             setOverflowAt(null);
                                             onShowStatus?.({ project: x.project, task: x.task });
                                         }, className: "block w-full px-3 py-1.5 text-left hover:bg-blue-500/20 focus:bg-blue-500/20 focus:outline-none", children: [_jsx("span", { className: "block truncate text-sm text-gray-200", children: x.title }), _jsxs("span", { className: "mt-0.5 block truncate text-[11px] text-gray-500", children: [x.projectName, x.state && ` · ${t.taskState(x.state)}`] })] }, `${x.project}/${x.task}`)))] })), canUndo && onUndo && (_jsxs("button", { role: "menuitem", type: "button", tabIndex: -1, onClick: () => {
