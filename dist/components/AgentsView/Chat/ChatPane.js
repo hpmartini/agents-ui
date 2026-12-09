@@ -433,7 +433,18 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         setRowWidth(row.clientWidth);
         return () => observer.disconnect();
     }, []);
-    const narrowPane = rowWidth > 0 && rowWidth < NARROW_PANE;
+    // The row width the full header needs: host buttons and thread controls can ask for more than
+    // NARROW_PANE; measured while wide, forgotten on resize so a wider pane unfolds again
+    const headRef = useRef(null);
+    const [wideNeed, setWideNeed] = useState(0);
+    useLayoutEffect(() => setWideNeed(0), [rowWidth]);
+    const narrowPane = rowWidth > 0 && rowWidth < Math.max(NARROW_PANE, wideNeed);
+    useLayoutEffect(() => {
+        const head = headRef.current;
+        if (!head || narrowPane || head.scrollWidth <= head.clientWidth + 1)
+            return;
+        setWideNeed(rowWidth + head.scrollWidth - head.clientWidth);
+    });
     // the thread list stands beside the chat when the user wants it and the pane has the room
     const [threadLayout, setThreadLayout] = useThreadLayout();
     // The report task whose details the pane shows over its log (H-6)
@@ -837,7 +848,7 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
             onPaste: paneDrop.onPaste,
             // a file let go elsewhere on the panel is dropped, not opened by the window
             onDrop: paneDrop.onDrop,
-        }), children: [_jsxs("div", { ...headerProps, className: `flex flex-nowrap items-center gap-x-1.5 h-8 px-2 border-b text-xs shrink-0 bg-gray-900 border-gray-800 ${headerProps?.draggable ? 'cursor-grab active:cursor-grabbing' : ''} ${headerProps?.className ?? ''}`, children: [_jsx(MessageSquare, { size: 13, "aria-hidden": true, className: "text-blue-300 shrink-0" }), _jsx("span", { className: `font-medium text-gray-200 truncate ${narrowPane ? 'min-w-0' : 'min-w-[9rem]'}`, title: pane.name, children: pane.name }), harness !== 'claude' && !narrowPane && (_jsx("span", { className: "shrink-0 px-1 rounded border border-gray-700 text-[10px] text-gray-400", children: harnessName })), projectTag && !narrowPane && (_jsx("span", { className: "shrink-0 max-w-[10rem] truncate px-1 rounded border border-gray-700 text-[10px] text-gray-400", title: pane.cwd, "data-project-tag": true, children: projectTag })), connected ? (_jsxs("span", { className: `shrink-0 flex items-center gap-1 ${glyph.className}`, "data-pane-state": headerState, title: narrowPane ? glyph.label : undefined, children: [_jsx(glyph.Icon, { size: 12, "aria-hidden": true, className: glyph.animate ? 'animate-spin motion-reduce:animate-none' : '' }), _jsx("span", { className: narrowPane ? 'sr-only' : '', children: glyph.label })] })) : (_jsx("span", { className: "shrink-0 text-amber-300", children: t.statusDisconnected })), !connected && (_jsxs("button", { type: "button", onClick: () => {
+        }), children: [_jsxs("div", { ...headerProps, ref: headRef, className: `flex flex-nowrap items-center gap-x-1.5 h-8 px-2 border-b text-xs shrink-0 bg-gray-900 border-gray-800 ${headerProps?.draggable ? 'cursor-grab active:cursor-grabbing' : ''} ${headerProps?.className ?? ''}`, children: [_jsx(MessageSquare, { size: 13, "aria-hidden": true, className: "text-blue-300 shrink-0" }), _jsx("span", { className: `font-medium text-gray-200 truncate ${narrowPane ? 'min-w-0' : 'min-w-[9rem]'}`, title: pane.name, children: pane.name }), harness !== 'claude' && !narrowPane && (_jsx("span", { className: "shrink-0 px-1 rounded border border-gray-700 text-[10px] text-gray-400", children: harnessName })), projectTag && !narrowPane && (_jsx("span", { className: "shrink-0 max-w-[10rem] truncate px-1 rounded border border-gray-700 text-[10px] text-gray-400", title: pane.cwd, "data-project-tag": true, children: projectTag })), connected ? (_jsxs("span", { className: `shrink-0 flex items-center gap-1 ${glyph.className}`, "data-pane-state": headerState, title: narrowPane ? glyph.label : undefined, children: [_jsx(glyph.Icon, { size: 12, "aria-hidden": true, className: glyph.animate ? 'animate-spin motion-reduce:animate-none' : '' }), _jsx("span", { className: narrowPane ? 'sr-only' : '', children: glyph.label })] })) : (_jsx("span", { className: "shrink-0 text-amber-300", children: t.statusDisconnected })), !connected && (_jsxs("button", { type: "button", onClick: () => {
                             setError(null);
                             if (!reattachPane(pane.id))
                                 setError(t.noTerminalToReattach);

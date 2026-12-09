@@ -752,6 +752,16 @@ export function formatAge(ms, units = shellEn.ageUnits) {
     const days = Math.floor(hours / 24);
     return `${days}${units.d}`;
 }
+/** Whole minutes in at most two units: 45m · 3h 12m · 5d 17h */
+export function formatMinutes(minutes, units = shellEn.ageUnits) {
+    if (minutes < 60)
+        return `${minutes}${units.m}`;
+    const hours = Math.floor(minutes / 60);
+    const [big, rest, bigUnit, restUnit] = hours < 24
+        ? [hours, minutes % 60, units.h, units.m]
+        : [Math.floor(hours / 24), hours % 24, units.d, units.h];
+    return rest ? `${big}${bigUnit} ${rest}${restUnit}` : `${big}${bigUnit}`;
+}
 export function stateGlyph(state, labels = shellEn.displayStates) {
     switch (state) {
         case 'working':

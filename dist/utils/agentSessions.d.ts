@@ -268,6 +268,8 @@ export declare function summarizeSessions(sessions: AgentSession[]): {
 export declare function sessionAgeMs(session: AgentSession, now?: number): number;
 /** `units` are the locale's unit suffixes (`ShellLabels.ageUnits`) */
 export declare function formatAge(ms: number, units?: ShellLabels['ageUnits']): string;
+/** Whole minutes in at most two units: 45m · 3h 12m · 5d 17h */
+export declare function formatMinutes(minutes: number, units?: ShellLabels['ageUnits']): string;
 /**
  * Icon + colour for a display state (#rd-rail): one word per state, the icon carries it next to
  * the word (`ShellLabels.displayStates` names the state).
