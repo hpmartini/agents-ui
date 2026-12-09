@@ -95,7 +95,11 @@ const tab = (id: string, panes: string[]) => ({
 // a socket that never opens: the header is what is under test
 const socket = () => ({ readyState: 0, send() {}, close() {} }) as unknown as PtySocket;
 
-const render = (host: AgentsHost, overrides: Partial<AgentsTransport> = {}) => {
+const render = (
+  host: AgentsHost,
+  overrides: Partial<AgentsTransport> = {},
+  view: Partial<React.ComponentProps<typeof AgentsView>> = {}
+) => {
   const base = orkumoTransport(overrides);
   const transport = { ...base, pty: { ...base.pty, attach: socket } };
   localStorage.setItem(
@@ -104,7 +108,7 @@ const render = (host: AgentsHost, overrides: Partial<AgentsTransport> = {}) => {
   );
   localStorage.setItem(VIEWS_STORAGE_KEY, JSON.stringify({ s2: 'chat' }));
   renderWithAgents(
-    <AgentsView active apps={[]} onExit={() => {}} nav={nav} onOpenView={() => {}} />,
+    <AgentsView active apps={[]} onExit={() => {}} nav={nav} onOpenView={() => {}} {...view} />,
     { transport, host }
   );
 };
@@ -328,5 +332,25 @@ describe('status over the pane', () => {
     act(() => fireEvent.click(screen.getByRole('button', { name: 'Thread actions' })));
     act(() => fireEvent.click(screen.getByRole('menuitem', { name: /Show in Status/ })));
     expect(document.querySelector('[data-status-detail="checkout"]')).toBeInTheDocument();
+  });
+});
+
+describe('agent tabs in the host title bar (tabsOutlet)', () => {
+  it('the tab strip renders into the outlet; a pick from another route opens the agents', async () => {
+    const outlet = document.body.appendChild(document.createElement('div'));
+    const onOpenView = vi.fn();
+    try {
+      render(orkumoHost(), {}, { tabsOutlet: outlet, active: false, onOpenView });
+      const strip = await within(outlet).findByRole('tablist', { name: 'Attached agents' });
+      expect(document.querySelectorAll('[role="tablist"][aria-label="Attached agents"]')).toHaveLength(1);
+      const tabs = within(strip).getAllByRole('tab');
+      expect(tabs).toHaveLength(2);
+      act(() => fireEvent.click(tabs[1]));
+      expect(onOpenView).toHaveBeenCalled();
+      expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    } finally {
+      cleanup();
+      outlet.remove();
+    }
   });
 });

@@ -341,25 +341,6 @@ function sessionProject<T extends ProjectApp>(
 }
 
 /**
- * Sessions belonging to a project context (#133): those whose project is a member, or holds a
- * member merged into it. `appIds === null` is the "all" context and keeps every session.
- */
-export function sessionsInContext(
-  sessions: AgentSession[],
-  apps: ProjectApp[],
-  appIds: string[] | null | undefined,
-  lookup?: SessionLookup
-): AgentSession[] {
-  if (!appIds) return sessions;
-  const members = new Set(appIds);
-  const index = projectIndex(apps);
-  return sessions.filter((s) => {
-    const app = sessionProject(s, index, lookup);
-    return !!app && (members.has(app.id) || !!app.mergedIds?.some((id) => members.has(id)));
-  });
-}
-
-/**
  * One cluster per project; sessions no project contains share the trailing "No project" group.
  * Titled by the GitHub repo name when known, with the local folder in parentheses if it differs;
  * a name the user chose and merged projects keep the project's name.

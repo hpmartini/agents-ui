@@ -271,21 +271,15 @@ function save(prefs: RailPrefs) {
  * Per-grouping rail preferences (collapsed groups, manual group order) plus global favorite
  * groups and favorite sessions, persisted in localStorage.
  */
-export function useRailPreferences(groupBy: AgentGrouping, contextId?: string) {
-  const [state, setState] = useState(() => ({ contextId, prefs: load() }));
-  // A project context switch swaps the stored prefs (useProjectContexts): pick them up in the
-  // same render. An effect would be too late: child effects (reveal active agent) run first and
-  // would save the left context's prefs, favorites included, into the new context's storage.
-  if (state.contextId !== contextId) setState({ contextId, prefs: load() });
-  const { prefs } = state;
+export function useRailPreferences(groupBy: AgentGrouping) {
+  const [prefs, setPrefs] = useState(load);
   const mode = prefs.modes[groupBy] || EMPTY_MODE;
 
   const update = useCallback((fn: (p: RailPrefs) => RailPrefs) => {
-    setState((s) => {
-      const next = fn(s.prefs);
-      if (next === s.prefs) return s;
-      save(next);
-      return { ...s, prefs: next };
+    setPrefs((prev) => {
+      const next = fn(prev);
+      if (next !== prev) save(next);
+      return next;
     });
   }, []);
   const updateMode = useCallback(

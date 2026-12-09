@@ -23,7 +23,6 @@ import {
   displayRepo,
   formatModelName,
   groupRepoSlug,
-  sessionsInContext,
   railItems,
   appOriginLabel,
   type SessionLookup,
@@ -596,48 +595,6 @@ describe('groupRepoSlug', () => {
   });
 });
 
-describe('sessionsInContext (#133)', () => {
-  const apps = [
-    { id: 'repo', name: 'repo', path: '/p/repo' },
-    { id: 'web', name: 'web', path: '/p/repo/web' },
-    { id: 'other', name: 'other', path: '/p/other' },
-  ];
-  const inRoot = session({ cwd: '/p/repo' });
-  const inWeb = session({ cwd: '/p/repo/web/src' });
-  const inWorktree = session({ cwd: '/p/other/.claude/worktrees/x' });
-  const outside = session({ cwd: '/elsewhere' });
-  const all = [inRoot, inWeb, inWorktree, outside];
-
-  it('keeps every session for the "all" context', () => {
-    expect(sessionsInContext(all, apps, null)).toEqual(all);
-  });
-
-  it('keeps sessions whose most specific app is a member', () => {
-    expect(sessionsInContext(all, apps, ['repo', 'other'])).toEqual([inRoot, inWorktree]);
-    expect(sessionsInContext(all, apps, ['web'])).toEqual([inWeb]);
-  });
-
-  it('ignores members that name no project, and counts them again once the project is back', () => {
-    const withoutOther = apps.filter((a) => a.id !== 'other');
-    expect(sessionsInContext(all, withoutOther, ['other', 'web'])).toEqual([inWeb]);
-    expect(sessionsInContext(all, apps, ['other', 'web'])).toEqual([inWeb, inWorktree]);
-  });
-
-  it('a context naming a project merged into another keeps the target’s sessions', () => {
-    const merged = [
-      {
-        id: 'repo',
-        name: 'repo',
-        path: '/p/repo',
-        paths: ['/p/repo', '/p/old'],
-        mergedIds: ['old'],
-      },
-    ];
-    const inOld = session({ cwd: '/p/old/src' });
-    expect(sessionsInContext([inRoot, inOld, outside], merged, ['old'])).toEqual([inRoot, inOld]);
-  });
-});
-
 describe('PR / issue filter', () => {
   const pr = session({ id: 'p', links: [openPr] });
   const issue = session({ id: 'i' });
@@ -703,28 +660,19 @@ describe('applyTextQuery (#198)', () => {
     expect(q('repo nothing')).toBe('');
   });
 
-  it('only narrows the shown view: context and chip filters still apply', () => {
-    const apps = [
-      { id: 'repo', name: 'repo', path: '/p/repo' },
-      { id: 'other', name: 'other', path: '/p/other' },
-    ];
-    // Same chain as the rail: context -> link filter -> chips -> text
-    const shown = (ctx: string[] | null, chips: Set<'working'>, text: string) =>
+  it('only narrows the shown view: chip filters still apply', () => {
+    // Same chain as the rail: link filter -> chips -> text
+    const shown = (chips: Set<'working'>, text: string) =>
       ids(
         applyTextQuery(
-          applyQuickFilters(
-            applyLinkFilter(sessionsInContext(all, apps, ctx), new Set(), issuesByAgent),
-            chips
-          ),
+          applyQuickFilters(applyLinkFilter(all, new Set(), issuesByAgent), chips),
           text,
           issuesByAgent,
           lookup,
           titles
         )
       );
-    expect(shown(null, new Set(), 'p/')).toBe('abc');
-    expect(shown(['repo'], new Set(), 'p/')).toBe('ac');
-    expect(shown(['repo'], new Set(), 'login')).toBe('');
-    expect(shown(['repo'], new Set(['working']), 'p/')).toBe('c');
+    expect(shown(new Set(), 'p/')).toBe('abc');
+    expect(shown(new Set(['working']), 'p/')).toBe('c');
   });
 });

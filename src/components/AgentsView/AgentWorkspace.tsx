@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { tabSessionLabel } from '../../utils/sessionCopies';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import {
@@ -85,8 +86,6 @@ interface AgentWorkspaceProps {
   closePaneView?: (session: AgentSession) => void;
   /** The user asked to see the question of this pane: a click on its row or the N key */
   reveal?: { paneId: string; seq: number } | null;
-  /** Parked workspace of another context: terminals stay connected but never count as visible */
-  hidden?: boolean;
   /** UI views (#189): key that sends a message */
   chatSubmitKey?: ChatSubmitKey;
   chatShowSteps?: boolean;
@@ -106,6 +105,8 @@ interface AgentWorkspaceProps {
   rowActions?: (session: AgentSession) => AgentRowAction[];
   /** Shown while no tab is open */
   emptyState?: React.ReactNode;
+  /** Host element for the tab strip (Orkumo's title bar); absent: the strip stands over the panes */
+  stripOutlet?: HTMLElement | null;
   /** What a tab of three or more panes counts ("3 chats"); agents by default */
   paneNoun?: string;
 }
@@ -309,9 +310,9 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   onSetView,
   renderCustomPane,
   emptyState,
+  stripOutlet,
   paneNoun,
   rowActions,
-  hidden = false,
 }) => {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; position: InsertPosition } | null>(
@@ -410,7 +411,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
       strip.removeEventListener('wheel', onWheel);
       observer.disconnect();
     };
-  }, [order.join('|'), noTabs]);
+  }, [order.join('|'), noTabs, stripOutlet]);
 
   // Keep the active tab visible in an overflowing strip
   useEffect(() => {
@@ -662,15 +663,19 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
     finishDrag();
   };
 
-  return (
-    <div className="h-full flex flex-col min-h-0">
-      {/* Tab strip */}
-      <div className="flex items-center bg-gray-900 border-b border-gray-800 shrink-0 h-9">
+  // In the host's title bar the strip is as wide as its tabs, so the bar keeps room to drag the window
+  const strip = (
+      <div
+        data-agent-tab-strip
+        className={`flex items-center min-w-0 ${
+          stripOutlet ? 'h-full' : 'bg-gray-900 border-b border-gray-800 shrink-0 h-9'
+        }`}
+      >
         <div
           ref={stripRef}
           role="tablist"
           aria-label={t.attachedAgents}
-          className="flex-1 flex items-center overflow-x-auto scrollbar-hide h-full"
+          className={`${stripOutlet ? 'min-w-0' : 'flex-1'} flex items-center overflow-x-auto scrollbar-hide h-full`}
         >
           {tabs.map(({ tab, sessions: panes }) => {
             const isActive = tab.id === activeTabId;
@@ -948,12 +953,17 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
           {announcement}
         </div>
       </div>
+  );
+
+  return (
+    <div className="h-full flex flex-col min-h-0">
+      {stripOutlet ? createPortal(strip, stripOutlet) : strip}
 
       {/* Tab contents: every tab stays mounted so terminals keep their WebSockets */}
       <div ref={bodyRef} className="relative flex-1 min-h-0">
         {tabs.map((resolved) => {
           const { tab } = resolved;
-          const visible = !hidden && tab.id === activeTabId;
+          const visible = tab.id === activeTabId;
           return (
             <div
               key={tab.id}
