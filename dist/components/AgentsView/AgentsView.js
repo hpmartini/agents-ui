@@ -40,6 +40,8 @@ import { composerStartCwd, railTargetCwd, issueDraftToTask, promptWithAttachment
 import { DirectoryPicker } from './DirectoryPicker';
 import { MAIN_AGENT_EVENT, MainAgentDialog } from './MainAgentDialog';
 import { ConfirmDialog } from './ConfirmDialog';
+import { registerWorkspaceCommands } from '../../utils/workspaceCommands';
+import { inModalDialog } from '../../utils/modalDialog';
 const noop = () => { };
 const NO_APPS = [];
 const NO_ISSUES = {
@@ -160,7 +162,9 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     const [peekId, setPeekId] = useState(null);
     // Issue pill clicked: issue as modal over the agents view (#104)
     const [issueModalKey, setIssueModalKey] = useState(null);
-    const { workspace, openIds: openIdSet, attach: attachPane, closePane, prune: pruneMissing, views: paneViews, setView: setPaneView, ...workspaceActions } = useAgentWorkspace();
+    const { workspace, openIds: openIdSet, attach: attachPane, closePane, prune: pruneMissing, views: paneViews, setView: setPaneView, locations: browserLocations, ...workspaceActions } = useAgentWorkspace();
+    // Empty split waiting for the agent its "New agent" choice starts (filled on the next attach)
+    const splitTargetRef = useRef(null);
     const { openShell } = workspaceActions;
     const [expandedCompleted, setExpandedCompleted] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
@@ -295,6 +299,8 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             if (e.code !== 'KeyB' || e.altKey || e.shiftKey)
                 return;
             if (isMac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)
+                return;
+            if (inModalDialog(e.target))
                 return;
             if (!isMac && e.target instanceof HTMLElement && e.target.closest('.xterm'))
                 return;
@@ -624,13 +630,18 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     // Small screens show either the session list or the workspace; attaching switches to the workspace
     const [narrowWorkspace, setNarrowWorkspace] = useState(false);
     const attach = useCallback((id) => {
-        attachPane(id);
+        const slot = splitTargetRef.current;
+        splitTargetRef.current = null;
+        if (slot && openIdSet.has(slot))
+            workspaceActions.fillEmpty(slot, id);
+        else
+            attachPane(id);
         setSelectedKey(id);
         setNarrowWorkspace(true);
         // From board/code/module modes/dashboard: the tab only shows on the agents route
         if (!active)
             onOpenView();
-    }, [attachPane, active, onOpenView]);
+    }, [attachPane, active, onOpenView, openIdSet, workspaceActions]);
     // Quick window (#251) handing over its agent pane: opened here once the session list names the
     // pane (its stand-in), which reattaches to the same process
     const [quickPane, setQuickPane] = useState(null);
@@ -845,6 +856,37 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         return map;
     }, [sessions, allPanes, openIdSet]);
     const railOpenIds = useMemo(() => new Set([...openIdSet, ...paneOfRow.keys()]), [openIdSet, paneOfRow]);
+    // Host shortcuts (Cmd+D, Cmd+Shift+D, new browser tab): split the focused pane into an empty one
+    const activePaneId = workspace.tabs.find((t) => t.id === workspace.activeTabId)?.activeSessionId ?? null;
+    const commandState = useRef({ activePaneId, active, workspaceActions, onOpenView });
+    commandState.current = { activePaneId, active, workspaceActions, onOpenView };
+    useEffect(() => registerWorkspaceCommands((command) => {
+        const { activePaneId: paneId, active: shown, workspaceActions: ws, onOpenView: open, } = commandState.current;
+        if (command.type === 'browser-tab')
+            ws.openBrowserTab();
+        else if (command.view)
+            ws.splitView(command.view, command.zone);
+        else
+            ws.splitEmpty(paneId, command.zone);
+        if (!shown)
+            open();
+        // the new pane takes the keyboard (its picker field or address bar focuses itself)
+        moveFocus('terminal');
+    }), [moveFocus]);
+    const pickSplit = useCallback((emptyId, choice) => {
+        if (choice.kind === 'session')
+            workspaceActions.fillEmpty(emptyId, paneOfRow.get(choice.id) ?? choice.id);
+        else if (choice.kind === 'view')
+            workspaceActions.fillView(emptyId, choice.key);
+        else if (choice.kind === 'browser')
+            workspaceActions.fillBrowser(emptyId);
+        else {
+            splitTargetRef.current = emptyId;
+            openComposer('agent', choice.cwd);
+        }
+    }, [workspaceActions, paneOfRow, openComposer]);
+    // Sessions the empty split lists: the rail's attachable rows (a finished turn still has its PTY)
+    const pickerSessions = useMemo(() => listedSessions.filter((s) => s.displayState !== 'stopped'), [listedSessions]);
     // Single click on an already attached agent: switch to its tab/pane and put the cursor in the terminal
     const focusOpen = useCallback((id) => {
         attach(paneOfRow.get(id) ?? id);
@@ -1524,7 +1566,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                 paletteOpen ||
                 confirmingStop !== null ||
                 panel !== null;
-            if (modalOpen)
+            if (modalOpen || inModalDialog(e.target))
                 return;
             if (isNewTaskKey(e)) {
                 e.preventDefault();
@@ -2362,20 +2404,24 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                                                 ? 'text-red-300'
                                                 : hint?.tone === 'success'
                                                     ? 'text-emerald-300'
-                                                    : 'text-gray-200'}`, children: hint?.text || t.dispatching })) })] }), _jsx("div", { className: active ? 'hidden' : 'flex-1 min-w-0 min-h-0 relative', children: _jsx(PullRequestsDataContext.Provider, { value: pullsData, children: _jsx(RailOutletContext.Provider, { value: outletShown ? outlet : null, children: children }) }) }), _jsxs("div", { className: `flex-1 min-w-0 min-h-0 ${active ? (narrowWorkspace ? 'flex flex-col' : 'hidden md:flex') : 'hidden'} md:flex-row overflow-hidden`, children: [_jsxs("button", { type: "button", onClick: () => setNarrowWorkspace(false), className: "md:hidden flex items-center gap-1.5 px-3 py-2 text-sm text-blue-300 border-b border-gray-800 shrink-0", children: [_jsx(ArrowLeft, { size: 16, "aria-hidden": true }), " Agents"] }), _jsx("div", { className: "flex-1 min-w-0 min-h-0", children: _jsx(AgentWorkspace, { rowActions: rowActions, sessions: allPanes, workspace: workspace, stripOutlet: tabsOutlet, 
-                                            // a tab picked in the title bar from another route brings the agents back
-                                            onActivateTab: (id) => {
-                                                workspaceActions.activateTab(id);
-                                                if (!active)
-                                                    onOpenView?.();
-                                            }, onFocusPane: workspaceActions.focusPane, onClosePane: closePane, onCloseTab: workspaceActions.closeTab, contexts: contexts, handoffResetTokens: settings.handoffResetTokens, chatSubmitKey: settings.chatSubmitKey, chatShowSteps: settings.chatShowSteps, threadTabs: settings.threadTabs, planInChat: settings.planInChat, backgroundInChat: settings.backgroundInChat, onToggleChatSteps: () => updateSettings({ chatShowSteps: !settings.chatShowSteps }), views: paneViews, onSetView: setPaneView, onMoveTab: workspaceActions.moveTab, onSplit: workspaceActions.split, onDetach: workspaceActions.detach, onOpenLink: workspaceActions.openBrowser, onSetLayout: workspaceActions.setLayout, onPeek: !peekAvailable ? undefined : (sid) => setPeekId(sid), focusZone: focusZone, renderPaneMeta: (pane) => {
-                                                // A harness pane started here is represented by the server row that
-                                                // claimed it (#195); a chat by itself (its context comes from the server)
-                                                const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
-                                                return (_jsx(SessionLinks, { session: withBranchPullRequests(x, contexts[x.id]), ctx: contexts[x.id], servers: (servers.get(x.id) || []).filter((srv) => srv.running), issueKeys: issuesByAgent?.get(x.id) || [], onOpenIssue: renderIssueModal ? setIssueModalKey : undefined, onOpenPr: setPrModal }));
-                                            }, renderPaneActions: host.renderPaneActions &&
-                                                ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact })), reveal: reveal, closePaneView: host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane))), renderPaneView: host.renderPaneView &&
-                                                ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status })) }) }), peekSession && (_jsx("div", { className: "w-[400px] xl:w-[460px] shrink-0 min-h-0", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) }))] })] })] }), peekSession && (_jsx("div", { className: "md:hidden fixed inset-0 z-40 bg-gray-950", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) })), mainAgentOpen && (_jsx(MainAgentDialog, { session: sessions.find((s) => s.kind === 'background' &&
+                                                    : 'text-gray-200'}`, children: hint?.text || t.dispatching })) })] }), _jsx("div", { className: active ? 'hidden' : 'flex-1 min-w-0 min-h-0 relative', children: _jsx(PullRequestsDataContext.Provider, { value: pullsData, children: _jsx(RailOutletContext.Provider, { value: outletShown ? outlet : null, children: children }) }) }), _jsxs("div", { className: `flex-1 min-w-0 min-h-0 ${active ? (narrowWorkspace ? 'flex flex-col' : 'hidden md:flex') : 'hidden'} md:flex-row overflow-hidden`, children: [_jsxs("button", { type: "button", onClick: () => setNarrowWorkspace(false), className: "md:hidden flex items-center gap-1.5 px-3 py-2 text-sm text-blue-300 border-b border-gray-800 shrink-0", children: [_jsx(ArrowLeft, { size: 16, "aria-hidden": true }), " Agents"] }), _jsx("div", { className: "flex-1 min-w-0 min-h-0", children: _jsx(PullRequestsDataContext.Provider, { value: pullsData, children: _jsx(AgentWorkspace, { rowActions: rowActions, sessions: allPanes, workspace: workspace, stripOutlet: tabsOutlet, 
+                                                // a tab picked in the title bar from another route brings the agents back
+                                                onActivateTab: (id) => {
+                                                    workspaceActions.activateTab(id);
+                                                    if (!active)
+                                                        onOpenView?.();
+                                                }, onFocusPane: workspaceActions.focusPane, onClosePane: closePane, onCloseTab: workspaceActions.closeTab, contexts: contexts, handoffResetTokens: settings.handoffResetTokens, chatSubmitKey: settings.chatSubmitKey, chatShowSteps: settings.chatShowSteps, threadTabs: settings.threadTabs, planInChat: settings.planInChat, backgroundInChat: settings.backgroundInChat, onToggleChatSteps: () => updateSettings({ chatShowSteps: !settings.chatShowSteps }), views: paneViews, onSetView: setPaneView, onMoveTab: workspaceActions.moveTab, onSplit: workspaceActions.split, onDetach: workspaceActions.detach, onOpenLink: workspaceActions.openBrowser, onPickSplit: pickSplit, pickerSessions: pickerSessions, canSpawn: canSpawn, onNewBrowserTab: () => {
+                                                    workspaceActions.openBrowserTab();
+                                                    if (!active)
+                                                        onOpenView();
+                                                }, locations: browserLocations, onBrowserLocation: workspaceActions.setLocation, onSetLayout: workspaceActions.setLayout, onPeek: !peekAvailable ? undefined : (sid) => setPeekId(sid), focusZone: focusZone, renderPaneMeta: (pane) => {
+                                                    // A harness pane started here is represented by the server row that
+                                                    // claimed it (#195); a chat by itself (its context comes from the server)
+                                                    const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
+                                                    return (_jsx(SessionLinks, { session: withBranchPullRequests(x, contexts[x.id]), ctx: contexts[x.id], servers: (servers.get(x.id) || []).filter((srv) => srv.running), issueKeys: issuesByAgent?.get(x.id) || [], onOpenIssue: renderIssueModal ? setIssueModalKey : undefined, onOpenPr: setPrModal }));
+                                                }, renderPaneActions: host.renderPaneActions &&
+                                                    ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact })), reveal: reveal, closePaneView: host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane))), renderPaneView: host.renderPaneView &&
+                                                    ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status })) }) }) }), peekSession && (_jsx("div", { className: "w-[400px] xl:w-[460px] shrink-0 min-h-0", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) }))] })] })] }), peekSession && (_jsx("div", { className: "md:hidden fixed inset-0 z-40 bg-gray-950", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) })), mainAgentOpen && (_jsx(MainAgentDialog, { session: sessions.find((s) => s.kind === 'background' &&
                     s.name === settings.mainAgent.name &&
                     !sessions.some((o) => o.kind === 'background' && o.name === s.name && o.startedAt > s.startedAt)), config: settings.mainAgent, onConfig: (mainAgent) => updateSettings({ mainAgent }), onClose: () => setMainAgentOpen(false), onAttach: (session) => {
                     setMainAgentOpen(false);
@@ -2403,7 +2449,10 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                         openComposer(kind);
                     },
                     onClose: () => setIssueDialog(null),
-                }), _jsx(AgentSettingsPanel, { open: showSettings, onClose: () => setShowSettings(false), settings: settings, onUpdate: updateSettings, userSettings: userSettings, daemon: daemon, repos: directoryChoices, capabilities: capabilities, onRefresh: refresh }), _jsx(TaskComposerModal, { open: composerOpen, onClose: () => setComposerOpen(false), value: input, onChange: setInput, onSubmit: handleSubmit, onOpenEditor: () => setEditorOpen(true), onPickDirectory: () => setPickDirOpen(true), targetCwd: composerCwd, variant: composerMode, onKindChange: (kind) => {
+                }), _jsx(AgentSettingsPanel, { open: showSettings, onClose: () => setShowSettings(false), settings: settings, onUpdate: updateSettings, userSettings: userSettings, daemon: daemon, repos: directoryChoices, capabilities: capabilities, onRefresh: refresh }), _jsx(TaskComposerModal, { open: composerOpen, onClose: () => {
+                    splitTargetRef.current = null;
+                    setComposerOpen(false);
+                }, value: input, onChange: setInput, onSubmit: handleSubmit, onOpenEditor: () => setEditorOpen(true), onPickDirectory: () => setPickDirOpen(true), targetCwd: composerCwd, variant: composerMode, onKindChange: (kind) => {
                     // Switching tabs keeps directory, harness and model as they are
                     if (kind !== 'issue')
                         return setComposerMode(kind);

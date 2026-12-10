@@ -41,12 +41,28 @@ export interface PaletteCommand {
 /** Built-in browser pane (Orkumo: the Coding view's preview, an Electron BrowserView) */
 export interface BrowserPaneProps {
     url: string;
+    /** The workspace pane id: the same across a remount (split, move), so a native view can keep its page */
+    paneId?: string;
     onClose: () => void;
     closeLabel: string;
     /** Spread on the browser's toolbar, which doubles as the pane's drag handle */
     dragHandleProps?: HTMLAttributes<HTMLDivElement>;
     /** Extra toolbar buttons */
     actions?: ReactNode;
+    /** The page moved (link, back, typed address): the workspace keeps it for title and reload */
+    onUrlChange?: (url: string) => void;
+    /** Put the caret in the address field (a new, empty browser tab) */
+    autoFocusAddress?: boolean;
+    /** The page took the focus where no DOM event reaches the pane (a native view): make it active */
+    onActivate?: () => void;
+}
+/** A host view that can fill a pane (split picker "Views"; pane ids `view:<n>:<key>`) */
+export interface HostView {
+    key: string;
+    label: string;
+    icon?: ReactNode;
+    /** Extra words the picker's search matches */
+    keywords?: string;
 }
 /** Board issues of the listed agents (Orkumo: its board, `deriveAgentLinks`, workflow provider) */
 export interface AgentIssues {
@@ -166,6 +182,16 @@ export interface AgentsHost {
     onQuickPrompt?: (listener: (text: string) => void) => () => void;
     /** The quick window hands over its agent pane `paneId`: opened here once listed */
     onQuickChat?: (listener: (paneId: string) => void) => () => void;
+    /**
+     * Views the empty split offers (Board, Issues, Code, module modes …) and their renderer; without
+     * `renderView` the picker lists no views. `visible`: the pane's tab is shown (poll only then).
+     */
+    views?: HostView[];
+    renderView?: (props: {
+        view: string;
+        paneId: string;
+        visible: boolean;
+    }) => ReactNode;
     /** Built-in browser pane; without it links open in the system browser */
     renderBrowser?: (props: BrowserPaneProps) => ReactNode;
     /** xterm options (theme, font) of the host; without them the `--agents-*` CSS variables apply */

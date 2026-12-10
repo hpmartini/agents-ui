@@ -1,0 +1,22 @@
+/**
+ * Commands the host sends to the agents view's workspace from its own shortcuts (Orkumo:
+ * configurable split and browser-tab keys, also forwarded from the native browser view).
+ * The mounted view registers the one handler; without it a command reports `false`.
+ */
+export type WorkspaceCommand = 
+/** Split the focused pane (`view`: the host shows that view outside the tabs, split it instead) */
+{
+    type: 'split';
+    zone: 'right' | 'bottom';
+    view?: string;
+}
+/** A new tab with an empty browser pane */
+ | {
+    type: 'browser-tab';
+};
+type Handler = (command: WorkspaceCommand) => void;
+/** Called by the agents view; returns the unregister function */
+export declare function registerWorkspaceCommands(next: Handler): () => void;
+/** Runs `command` in the mounted agents view; false when none is mounted */
+export declare function runWorkspaceCommand(command: WorkspaceCommand): boolean;
+export {};

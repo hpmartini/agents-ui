@@ -14,6 +14,13 @@ import {
   pruneMissing,
   setTabLayout,
   splitInto,
+  splitEmpty,
+  splitView,
+  openEmptyTab,
+  openBrowserTab,
+  fillEmpty,
+  newViewPaneId,
+  newBrowserPaneId,
   type Workspace,
 } from '../utils/agentWorkspace';
 
@@ -21,6 +28,8 @@ export const STORAGE_KEY = 'devOrbitAgentWorkspace.v2';
 /** Pre-tabs/panes shape `{openIds, activeId}`; read once as a migration source */
 export const LEGACY_STORAGE_KEY = 'devOrbitAgentWorkspace';
 export const VIEWS_STORAGE_KEY = 'devOrbitPaneViews';
+/** Last page of each browser pane (its id keeps the first url; typing an address must not remount it) */
+export const LOCATIONS_STORAGE_KEY = 'devOrbitBrowserLocations';
 
 /** How an agent pane shows its one process: the terminal itself, or the UI view of its transcript */
 export type PaneView = 'terminal' | 'chat';
@@ -45,6 +54,20 @@ function loadViews(): Record<string, PaneView> {
   }
 }
 
+function loadLocations(): Record<string, string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LOCATIONS_STORAGE_KEY) ?? '{}');
+    return Object.fromEntries(
+      Object.entries(raw ?? {}).filter(
+        (entry): entry is [string, string] =>
+          typeof entry[1] === 'string' && /^https?:\/\//i.test(entry[1])
+      )
+    );
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Attached agent sessions as tabs of panes, persisted in localStorage.
  * All actions are stable callbacks over the pure reducers in utils/agentWorkspace.
@@ -53,6 +76,7 @@ export function useAgentWorkspace() {
   const [workspace, setWorkspace] = useState(load);
   /** Panes shown in the UI view; every other pane shows its terminal */
   const [views, setViews] = useState(loadViews);
+  const [locations, setLocations] = useState(loadLocations);
 
   useEffect(() => {
     try {
@@ -74,6 +98,24 @@ export function useAgentWorkspace() {
         apply((ws) => splitInto(ws, id, targetId, zone)),
       openBrowser: (fromId: string, url: string) => apply((ws) => openBrowser(ws, fromId, url)),
       openShell: (cwd: string) => apply((ws) => openShell(ws, cwd)),
+      /** Cmd+D / Cmd+Shift+D on pane `id`; without it (or unknown) a tab with an empty pane */
+      splitEmpty: (id: string | null, zone: 'right' | 'bottom') =>
+        apply((ws) => {
+          const next = id ? splitEmpty(ws, id, zone) : ws;
+          return next === ws ? openEmptyTab(ws) : next;
+        }),
+      splitView: (key: string, zone: 'right' | 'bottom') => apply((ws) => splitView(ws, key, zone)),
+      openBrowserTab: () => apply(openBrowserTab),
+      /** The empty split `emptyId` becomes `paneId` (moved here if open elsewhere) */
+      fillEmpty: (emptyId: string, paneId: string) => apply((ws) => fillEmpty(ws, emptyId, paneId)),
+      fillView: (emptyId: string, key: string) =>
+        apply((ws) => fillEmpty(ws, emptyId, newViewPaneId(ws, key))),
+      fillBrowser: (emptyId: string) => apply((ws) => fillEmpty(ws, emptyId, newBrowserPaneId(ws))),
+      /** A browser pane moved to `url` (http(s) only) */
+      setLocation: (id: string, url: string) =>
+        setLocations((prev) =>
+          prev[id] === url || !/^https?:\/\//i.test(url) ? prev : { ...prev, [id]: url }
+        ),
       detach: (id: string) => apply((ws) => detachSession(ws, id)),
       moveTab: (tabId: string, targetId: string, position: 'before' | 'after') =>
         apply((ws) => moveTab(ws, tabId, targetId, position)),
@@ -104,6 +146,21 @@ export function useAgentWorkspace() {
   }, [openIds]);
 
   useEffect(() => {
+    setLocations((prev) => {
+      const kept = Object.entries(prev).filter(([id]) => openIds.has(id));
+      return kept.length === Object.keys(prev).length ? prev : Object.fromEntries(kept);
+    });
+  }, [openIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LOCATIONS_STORAGE_KEY, JSON.stringify(locations));
+    } catch {
+      // storage unavailable: browser panes reopen at their first page
+    }
+  }, [locations]);
+
+  useEffect(() => {
     try {
       localStorage.setItem(VIEWS_STORAGE_KEY, JSON.stringify(views));
     } catch {
@@ -111,5 +168,5 @@ export function useAgentWorkspace() {
     }
   }, [views]);
 
-  return { workspace, openIds, views, ...actions };
+  return { workspace, openIds, views, locations, ...actions };
 }

@@ -14,6 +14,7 @@ export {
   type AgentIssues,
   type AgentsHost,
   type BrowserPaneProps,
+  type HostView,
   type IssueCreateProps,
   type IssueDraft,
   type Notifier,
@@ -31,6 +32,11 @@ export {
 } from './transports/mock';
 export { DEFAULT_TERMINAL_FONT, refreshTerminalTheme } from './components/AgentsView/AgentTerminal';
 export { configureLinks, type LinkPlatform } from './utils/links';
+export {
+  registerWorkspaceCommands,
+  runWorkspaceCommand,
+  type WorkspaceCommand,
+} from './utils/workspaceCommands';
 export { ResizeHandle, clampWidth, useStoredWidth, type ResizeHandleProps } from './ResizeHandle';
 export type {
   AgentDisplayState,
