@@ -1,11 +1,4 @@
-import React, {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { tabSessionLabel } from '../../utils/sessionCopies';
 import { Group, Panel, Separator, type Layout } from 'react-resizable-panels';
@@ -443,7 +436,8 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   paneIds.current = workspace.tabs.flatMap((t) => t.panes);
   // panes whose UI view was shown (it stays mounted under the terminal view); a closed pane's goes
   const chatShown = useRef(new Set<string>());
-  for (const id of chatShown.current) if (!paneIds.current.includes(id)) chatShown.current.delete(id);
+  for (const id of chatShown.current)
+    if (!paneIds.current.includes(id)) chatShown.current.delete(id);
   const openPanes = paneIds.current.join('|');
   useEffect(() => prunePaneMemory(openPanes.split('|')), [openPanes]);
   useEffect(() => {

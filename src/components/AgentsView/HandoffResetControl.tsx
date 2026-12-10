@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Loader2, RotateCcw, X } from 'lucide-react';
 import { useTransport } from '../../host';
 import { useLabels } from '../../labels';

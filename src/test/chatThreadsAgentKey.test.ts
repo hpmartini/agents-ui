@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { groupAnswers } from '../utils/chatEvents';
 import { agentKey, threadOf, threadTag, type ChatThread } from '../utils/chatThreads';
 
 const T0 = Date.parse('2026-11-24T09:00:00Z');

@@ -223,6 +223,7 @@ const move = (from, to) => (to > from ? DOWN : UP).repeat(Math.abs(to - from));
 const oneLine = (text) => text
     .replace(/\s*[\r\n]+\s*/g, ' ')
     .replace(/\t/g, ' ')
+    // eslint-disable-next-line no-control-regex -- control characters are what this strips
     .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
     .trim();
 /**

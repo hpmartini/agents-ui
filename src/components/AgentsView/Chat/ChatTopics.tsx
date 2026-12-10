@@ -146,7 +146,9 @@ export const TopicChip: React.FC<{ itemKey: string }> = ({ itemKey }) => {
           if (at) return close();
           const r = e.currentTarget.getBoundingClientRect();
           const h = 40 + 32 * (targets.length + 2);
-          setAt(clampMenuPosition(r.right - MENU_W, r.bottom + 4, MENU_W, h, innerWidth, innerHeight));
+          setAt(
+            clampMenuPosition(r.right - MENU_W, r.bottom + 4, MENU_W, h, innerWidth, innerHeight)
+          );
         }}
         className={`${chipBtn} ${tone}`}
       >
@@ -166,7 +168,9 @@ export const TopicChip: React.FC<{ itemKey: string }> = ({ itemKey }) => {
             void run(() =>
               assign(
                 key,
-                'thread' in entry.suggest! ? entry.suggest.thread : { name: entry.suggest!.newTopic.name }
+                'thread' in entry.suggest!
+                  ? entry.suggest.thread
+                  : { name: entry.suggest!.newTopic.name }
               )
             )
           }
@@ -193,7 +197,13 @@ export const TopicChip: React.FC<{ itemKey: string }> = ({ itemKey }) => {
           >
             <div className="px-3 pb-1 pt-0.5 text-[11px] text-gray-400">{t.topicMenu}</div>
             {entry.thread !== 'main' && (
-              <button role="menuitem" type="button" tabIndex={-1} onClick={() => move('main')} className={item}>
+              <button
+                role="menuitem"
+                type="button"
+                tabIndex={-1}
+                onClick={() => move('main')}
+                className={item}
+              >
                 {t.topicMain}
               </button>
             )}
@@ -336,7 +346,12 @@ export const TopicStepNote: React.FC = () => {
           {t.topicUndo}
         </button>
       )}
-      <button type="button" aria-label={t.close} onClick={clearStep} className={`${chipBtn} text-gray-400`}>
+      <button
+        type="button"
+        aria-label={t.close}
+        onClick={clearStep}
+        className={`${chipBtn} text-gray-400`}
+      >
         <X size={11} aria-hidden />
       </button>
       {failure && (

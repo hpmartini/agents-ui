@@ -658,7 +658,8 @@ export const terminalEn: TerminalLabels = {
   undoTidyTitle: 'Restore the threads as they were before the last tidy-up',
   topicPending: 'Assigning topic…',
   topicUnassigned: 'Not assigned',
-  topicUnassignedTitle: 'The topic model did not answer, so the message stayed here. Pick its topic.',
+  topicUnassignedTitle:
+    'The topic model did not answer, so the message stayed here. Pick its topic.',
   topicMain: 'Main chat',
   topicChip: (name) => `Topic: ${name}. Change topic`,
   topicSuggested: (name) => `Suggested: ${name}`,
@@ -673,7 +674,11 @@ export const terminalEn: TerminalLabels = {
   topicMerge: 'Merge',
   topicDismiss: 'Ignore',
   topicStepDone: (kind, name) =>
-    kind === 'merge' ? `Merged into ${name}` : kind === 'split' ? `Split off to ${name}` : `Moved to ${name}`,
+    kind === 'merge'
+      ? `Merged into ${name}`
+      : kind === 'split'
+        ? `Split off to ${name}`
+        : `Moved to ${name}`,
   topicUndo: 'Undo',
   topicFailed: (reason) => `Topic change failed: ${reason}`,
   topicMailFrom: (type, from) => `Postfach · ${type} from ${from}`,
@@ -1093,7 +1098,8 @@ export const terminalDe: TerminalLabels = {
   undoTidyTitle: 'Threads wiederherstellen wie vor dem letzten Aufräumen',
   topicPending: 'Ordnet Thema zu…',
   topicUnassigned: 'Nicht zugeordnet',
-  topicUnassignedTitle: 'Das Themen-Modell hat nicht geantwortet, die Nachricht blieb hier. Thema wählen.',
+  topicUnassignedTitle:
+    'Das Themen-Modell hat nicht geantwortet, die Nachricht blieb hier. Thema wählen.',
   topicMain: 'Hauptchat',
   topicChip: (name) => `Thema: ${name}. Thema ändern`,
   topicSuggested: (name) => `Vorschlag: ${name}`,

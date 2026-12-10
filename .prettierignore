@@ -1,0 +1,39 @@
+# Build-Ausgabe (tsc/tailwind), Lockfile und Doku sind kein handgeschriebener Code
+dist/
+demo/dist/
+bun.lock
+*.md
+docs/
+
+# Bestand, der vor dem Prettier-Check entstand und nicht Prettier-formatiert ist.
+# Nicht massenhaft umformatiert (laufende PRs würden kollidieren); eine Datei verlässt
+# diese Liste, sobald sie mit `bunx prettier --write <datei>` formatiert wird.
+demo/main.tsx
+src/components/AgentsView/Chat/ChatMarkdown.tsx
+src/components/AgentsView/Chat/QuestionCard.tsx
+src/labels/panels.ts
+src/test/agentMessage.test.tsx
+src/test/AgentSettingsPanel.test.tsx
+src/test/chatActivityPills.test.tsx
+src/test/chatActivityR1.test.tsx
+src/test/chatAnswerEmpty.test.tsx
+src/test/chatPaneR2.test.tsx
+src/test/chatThreadsHeld.test.ts
+src/test/chatThreadsNeed.test.ts
+src/test/chatThreadsPeerAnswer.test.ts
+src/test/chatThreadsR1.test.ts
+src/test/chatThreadsR2.test.ts
+src/test/chatThreadsTabs.test.ts
+src/test/Choice.test.tsx
+src/test/composerStartCwd.test.ts
+src/test/GroupingPicker.test.tsx
+src/test/ompAskForm.test.ts
+src/test/PeekPanel.test.tsx
+src/test/QuestionCard.test.tsx
+src/test/railGrouping.test.ts
+src/test/railStatusLine.test.ts
+src/test/screenPrompt.test.ts
+src/test/sidePanel.test.tsx
+src/test/threadOriginR2.test.tsx
+src/utils/agentDialog.ts
+src/utils/chatThreads.ts

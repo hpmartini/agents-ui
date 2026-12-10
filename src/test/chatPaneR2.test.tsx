@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { ChatPane } from '../components/AgentsView/Chat/ChatPane';
 import { threadTag, type ChatThread, type ChatThreadOverrides } from '../utils/chatThreads';
 import type { ChatHandlers, ChatThreadList } from '../transport';

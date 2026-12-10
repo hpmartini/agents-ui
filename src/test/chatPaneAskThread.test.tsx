@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, waitFor, within } from '@testing-library/react';
 import { ChatPane } from '../components/AgentsView/Chat/ChatPane';
 import { parseAgentDialog, dialogKeys } from '../utils/agentDialog';
 import { threadTag, type ChatThread } from '../utils/chatThreads';

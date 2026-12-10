@@ -91,7 +91,8 @@ export const PullRequestsPage = ({ searchParams: params, setSearchParams: setPar
     const t = useLabels().shell;
     const [openUrl, setOpenUrl] = useState(null);
     // A built-in browser that frames any site (Orkumo's Electron BrowserView)
-    const canEmbed = getEmbedsAnySite() && !!useHost().renderBrowser;
+    const host = useHost();
+    const canEmbed = getEmbedsAnySite() && !!host.renderBrowser;
     const viewRef = useRef(null);
     const searchRef = useRef(null);
     const query = useMemo(() => parsePullQuery(params), [params]);
