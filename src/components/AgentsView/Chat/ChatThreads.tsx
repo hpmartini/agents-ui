@@ -142,10 +142,13 @@ export function useChatThreads(session: string | null | undefined, active = fals
     // an undo answered after a tab switch belongs to the session before
     if (current.current === session) keep(l);
   }, [undoApi, session, keep]);
-  // topic steps: the list after the step replaces ours; the step is what "Undo" takes back
-  const [step, setStep] = useState<ChatTopicStep | null>(null);
-  useEffect(() => setStep(null), [session]);
-  const clearStep = useCallback(() => setStep(null), []);
+  // topic steps: the list after the step replaces ours; the host's last step is what "Undo"
+  // takes back (after a reload too); closing the note hides only that step
+  const [hiddenStep, setHiddenStep] = useState<string | null>(null);
+  useEffect(() => setHiddenStep(null), [session]);
+  const lastOp = list?.topics?.lastOp ?? null;
+  const step: ChatTopicStep | null = lastOp && lastOp.id !== hiddenStep ? lastOp : null;
+  const clearStep = useCallback(() => setHiddenStep(lastOp?.id ?? null), [lastOp]);
   const assignApi = api?.assignTopic;
   const suggestionApi = api?.topicSuggestion;
   const undoStepApi = api?.undoTopicStep;
@@ -154,9 +157,8 @@ export function useChatThreads(session: string | null | undefined, active = fals
       if (!session) return;
       const r = await run(session);
       if (current.current !== session) return;
-      const { op, ...l } = r;
+      const { op: _op, ...l } = r;
       keep(l);
-      setStep(op ?? null);
     },
     [session, keep]
   );
@@ -170,10 +172,7 @@ export function useChatThreads(session: string | null | undefined, active = fals
     [suggestionApi, topicStep]
   );
   const undoStep = useCallback(
-    async (id: string) => {
-      await topicStep((s) => undoStepApi!(s, id));
-      setStep(null);
-    },
+    (id: string) => topicStep((s) => undoStepApi!(s, id)),
     [undoStepApi, topicStep]
   );
   // only a known orchestrator chat gets the tabs: other panes never flash them while loading
@@ -196,7 +195,7 @@ export function useChatThreads(session: string | null | undefined, active = fals
     topics: assignApi && list?.topics ? list.topics : undefined,
     assignTopic: assignApi ? assignTopic : undefined,
     answerSuggestion: suggestionApi ? answerSuggestion : undefined,
-    /** The last topic step of this pane (until undone, replaced or dismissed) */
+    /** The host's last topic step (until undone, replaced or closed) */
     step,
     clearStep,
     undoStep: undoStepApi ? undoStep : undefined,

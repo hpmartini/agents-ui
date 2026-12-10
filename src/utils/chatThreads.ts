@@ -112,6 +112,8 @@ export interface ChatTopics {
   /** By entry key (`entryKey`) */
   entries: Record<string, ChatTopicEntry>;
   suggestions: ChatTopicSuggestion[];
+  /** The last step one click takes back (after it: the step before); null: none */
+  lastOp?: ChatTopicStep | null;
 }
 
 /** A topic step the user took (assign, split, merge): what one click takes back */
