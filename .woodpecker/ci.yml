@@ -1,0 +1,45 @@
+# CI für agents-ui (Woodpecker wie Orkumo; GitHub Actions ist account-weit budgetgesperrt, hpmartini/DocBase#357).
+# Orkumo pinnt agents-ui per Tag samt eingechecktem dist/: deshalb prüft der letzte Schritt den Build-Abgleich.
+when:
+  - event: push
+  - event: pull_request
+
+# Nur Docker-Agents (der macOS-Agent kann keine Container).
+labels:
+  backend: docker
+
+steps:
+  - name: install
+    image: node:22-bookworm
+    commands:
+      - npm install -g bun@1.4.4
+      - bun install --frozen-lockfile
+
+  - name: typecheck
+    image: node:22-bookworm
+    commands:
+      - npm install -g bun@1.4.4
+      - bun run typecheck
+
+  # Die Prüfschritte laufen auch nach einem roten Vorgänger, damit jedes Ergebnis sichtbar ist.
+  - name: test
+    image: node:22-bookworm
+    when:
+      - status: [success, failure]
+    commands:
+      - npm install -g bun@1.4.4
+      - bun run test
+
+  - name: dist
+    image: node:22-bookworm
+    when:
+      - status: [success, failure]
+    commands:
+      - npm install -g bun@1.4.4
+      - git config --global --add safe.directory '*'
+      - bun run build
+      # Geänderte oder gelöschte Dateien in dist/ ...
+      - git diff --exit-code --stat dist
+      # ... und neue, nicht eingecheckte Build-Ausgaben.
+      - git status --porcelain dist > /tmp/dist-status
+      - if [ -s /tmp/dist-status ]; then cat /tmp/dist-status; echo "dist/ passt nicht zum Quellstand - bun run build ausfuehren und dist/ committen"; exit 1; fi
