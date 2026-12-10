@@ -9,8 +9,9 @@ import type { AgentTargets } from '../transport';
 export declare function transcriptIds(session: AgentSession): string[];
 /**
  * One rail row per agent: a session whose transcript an earlier session already holds moves into
- * that session's `copies`. Background jobs are the source before interactive processes, then the
- * older session wins.
+ * that session's `copies`. Background jobs are the source before interactive processes, a running
+ * session (live pid) before an ended one, then the older session wins: an ended job on the
+ * transcript must not hide the agent that runs it now.
  */
 export declare function collapseCopies(sessions: AgentSession[]): AgentSession[];
 /** Listed session that holds transcript `sessionId` (a running job or process), or null */

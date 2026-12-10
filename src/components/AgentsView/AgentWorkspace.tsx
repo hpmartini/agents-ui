@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { tabSessionLabel } from '../../utils/sessionCopies';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import {
@@ -34,6 +35,7 @@ import {
   insertPosition,
   stepIndices,
   hiddenTabIds,
+  stripScroll,
   tabTitle,
   type DropZone,
   type InsertPosition,
@@ -85,11 +87,11 @@ interface AgentWorkspaceProps {
   closePaneView?: (session: AgentSession) => void;
   /** The user asked to see the question of this pane: a click on its row or the N key */
   reveal?: { paneId: string; seq: number } | null;
-  /** Parked workspace of another context: terminals stay connected but never count as visible */
-  hidden?: boolean;
   /** UI views (#189): key that sends a message */
   chatSubmitKey?: ChatSubmitKey;
   chatShowSteps?: boolean;
+  /** `AgentViewSettings.threadTabs` */
+  threadTabs?: boolean;
   onToggleChatSteps?: () => void;
   /** Panes shown in the UI view; the rest show their terminal */
   views?: Record<string, PaneView>;
@@ -104,6 +106,8 @@ interface AgentWorkspaceProps {
   rowActions?: (session: AgentSession) => AgentRowAction[];
   /** Shown while no tab is open */
   emptyState?: React.ReactNode;
+  /** Host element for the tab strip (Orkumo's title bar); absent: the strip stands over the panes */
+  stripOutlet?: HTMLElement | null;
   /** What a tab of three or more panes counts ("3 chats"); agents by default */
   paneNoun?: string;
 }
@@ -301,14 +305,15 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   handoffResetTokens,
   chatSubmitKey = 'mod+enter',
   chatShowSteps = false,
+  threadTabs = false,
   onToggleChatSteps,
   views = {},
   onSetView,
   renderCustomPane,
   emptyState,
+  stripOutlet,
   paneNoun,
   rowActions,
-  hidden = false,
 }) => {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; position: InsertPosition } | null>(
@@ -348,6 +353,21 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
     ? workspace.activeTabId
     : (order[0] ?? null);
 
+  // Cmd+1 … Cmd+9: agent tab n in title bar order; capture phase so a focused terminal doesn't eat it
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const n = /^Digit([1-9])$/.exec(e.code)?.[1];
+      const id = n && order[Number(n) - 1];
+      if (!id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onActivateTab(id);
+    };
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
+  });
+
   const noTabs = tabs.length === 0;
   useEffect(() => {
     const el = bodyRef.current;
@@ -372,53 +392,52 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
     });
   }, [onOpenLink]);
 
-  // Overflowing strip: the wheel scrolls it sideways, a list on the right reaches every tab
+  // Overflowing strip (Priority+): tabs that don't fit whole are hidden and listed on the right;
+  // leading tabs give way only so far that the active tab is whole
   const [hiddenTabs, setHiddenTabs] = useState<string[]>([]);
-  const [overflow, setOverflow] = useState(false);
   const [tabListOpen, setTabListOpen] = useState(false);
+  const measureStrip = useRef<() => void>(() => {});
+  measureStrip.current = () => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const tabEls = [...strip.querySelectorAll<HTMLElement>('[data-tab-id]')].flatMap((el) =>
+      el.parentElement ? [{ id: el.dataset.tabId ?? '', box: el.parentElement }] : []
+    );
+    for (const { box } of tabEls) box.style.display = box.style.visibility = '';
+    const boxes = tabEls.map(({ id, box }) => ({
+      left: box.offsetLeft,
+      right: box.offsetLeft + box.offsetWidth,
+      active: id === activeTabId,
+    }));
+    // tabs before the start leave the layout; scrolling instead stops short at the strip's end
+    const start = stripScroll(boxes, strip.clientWidth);
+    tabEls.forEach(({ box }, i) => {
+      if (start > 0 && boxes[i].right <= start + 0.5) box.style.display = 'none';
+    });
+    const next = hiddenTabIds(
+      strip.getBoundingClientRect(),
+      tabEls.map(({ id, box }) => {
+        const r = box.getBoundingClientRect();
+        return { id, left: r.left, right: r.right };
+      })
+    );
+    // set here, not in render: a tab must be visible again before it takes focus
+    for (const { id, box } of tabEls) box.style.visibility = next.includes(id) ? 'hidden' : '';
+    setHiddenTabs((prev) => (prev.join('|') === next.join('|') ? prev : next));
+  };
   useEffect(() => {
     const strip = stripRef.current;
     if (!strip) return;
-    const measure = () => {
-      setOverflow(strip.scrollWidth > strip.clientWidth + 1);
-      const tabsEls = [...strip.querySelectorAll<HTMLElement>('[data-tab-id]')];
-      const next = hiddenTabIds(
-        strip.getBoundingClientRect(),
-        tabsEls.map((el) => {
-          const r = el.getBoundingClientRect();
-          return { id: el.dataset.tabId ?? '', left: r.left, right: r.right };
-        })
-      );
-      setHiddenTabs((prev) => (prev.join('|') === next.join('|') ? prev : next));
-    };
-    // React's onWheel is passive: preventDefault needs a native listener
-    const onWheel = (e: WheelEvent) => {
-      if (strip.scrollWidth <= strip.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      e.preventDefault();
-      strip.scrollLeft += e.deltaY;
-    };
-    measure();
-    strip.addEventListener('scroll', measure, { passive: true });
-    strip.addEventListener('wheel', onWheel, { passive: false });
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => measureStrip.current());
     observer.observe(strip);
-    return () => {
-      strip.removeEventListener('scroll', measure);
-      strip.removeEventListener('wheel', onWheel);
-      observer.disconnect();
-    };
-  }, [order.join('|'), noTabs]);
-
-  // Keep the active tab visible in an overflowing strip
-  useEffect(() => {
-    if (activeTabId) findTab(activeTabId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [activeTabId, order.length]);
-
-  // A keyboard move re-parents the DOM node, which drops focus
-  useEffect(() => {
+    return () => observer.disconnect();
+  }, [noTabs, stripOutlet]);
+  // a keyboard move re-parents the tab's DOM node, which drops focus
+  useLayoutEffect(() => {
+    measureStrip.current();
     if (refocusId.current) findTab(refocusId.current)?.focus();
     refocusId.current = null;
-  }, [order.join('|')]);
+  }, [activeTabId, order.join('|'), noTabs, stripOutlet]);
 
   const finishDrag = () => {
     setDrag(null);
@@ -576,6 +595,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
               focused={focused}
               submitKey={chatSubmitKey}
               showSteps={chatShowSteps}
+              threadTabs={threadTabs}
               onToggleSteps={() => onToggleChatSteps?.()}
               onFocus={() => onFocusPane(session.id)}
               onClose={() => onClosePane(session.id)}
@@ -658,298 +678,296 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
     finishDrag();
   };
 
-  return (
-    <div className="h-full flex flex-col min-h-0">
-      {/* Tab strip */}
-      <div className="flex items-center bg-gray-900 border-b border-gray-800 shrink-0 h-9">
-        <div
-          ref={stripRef}
-          role="tablist"
-          aria-label={t.attachedAgents}
-          className="flex-1 flex items-center overflow-x-auto scrollbar-hide h-full"
-        >
-          {tabs.map(({ tab, sessions: panes }) => {
-            const isActive = tab.id === activeTabId;
-            const lead = panes.find((s) => s.id === tab.activeSessionId) ?? panes[0];
-            const needsInput = panes.some((s) => s.displayState === 'needs-input');
-            const glyph = stateGlyph(
-              needsInput ? 'needs-input' : lead.displayState,
-              labels.shell.displayStates
-            );
-            const title = tabTitle(
-              panes.map((s) => s.name),
-              paneNoun
-            );
-            const indicator = dropTarget?.id === tab.id ? dropTarget.position : null;
-            return (
-              <div
-                key={tab.id}
-                {...dragProps({ kind: 'tab', id: tab.id, sessionId: tab.activeSessionId })}
-                onDragOver={(e) => {
-                  if (!isAgentDrag(e) || drag?.kind !== 'tab') return;
-                  e.preventDefault();
-                  setDropTarget({
-                    id: tab.id,
-                    position: insertPosition(e.currentTarget.getBoundingClientRect(), e.clientX),
-                  });
-                }}
-                onDragLeave={() => setDropTarget((t) => (t?.id === tab.id ? null : t))}
-                onDrop={(e) => {
-                  if (drag?.kind !== 'tab') return;
-                  e.preventDefault();
-                  dropOnTab(tab.id, indicator ?? 'before');
-                }}
-                onMouseDown={(e) => {
-                  if (e.button === 1) {
-                    e.preventDefault();
-                    onCloseTab(tab.id);
-                  }
-                }}
-                className={`group relative flex items-center pl-2.5 pr-1 h-full min-w-[120px] max-w-[220px] border-r border-gray-800 shrink-0 text-xs transition-colors ${
-                  isActive
-                    ? 'bg-gray-800 text-white'
-                    : 'text-gray-400 hover:bg-gray-850 hover:text-gray-200'
-                } ${drag?.kind === 'tab' && drag.id === tab.id ? 'opacity-40' : ''}`}
-                title={panes.map((s) => t.tabPaneTitle(s.name, s.cwd, s.sessionId)).join('\n')}
-              >
-                {isActive && <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-500" />}
-                {indicator && (
-                  <div
-                    className={`absolute inset-y-1 w-0.5 rounded bg-blue-400 pointer-events-none ${
-                      indicator === 'before' ? 'left-0' : 'right-0'
-                    }`}
-                  />
-                )}
-                <button
-                  type="button"
-                  role="tab"
-                  id={`agent-tab-${tab.id}`}
-                  data-tab-id={tab.id}
-                  aria-selected={isActive}
-                  aria-controls={`agent-tabpanel-${tab.id}`}
-                  aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
-                  aria-label={t.tabAria(title, glyph.label, panes.length, needsInput)}
-                  tabIndex={isActive ? 0 : -1}
-                  onClick={() => onActivateTab(tab.id)}
-                  onKeyDown={(e) => {
-                    if (
-                      e.altKey &&
-                      e.shiftKey &&
-                      (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
-                    ) {
-                      e.preventDefault();
-                      const delta = e.key === 'ArrowLeft' ? -1 : 1;
-                      const step = stepIndices(order, tab.id, delta);
-                      if (step) {
-                        refocusId.current = tab.id;
-                        onMoveTab(tab.id, order[step.to], delta < 0 ? 'before' : 'after');
-                        setAnnouncement(t.tabMoved(title, step.to + 1, order.length));
-                      }
-                      return;
-                    }
-                    const at = order.indexOf(tab.id);
-                    const next =
-                      e.key === 'ArrowLeft'
-                        ? at - 1
-                        : e.key === 'ArrowRight'
-                          ? at + 1
-                          : e.key === 'Home'
-                            ? 0
-                            : e.key === 'End'
-                              ? order.length - 1
-                              : -1;
-                    if (next >= 0 && next < order.length && !e.altKey) {
-                      e.preventDefault();
-                      onActivateTab(order[next]);
-                      findTab(order[next])?.focus();
-                    }
-                  }}
-                  className={`flex items-center gap-1.5 flex-1 min-w-0 h-full text-left ${focusRing}`}
-                >
-                  {shellCwd(lead.id) !== null ? (
-                    <SquareTerminal
-                      size={12}
-                      className="text-gray-400 shrink-0"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <span
-                      className={`${glyph.className} ${glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}`}
-                      aria-hidden="true"
-                    >
-                      <glyph.Icon size={11} aria-hidden="true" />
-                    </span>
-                  )}
-                  {/* the name keeps its room; the session id gives way first */}
-                  <span className="min-w-0 flex-[1_1_auto] truncate">{title}</span>
-                  {/* a browser pane's id is its url, which the title already shows */}
-                  {browserUrl(lead.id) === null && tabSessionLabel(lead) && (
-                    <span
-                      className="min-w-0 shrink-[4] truncate font-mono text-[10px] text-gray-500"
-                      data-testid="tab-session-id"
-                    >
-                      {tabSessionLabel(lead)}
-                    </span>
-                  )}
-                  {panes.length > 1 && (
-                    <span
-                      className="px-1 rounded bg-gray-700 text-[10px] leading-4 text-gray-300 shrink-0"
-                      aria-hidden="true"
-                    >
-                      {panes.length}
-                    </span>
-                  )}
-                  {needsInput && (
-                    <span
-                      className="w-2 h-2 rounded-full bg-yellow-400 shrink-0"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-                <span
-                  className={`flex items-center shrink-0 ${
-                    isActive ? '' : 'opacity-0'
-                  } group-hover:opacity-100 group-focus-within:opacity-100`}
-                >
-                  {isActive && panes.length === 1 && tabs.length > 1 && (
-                    <span className="hidden group-hover:flex group-focus-within:flex items-center">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          splitOut(tab.id, 'right');
-                        }}
-                        className={`p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-700 ${focusRing}`}
-                        title={t.splitRightTitle}
-                        aria-label={t.splitRight(title)}
-                      >
-                        <Columns2 size={12} />
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          splitOut(tab.id, 'bottom');
-                        }}
-                        className={`p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-700 ${focusRing}`}
-                        title={t.splitDownTitle}
-                        aria-label={t.splitDown(title)}
-                      >
-                        <Rows2 size={12} />
-                      </button>
-                    </span>
-                  )}
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onCloseTab(tab.id);
-                    }}
-                    className={`p-1.5 rounded hover:bg-gray-700 text-gray-400 hover:text-white ${focusRing}`}
-                    aria-label={t.closeNamed(title)}
-                    title={t.close}
-                  >
-                    <X size={12} />
-                  </button>
-                </span>
-              </div>
-            );
-          })}
-          {/* Empty strip: a tab dropped here moves to the end, a pane gets its own tab */}
-          <div
-            className={`flex-1 min-w-8 h-full ${endHot ? 'bg-blue-500/20' : ''}`}
-            onDragOver={(e) => {
-              if (!isAgentDrag(e) || !drag) return;
-              e.preventDefault();
-              if (drag.kind === 'tab')
-                setDropTarget({ id: order[order.length - 1], position: 'after' });
-              else setEndHot(true);
-            }}
-            onDragLeave={() => {
-              setDropTarget(null);
-              setEndHot(false);
-            }}
-            onDrop={(e) => {
-              if (!drag) return;
-              e.preventDefault();
-              if (drag.kind === 'pane') onDetach(drag.sessionId);
-              dropOnTab(order[order.length - 1], 'after');
-            }}
-          />
-        </div>
-        {overflow && (
-          <div className="relative shrink-0 h-full border-l border-gray-800">
-            <button
-              type="button"
-              data-popover-trigger
-              aria-expanded={tabListOpen}
-              aria-haspopup="menu"
-              onClick={() => setTabListOpen((o) => !o)}
-              className={`flex items-center gap-1 h-full px-2 text-xs text-gray-300 hover:bg-gray-800 hover:text-white ${focusRing}`}
-              title={t.allTabs}
-              aria-label={t.allTabsHidden(hiddenTabs.length)}
-            >
-              {hiddenTabs.length > 0 && (
-                <span className="tabular-nums text-[11px] text-gray-400">+{hiddenTabs.length}</span>
-              )}
-              <ChevronDown size={13} aria-hidden />
-            </button>
-            {tabListOpen && (
-              <TabList
-                items={tabs.map(({ tab, sessions: panes }) => ({
-                  id: tab.id,
-                  title: tabTitle(
-                    panes.map((s) => s.name),
-                    paneNoun
-                  ),
-                  active: tab.id === activeTabId,
-                  hidden: hiddenTabs.includes(tab.id),
-                }))}
-                onPick={(id) => {
-                  setTabListOpen(false);
-                  onActivateTab(id);
-                  findTab(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-                }}
-                onClose={() => setTabListOpen(false)}
-              />
-            )}
-          </div>
-        )}
-        {(() => {
-          const activeTab = tabs.find((t) => t.tab.id === activeTabId);
-          if (!activeTab || activeTab.sessions.length < 2) return null;
+  // In the host's title bar the strip is as wide as its tabs, so the bar keeps room to drag the window
+  const strip = (
+    <div
+      data-agent-tab-strip
+      className={`flex items-center min-w-0 ${
+        stripOutlet ? 'h-full' : 'bg-gray-900 border-b border-gray-800 shrink-0 h-9'
+      }`}
+    >
+      <div
+        ref={stripRef}
+        role="tablist"
+        aria-label={t.attachedAgents}
+        className={`${stripOutlet ? 'min-w-0' : 'flex-1'} relative flex items-center overflow-hidden h-full`}
+      >
+        {tabs.map(({ tab, sessions: panes }) => {
+          const isActive = tab.id === activeTabId;
+          const lead = panes.find((s) => s.id === tab.activeSessionId) ?? panes[0];
+          const needsInput = panes.some((s) => s.displayState === 'needs-input');
+          const glyph = stateGlyph(
+            needsInput ? 'needs-input' : lead.displayState,
+            labels.shell.displayStates
+          );
+          const title = tabTitle(
+            panes.map((s) => s.name),
+            paneNoun
+          );
+          const indicator = dropTarget?.id === tab.id ? dropTarget.position : null;
           return (
             <div
-              className="flex items-center gap-0.5 px-1 shrink-0"
-              role="group"
-              aria-label={t.paneLayout}
+              key={tab.id}
+              {...dragProps({ kind: 'tab', id: tab.id, sessionId: tab.activeSessionId })}
+              onDragOver={(e) => {
+                if (!isAgentDrag(e) || drag?.kind !== 'tab') return;
+                e.preventDefault();
+                setDropTarget({
+                  id: tab.id,
+                  position: insertPosition(e.currentTarget.getBoundingClientRect(), e.clientX),
+                });
+              }}
+              onDragLeave={() => setDropTarget((t) => (t?.id === tab.id ? null : t))}
+              onDrop={(e) => {
+                if (drag?.kind !== 'tab') return;
+                e.preventDefault();
+                dropOnTab(tab.id, indicator ?? 'before');
+              }}
+              onMouseDown={(e) => {
+                if (e.button === 1) {
+                  e.preventDefault();
+                  onCloseTab(tab.id);
+                }
+              }}
+              className={`group relative flex items-center pl-2.5 pr-1 h-full min-w-[120px] max-w-[220px] border-r border-gray-800 shrink-0 text-xs transition-colors ${
+                isActive
+                  ? 'bg-gray-800 text-white'
+                  : 'text-gray-400 hover:bg-gray-850 hover:text-gray-200'
+              } ${drag?.kind === 'tab' && drag.id === tab.id ? 'opacity-40' : ''}`}
+              title={panes.map((s) => t.tabPaneTitle(s.name, s.cwd, s.sessionId)).join('\n')}
             >
-              {LAYOUTS.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => onSetLayout(activeTab.tab.id, item.id)}
-                  className={`p-1.5 rounded transition-colors ${focusRing} ${
-                    activeTab.tab.layout === item.id
-                      ? 'bg-gray-700 text-white'
-                      : 'text-gray-400 hover:text-gray-200 hover:bg-gray-800'
+              {isActive && <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-500" />}
+              {indicator && (
+                <div
+                  className={`absolute inset-y-1 w-0.5 rounded bg-blue-400 pointer-events-none ${
+                    indicator === 'before' ? 'left-0' : 'right-0'
                   }`}
-                  title={t.layout(item.id)}
-                  aria-label={t.layout(item.id)}
-                  aria-pressed={activeTab.tab.layout === item.id}
+                />
+              )}
+              <button
+                type="button"
+                role="tab"
+                id={`agent-tab-${tab.id}`}
+                data-tab-id={tab.id}
+                aria-selected={isActive}
+                aria-controls={`agent-tabpanel-${tab.id}`}
+                aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
+                aria-label={t.tabAria(title, glyph.label, panes.length, needsInput)}
+                tabIndex={isActive ? 0 : -1}
+                onClick={() => onActivateTab(tab.id)}
+                onKeyDown={(e) => {
+                  if (e.altKey && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                    e.preventDefault();
+                    const delta = e.key === 'ArrowLeft' ? -1 : 1;
+                    const step = stepIndices(order, tab.id, delta);
+                    if (step) {
+                      refocusId.current = tab.id;
+                      onMoveTab(tab.id, order[step.to], delta < 0 ? 'before' : 'after');
+                      setAnnouncement(t.tabMoved(title, step.to + 1, order.length));
+                    }
+                    return;
+                  }
+                  const at = order.indexOf(tab.id);
+                  const next =
+                    e.key === 'ArrowLeft'
+                      ? at - 1
+                      : e.key === 'ArrowRight'
+                        ? at + 1
+                        : e.key === 'Home'
+                          ? 0
+                          : e.key === 'End'
+                            ? order.length - 1
+                            : -1;
+                  if (next >= 0 && next < order.length && !e.altKey) {
+                    e.preventDefault();
+                    refocusId.current = order[next];
+                    onActivateTab(order[next]);
+                  }
+                }}
+                className={`flex items-center gap-1.5 flex-1 min-w-0 h-full text-left ${focusRing}`}
+              >
+                {shellCwd(lead.id) !== null ? (
+                  <SquareTerminal size={12} className="text-gray-400 shrink-0" aria-hidden="true" />
+                ) : (
+                  <span
+                    className={`${glyph.className} ${glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                    aria-hidden="true"
+                  >
+                    <glyph.Icon size={11} aria-hidden="true" />
+                  </span>
+                )}
+                {/* the name keeps its room; the session id gives way first */}
+                <span className="min-w-0 flex-[1_1_auto] truncate">{title}</span>
+                {/* a browser pane's id is its url, which the title already shows */}
+                {browserUrl(lead.id) === null && tabSessionLabel(lead) && (
+                  <span
+                    className="min-w-0 shrink-[4] truncate font-mono text-[10px] text-gray-500"
+                    data-testid="tab-session-id"
+                  >
+                    {tabSessionLabel(lead)}
+                  </span>
+                )}
+                {panes.length > 1 && (
+                  <span
+                    className="px-1 rounded bg-gray-700 text-[10px] leading-4 text-gray-300 shrink-0"
+                    aria-hidden="true"
+                  >
+                    {panes.length}
+                  </span>
+                )}
+                {needsInput && (
+                  <span
+                    className="w-2 h-2 rounded-full bg-yellow-400 shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+              <span
+                className={`flex items-center shrink-0 ${
+                  isActive ? '' : 'opacity-0'
+                } group-hover:opacity-100 group-focus-within:opacity-100`}
+              >
+                {isActive && panes.length === 1 && tabs.length > 1 && (
+                  <span className="hidden group-hover:flex group-focus-within:flex items-center">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        splitOut(tab.id, 'right');
+                      }}
+                      className={`p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-700 ${focusRing}`}
+                      title={t.splitRightTitle}
+                      aria-label={t.splitRight(title)}
+                    >
+                      <Columns2 size={12} />
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        splitOut(tab.id, 'bottom');
+                      }}
+                      className={`p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-700 ${focusRing}`}
+                      title={t.splitDownTitle}
+                      aria-label={t.splitDown(title)}
+                    >
+                      <Rows2 size={12} />
+                    </button>
+                  </span>
+                )}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCloseTab(tab.id);
+                  }}
+                  className={`p-1.5 rounded hover:bg-gray-700 text-gray-400 hover:text-white ${focusRing}`}
+                  aria-label={t.closeNamed(title)}
+                  title={t.close}
                 >
-                  {item.icon}
+                  <X size={12} />
                 </button>
-              ))}
+              </span>
             </div>
           );
-        })()}
-        <div className="sr-only" aria-live="polite">
-          {announcement}
-        </div>
+        })}
+        {/* Empty strip: a tab dropped here moves to the end, a pane gets its own tab */}
+        <div
+          className={`flex-1 min-w-8 h-full ${endHot ? 'bg-blue-500/20' : ''}`}
+          onDragOver={(e) => {
+            if (!isAgentDrag(e) || !drag) return;
+            e.preventDefault();
+            if (drag.kind === 'tab')
+              setDropTarget({ id: order[order.length - 1], position: 'after' });
+            else setEndHot(true);
+          }}
+          onDragLeave={() => {
+            setDropTarget(null);
+            setEndHot(false);
+          }}
+          onDrop={(e) => {
+            if (!drag) return;
+            e.preventDefault();
+            if (drag.kind === 'pane') onDetach(drag.sessionId);
+            dropOnTab(order[order.length - 1], 'after');
+          }}
+        />
       </div>
+      {hiddenTabs.length > 0 && (
+        <div className="relative shrink-0 h-full border-l border-gray-800">
+          <button
+            type="button"
+            data-popover-trigger
+            aria-expanded={tabListOpen}
+            aria-haspopup="menu"
+            onClick={() => setTabListOpen((o) => !o)}
+            className={`flex items-center gap-1 h-full px-2 text-xs text-gray-300 hover:bg-gray-800 hover:text-white ${focusRing}`}
+            title={t.allTabs}
+            aria-label={t.allTabsHidden(hiddenTabs.length)}
+          >
+            <span className="tabular-nums text-[11px] text-gray-400">+{hiddenTabs.length}</span>
+            <ChevronDown size={13} aria-hidden />
+          </button>
+          {tabListOpen && (
+            <TabList
+              items={tabs.map(({ tab, sessions: panes }) => ({
+                id: tab.id,
+                title: tabTitle(
+                  panes.map((s) => s.name),
+                  paneNoun
+                ),
+                active: tab.id === activeTabId,
+                hidden: hiddenTabs.includes(tab.id),
+              }))}
+              onPick={(id) => {
+                setTabListOpen(false);
+                onActivateTab(id);
+              }}
+              onClose={() => setTabListOpen(false)}
+            />
+          )}
+        </div>
+      )}
+      {(() => {
+        const activeTab = tabs.find((t) => t.tab.id === activeTabId);
+        if (!activeTab || activeTab.sessions.length < 2) return null;
+        return (
+          <div
+            className="flex items-center gap-0.5 px-1 shrink-0"
+            role="group"
+            aria-label={t.paneLayout}
+          >
+            {LAYOUTS.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => onSetLayout(activeTab.tab.id, item.id)}
+                className={`p-1.5 rounded transition-colors ${focusRing} ${
+                  activeTab.tab.layout === item.id
+                    ? 'bg-gray-700 text-white'
+                    : 'text-gray-400 hover:text-gray-200 hover:bg-gray-800'
+                }`}
+                title={t.layout(item.id)}
+                aria-label={t.layout(item.id)}
+                aria-pressed={activeTab.tab.layout === item.id}
+              >
+                {item.icon}
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+      <div className="sr-only" aria-live="polite">
+        {announcement}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="h-full flex flex-col min-h-0">
+      {stripOutlet ? createPortal(strip, stripOutlet) : strip}
 
       {/* Tab contents: every tab stays mounted so terminals keep their WebSockets */}
       <div ref={bodyRef} className="relative flex-1 min-h-0">
         {tabs.map((resolved) => {
           const { tab } = resolved;
-          const visible = !hidden && tab.id === activeTabId;
+          const visible = tab.id === activeTabId;
           return (
             <div
               key={tab.id}

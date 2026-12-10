@@ -100,7 +100,6 @@ export function orkumoHost(overrides: Partial<AgentsHost> = {}): AgentsHost {
 /** Orkumo's app navigation for the rail */
 export const nav = {
   onOpenDashboard: () => {},
-  onOpenContextDashboard: () => {},
   onOpenSettings: () => {},
   onOpenProject: () => {},
 };

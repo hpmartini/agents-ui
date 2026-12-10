@@ -58,7 +58,7 @@ export declare function withFavoriteSessions(groups: SessionGroup[], favoriteIds
  * Per-grouping rail preferences (collapsed groups, manual group order) plus global favorite
  * groups and favorite sessions, persisted in localStorage.
  */
-export declare function useRailPreferences(groupBy: AgentGrouping, contextId?: string): {
+export declare function useRailPreferences(groupBy: AgentGrouping): {
     collapsed: Set<string>;
     favoriteGroups: Set<string>;
     favoriteSessions: Set<string>;

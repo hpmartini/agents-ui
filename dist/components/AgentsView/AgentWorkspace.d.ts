@@ -48,11 +48,11 @@ interface AgentWorkspaceProps {
         paneId: string;
         seq: number;
     } | null;
-    /** Parked workspace of another context: terminals stay connected but never count as visible */
-    hidden?: boolean;
     /** UI views (#189): key that sends a message */
     chatSubmitKey?: ChatSubmitKey;
     chatShowSteps?: boolean;
+    /** `AgentViewSettings.threadTabs` */
+    threadTabs?: boolean;
     onToggleChatSteps?: () => void;
     /** Panes shown in the UI view; the rest show their terminal */
     views?: Record<string, PaneView>;
@@ -67,6 +67,8 @@ interface AgentWorkspaceProps {
     rowActions?: (session: AgentSession) => AgentRowAction[];
     /** Shown while no tab is open */
     emptyState?: React.ReactNode;
+    /** Host element for the tab strip (Orkumo's title bar); absent: the strip stands over the panes */
+    stripOutlet?: HTMLElement | null;
     /** What a tab of three or more panes counts ("3 chats"); agents by default */
     paneNoun?: string;
 }

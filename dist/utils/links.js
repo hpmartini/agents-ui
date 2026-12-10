@@ -54,7 +54,7 @@ export function configureLinks(next) {
 }
 /** Whether the built-in browser shows sites that refuse framing (see `configureLinks`) */
 export const getEmbedsAnySite = () => !!platform.embedsAnySite;
-/** URL of the shell browser panel; per context like the attached agent tabs (UI_KEYS in useProjectContexts) */
+/** URL of the shell browser panel */
 export const SHELL_BROWSER_KEY = 'devOrbitShellBrowser';
 let linkTarget = 'builtin';
 let linkKeys = DEFAULT_LINK_KEYS;

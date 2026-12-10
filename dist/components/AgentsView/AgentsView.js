@@ -1,6 +1,6 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Settings, Settings2, HelpCircle, RefreshCw, Braces, Cpu, AlertTriangle, Power, X, ArrowLeft, Network, PanelLeftClose, PanelLeftOpen, } from 'lucide-react';
+import { Settings, Settings2, HelpCircle, RefreshCw, Braces, Cpu, AlertTriangle, Power, X, ArrowLeft, Network, PanelLeftClose, PanelLeftOpen, } from 'lucide-react';
 import { PaneMenu } from './PaneMenu';
 import { useAgentSessions } from '../../hooks/useAgentSessions';
 import { useAgentWorkspace } from '../../hooks/useAgentWorkspace';
@@ -15,7 +15,7 @@ import { RailSwitch } from './RailSwitch';
 import { RailOutletContext } from './railOutlet';
 import { confirmDelete } from '../../utils/agentDelete';
 import { parseDispatchInput, parseFilter, applySessionFilter, isUntrustedWorkspaceError, } from '../../utils/agentInput';
-import { agentFolder, groupSessions, railItems, documentTitle, applyQuickFilters, applyTextQuery, applyLinkFilter, collectLinkEntries, sessionsInContext, matchesQuickFilter, mergeServers, collectPullRequests, summarizeContext, formatModelName, groupRepoSlug, DEFAULT_SORT, QUICK_FILTERS, SORT_OPTIONS, harnessLabel, HARNESSES, sessionHarness, withBranchPullRequests, sessionsWithBranchPullRequests, terminalResumeArgs, UI_VIEW_HARNESSES, HARNESS_MODEL_FLAG, isOmpStoreSession, withOrchestratorSessions, isOrchestrator, orchestratorKey, withoutOrchestrator, orchestratorRole, withoutOrchestratorRole, ORCHESTRATORS_GROUP_KEY, nextNeedsYouSession, groupsOf, } from '../../utils/agentSessions';
+import { agentFolder, groupSessions, railItems, documentTitle, applyQuickFilters, applyTextQuery, applyLinkFilter, collectLinkEntries, matchesQuickFilter, mergeServers, collectPullRequests, summarizeContext, formatModelName, groupRepoSlug, DEFAULT_SORT, QUICK_FILTERS, SORT_OPTIONS, harnessLabel, HARNESSES, sessionHarness, withBranchPullRequests, sessionsWithBranchPullRequests, terminalResumeArgs, UI_VIEW_HARNESSES, HARNESS_MODEL_FLAG, isOmpStoreSession, withOrchestratorSessions, isOrchestrator, orchestratorKey, withoutOrchestrator, orchestratorRole, withoutOrchestratorRole, ORCHESTRATORS_GROUP_KEY, nextNeedsYouSession, groupsOf, } from '../../utils/agentSessions';
 import { AgentList } from './AgentList';
 import { FoldButtons, GROUP_MODES, GroupingPicker, ProjectsSection, } from './ProjectsRail';
 import { NewTaskButton } from './NewTaskButton';
@@ -135,7 +135,7 @@ async function briefSession(messaging, session, text) {
  * Browser counterpart of `claude agents`: session list, dispatch input, peek panel
  * and attached sessions in tabs / tiles.
  */
-export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenView = noop, contextId, contextAppIds, children, railOutlet = false, selectedId, onSelectedIdChange, prefill: prefillProp, onPrefillConsumed, canStop, confirmStop = false, className = '', }) => {
+export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenView = noop, children, railOutlet = false, tabsOutlet, selectedId, onSelectedIdChange, prefill: prefillProp, onPrefillConsumed, canStop, confirmStop = false, className = '', }) => {
     const host = useHost();
     const t = useLabels().shell;
     const { toast, openCode, openBoard, openMode, openPulls, openProjectSettings, fetchRepoPath, renderIssueModal, renderIssueCreate, onQuickPrompt, onQuickChat, onAttention, } = host;
@@ -160,7 +160,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     const [peekId, setPeekId] = useState(null);
     // Issue pill clicked: issue as modal over the agents view (#104)
     const [issueModalKey, setIssueModalKey] = useState(null);
-    const { workspace, parked, openIds: openIdSet, attach: attachPane, closePane, prune: pruneMissing, views: paneViews, setView: setPaneView, ...workspaceActions } = useAgentWorkspace(contextId);
+    const { workspace, openIds: openIdSet, attach: attachPane, closePane, prune: pruneMissing, views: paneViews, setView: setPaneView, ...workspaceActions } = useAgentWorkspace();
     const { openShell } = workspaceActions;
     const [expandedCompleted, setExpandedCompleted] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
@@ -364,10 +364,9 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     }, []);
     const [textQuery, setTextQuery] = useState('');
     const filterActive = quickFilters.size > 0 || linkFilter.size > 0 || !!textQuery.trim();
-    const contextSessions = useMemo(() => sessionsInContext(visibleSessions, apps, contextAppIds, lookup), [visibleSessions, apps, contextAppIds, lookup]);
-    const linkEntries = useMemo(() => collectLinkEntries(contextSessions, issuesByAgent, lookup, issueTitles), [contextSessions, issuesByAgent, lookup, issueTitles]);
+    const linkEntries = useMemo(() => collectLinkEntries(visibleSessions, issuesByAgent, lookup, issueTitles), [visibleSessions, issuesByAgent, lookup, issueTitles]);
     // One row per agent; terminal sessions no Orkumo pane runs only when switched on
-    const agentRows = useMemo(() => collapseCopies(contextSessions), [contextSessions]);
+    const agentRows = useMemo(() => collapseCopies(visibleSessions), [visibleSessions]);
     const paneRowIds = useMemo(() => new Set(cloudSessions.map((s) => s.id)), [cloudSessions]);
     const railSessions = useMemo(() => showInteractive
         ? agentRows
@@ -383,7 +382,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     }, [sessions, lookup]);
     const totals = useMemo(() => summarizeContext(sessions, lookup), [sessions, lookup]);
     // An active quick filter must not hide its matches inside collapsed groups
-    const rail = useRailPreferences(settings.grouping, contextId);
+    const rail = useRailPreferences(settings.grouping);
     const { arrange, toggleCollapsed, moveGroup, moveSession, toggleFavoriteGroup, toggleFavoriteSession, favoriteGroups, } = rail;
     const collapsed = useMemo(() => (filterActive ? new Set() : rail.collapsed), [rail.collapsed, filterActive]);
     const groups = useMemo(() => {
@@ -2304,7 +2303,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     if (cliInstalled === false) {
         return (_jsxs("div", { className: `h-full flex flex-col items-center justify-center gap-3 text-gray-400 p-8 text-center agents-ui ${className}`, children: [_jsx(AlertTriangle, { size: 32, className: "text-yellow-500" }), _jsx("div", { className: "text-gray-200 font-medium", children: t.cliNotFound }), _jsxs("div", { className: "text-sm", children: [t.cliInstall[0], _jsx("code", { className: "text-blue-300", children: "claude" }), t.cliInstall[1]] }), _jsx("pre", { className: "text-xs bg-gray-950 border border-gray-800 rounded p-3", children: "npm install -g @anthropic-ai/claude-code" }), _jsx("button", { onClick: refresh, className: "px-3 py-1.5 rounded bg-gray-800 hover:bg-gray-700 hover:text-white text-sm text-gray-200", children: t.checkAgain })] }));
     }
-    return (_jsxs("div", { ref: viewRef, className: `h-full flex min-h-0 bg-gray-900 text-gray-100 agents-ui ${className}`, "data-agents-view": true, children: [host.renderActivityBar && (_jsxs("nav", { "aria-label": t.activityBar, className: `${active ? 'flex' : 'hidden md:flex'} w-12 shrink-0 flex-col py-1 border-r border-gray-800 bg-gray-950`, children: [host.renderActivityBar({ onToggleRail: toggleRail }), nav && (_jsx("button", { onClick: nav.onOpenSettings, className: "mt-auto flex items-center justify-center h-11 text-gray-500 hover:text-gray-200 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cursor", title: t.settings, "aria-label": t.settings, children: _jsx(Settings, { size: 20, strokeWidth: 1.75, "aria-hidden": true }) }))] })), _jsxs("div", { className: "flex-1 min-w-0 flex flex-col min-h-0", children: [_jsxs("div", { className: `relative ${active ? 'flex' : 'hidden md:flex'} flex-nowrap items-center gap-x-3 px-4 h-10 border-b border-gray-800 shrink-0`, children: [!appShell && (_jsx("button", { type: "button", onClick: toggleRail, "aria-pressed": !railCollapsed, className: "hidden md:inline-flex p-1 -m-1 rounded text-gray-400 hover:text-white hover:bg-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cursor", title: `${railCollapsed ? t.showAgentList : t.hideAgentList} (${isMac ? '⌘B' : 'Ctrl+B'})`, "aria-label": t.agentListToggle, children: railCollapsed ? (_jsx(PanelLeftOpen, { size: 18, "aria-hidden": true })) : (_jsx(PanelLeftClose, { size: 18, "aria-hidden": true })) })), nav && (_jsx("button", { onClick: nav.onOpenContextDashboard, className: "p-1 -m-1 rounded text-blue-300 hover:text-white hover:bg-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cursor", title: t.contextDashboardTitle, "aria-label": t.contextDashboardLabel, children: _jsx(Bot, { size: 18 }) })), _jsx(NewTaskButton, { onNew: (kind, role) => kind === 'issue'
+    return (_jsxs("div", { ref: viewRef, className: `h-full flex min-h-0 bg-gray-900 text-gray-100 agents-ui ${className}`, "data-agents-view": true, children: [host.renderActivityBar && (_jsxs("nav", { "aria-label": t.activityBar, className: `${active ? 'flex' : 'hidden md:flex'} w-12 shrink-0 flex-col py-1 border-r border-gray-800 bg-gray-950`, children: [host.renderActivityBar({ onToggleRail: toggleRail }), nav && (_jsx("button", { onClick: nav.onOpenSettings, className: "mt-auto flex items-center justify-center h-11 text-gray-500 hover:text-gray-200 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cursor", title: t.settings, "aria-label": t.settings, children: _jsx(Settings, { size: 20, strokeWidth: 1.75, "aria-hidden": true }) }))] })), _jsxs("div", { className: "flex-1 min-w-0 flex flex-col min-h-0", children: [_jsxs("div", { className: `relative ${active ? 'flex' : 'hidden md:flex'} flex-nowrap items-center gap-x-3 px-4 h-10 border-b border-gray-800 shrink-0`, children: [!appShell && (_jsx("button", { type: "button", onClick: toggleRail, "aria-pressed": !railCollapsed, className: "hidden md:inline-flex p-1 -m-1 rounded text-gray-400 hover:text-white hover:bg-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cursor", title: `${railCollapsed ? t.showAgentList : t.hideAgentList} (${isMac ? '⌘B' : 'Ctrl+B'})`, "aria-label": t.agentListToggle, children: railCollapsed ? (_jsx(PanelLeftOpen, { size: 18, "aria-hidden": true })) : (_jsx(PanelLeftClose, { size: 18, "aria-hidden": true })) })), _jsx(NewTaskButton, { onNew: (kind, role) => kind === 'issue'
                                     ? openIssueDialog(selectedRepo)
                                     : kind === 'orchestrator'
                                         ? void newOrchestrator(role)
@@ -2363,20 +2362,20 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                                                 ? 'text-red-300'
                                                 : hint?.tone === 'success'
                                                     ? 'text-emerald-300'
-                                                    : 'text-gray-200'}`, children: hint?.text || t.dispatching })) })] }), _jsx("div", { className: active ? 'hidden' : 'flex-1 min-w-0 min-h-0 relative', children: _jsx(PullRequestsDataContext.Provider, { value: pullsData, children: _jsx(RailOutletContext.Provider, { value: outletShown ? outlet : null, children: children }) }) }), _jsxs("div", { className: `flex-1 min-w-0 min-h-0 ${active ? (narrowWorkspace ? 'flex flex-col' : 'hidden md:flex') : 'hidden'} md:flex-row overflow-hidden`, children: [_jsxs("button", { type: "button", onClick: () => setNarrowWorkspace(false), className: "md:hidden flex items-center gap-1.5 px-3 py-2 text-sm text-blue-300 border-b border-gray-800 shrink-0", children: [_jsx(ArrowLeft, { size: 16, "aria-hidden": true }), " Agents"] }), _jsx("div", { className: "flex-1 min-w-0 min-h-0", children: [...Object.entries(parked), [contextId ?? '', workspace]].map(([id, ws]) => {
-                                            const live = id === (contextId ?? '');
-                                            const allSessions = allPanes;
-                                            return (_jsx("div", { className: live ? 'h-full' : 'hidden', children: _jsx(AgentWorkspace, { hidden: !live, rowActions: rowActions, 
-                                                    // A session open in the live workspace attaches there only, not twice
-                                                    sessions: live ? allSessions : allSessions.filter((x) => !openIdSet.has(x.id)), workspace: ws, onActivateTab: live ? workspaceActions.activateTab : noop, onFocusPane: live ? workspaceActions.focusPane : noop, onClosePane: live ? closePane : noop, onCloseTab: live ? workspaceActions.closeTab : noop, contexts: contexts, handoffResetTokens: settings.handoffResetTokens, chatSubmitKey: settings.chatSubmitKey, chatShowSteps: settings.chatShowSteps, onToggleChatSteps: () => updateSettings({ chatShowSteps: !settings.chatShowSteps }), views: paneViews, onSetView: live ? setPaneView : noop, onMoveTab: live ? workspaceActions.moveTab : noop, onSplit: live ? workspaceActions.split : noop, onDetach: live ? workspaceActions.detach : noop, onOpenLink: live ? workspaceActions.openBrowser : undefined, onSetLayout: live ? workspaceActions.setLayout : noop, onPeek: !peekAvailable ? undefined : live ? (sid) => setPeekId(sid) : noop, focusZone: focusZone, renderPaneMeta: (pane) => {
-                                                        // A harness pane started here is represented by the server row that
-                                                        // claimed it (#195); a chat by itself (its context comes from the server)
-                                                        const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
-                                                        return (_jsx(SessionLinks, { session: withBranchPullRequests(x, contexts[x.id]), ctx: contexts[x.id], servers: (servers.get(x.id) || []).filter((srv) => srv.running), issueKeys: issuesByAgent?.get(x.id) || [], onOpenIssue: renderIssueModal ? setIssueModalKey : undefined, onOpenPr: setPrModal }));
-                                                    }, renderPaneActions: host.renderPaneActions &&
-                                                        ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact })), reveal: reveal, closePaneView: host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane))), renderPaneView: host.renderPaneView &&
-                                                        ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status })) }) }, id));
-                                        }) }), peekSession && (_jsx("div", { className: "w-[400px] xl:w-[460px] shrink-0 min-h-0", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) }))] })] })] }), peekSession && (_jsx("div", { className: "md:hidden fixed inset-0 z-40 bg-gray-950", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) })), mainAgentOpen && (_jsx(MainAgentDialog, { session: sessions.find((s) => s.kind === 'background' &&
+                                                    : 'text-gray-200'}`, children: hint?.text || t.dispatching })) })] }), _jsx("div", { className: active ? 'hidden' : 'flex-1 min-w-0 min-h-0 relative', children: _jsx(PullRequestsDataContext.Provider, { value: pullsData, children: _jsx(RailOutletContext.Provider, { value: outletShown ? outlet : null, children: children }) }) }), _jsxs("div", { className: `flex-1 min-w-0 min-h-0 ${active ? (narrowWorkspace ? 'flex flex-col' : 'hidden md:flex') : 'hidden'} md:flex-row overflow-hidden`, children: [_jsxs("button", { type: "button", onClick: () => setNarrowWorkspace(false), className: "md:hidden flex items-center gap-1.5 px-3 py-2 text-sm text-blue-300 border-b border-gray-800 shrink-0", children: [_jsx(ArrowLeft, { size: 16, "aria-hidden": true }), " Agents"] }), _jsx("div", { className: "flex-1 min-w-0 min-h-0", children: _jsx(AgentWorkspace, { rowActions: rowActions, sessions: allPanes, workspace: workspace, stripOutlet: tabsOutlet, 
+                                            // a tab picked in the title bar from another route brings the agents back
+                                            onActivateTab: (id) => {
+                                                workspaceActions.activateTab(id);
+                                                if (!active)
+                                                    onOpenView?.();
+                                            }, onFocusPane: workspaceActions.focusPane, onClosePane: closePane, onCloseTab: workspaceActions.closeTab, contexts: contexts, handoffResetTokens: settings.handoffResetTokens, chatSubmitKey: settings.chatSubmitKey, chatShowSteps: settings.chatShowSteps, threadTabs: settings.threadTabs, onToggleChatSteps: () => updateSettings({ chatShowSteps: !settings.chatShowSteps }), views: paneViews, onSetView: setPaneView, onMoveTab: workspaceActions.moveTab, onSplit: workspaceActions.split, onDetach: workspaceActions.detach, onOpenLink: workspaceActions.openBrowser, onSetLayout: workspaceActions.setLayout, onPeek: !peekAvailable ? undefined : (sid) => setPeekId(sid), focusZone: focusZone, renderPaneMeta: (pane) => {
+                                                // A harness pane started here is represented by the server row that
+                                                // claimed it (#195); a chat by itself (its context comes from the server)
+                                                const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
+                                                return (_jsx(SessionLinks, { session: withBranchPullRequests(x, contexts[x.id]), ctx: contexts[x.id], servers: (servers.get(x.id) || []).filter((srv) => srv.running), issueKeys: issuesByAgent?.get(x.id) || [], onOpenIssue: renderIssueModal ? setIssueModalKey : undefined, onOpenPr: setPrModal }));
+                                            }, renderPaneActions: host.renderPaneActions &&
+                                                ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact })), reveal: reveal, closePaneView: host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane))), renderPaneView: host.renderPaneView &&
+                                                ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status })) }) }), peekSession && (_jsx("div", { className: "w-[400px] xl:w-[460px] shrink-0 min-h-0", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) }))] })] })] }), peekSession && (_jsx("div", { className: "md:hidden fixed inset-0 z-40 bg-gray-950", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) })), mainAgentOpen && (_jsx(MainAgentDialog, { session: sessions.find((s) => s.kind === 'background' &&
                     s.name === settings.mainAgent.name &&
                     !sessions.some((o) => o.kind === 'background' && o.name === s.name && o.startedAt > s.startedAt)), config: settings.mainAgent, onConfig: (mainAgent) => updateSettings({ mainAgent }), onClose: () => setMainAgentOpen(false), onAttach: (session) => {
                     setMainAgentOpen(false);

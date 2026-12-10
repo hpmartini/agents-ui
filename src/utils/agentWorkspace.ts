@@ -484,6 +484,20 @@ export function migrateWorkspace(raw: unknown): Workspace {
 }
 
 /**
+ * Where a strip that does not scroll starts: the edge of the first tab to show so that the active
+ * tab is whole (positions in strip content coordinates)
+ */
+export function stripScroll(
+  tabs: { left: number; right: number; active: boolean }[],
+  width: number
+): number {
+  const active = tabs.find((t) => t.active);
+  if (!active || active.right <= width + 0.5) return 0;
+  const start = tabs.find((t) => t.left >= active.right - width - 0.5)?.left ?? active.left;
+  return Math.min(start, active.left);
+}
+
+/**
  * Tabs not fully inside the visible part of an overflowing strip (by their on-screen edges);
  * 1px of slack for rounding
  */

@@ -44,7 +44,7 @@ export interface LinkPlatform {
 export declare function configureLinks(next: LinkPlatform): void;
 /** Whether the built-in browser shows sites that refuse framing (see `configureLinks`) */
 export declare const getEmbedsAnySite: () => boolean;
-/** URL of the shell browser panel; per context like the attached agent tabs (UI_KEYS in useProjectContexts) */
+/** URL of the shell browser panel */
 export declare const SHELL_BROWSER_KEY = "devOrbitShellBrowser";
 export declare const getLinkTarget: () => LinkTarget;
 export declare function setLinkTarget(target: LinkTarget): void;

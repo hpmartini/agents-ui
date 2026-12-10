@@ -1,5 +1,7 @@
 /** Texts of the terminal components; `en` is Orkumo's wording verbatim, `de` the German one */
 import { createElement, Fragment, type ReactNode } from 'react';
+import { formatMinutes } from '../utils/agentSessions';
+import { shellDe } from './shell';
 
 /** 182000 -> "182k"; below 1000 as is */
 const tokenCount = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
@@ -722,8 +724,8 @@ export const terminalEn: TerminalLabels = {
   tabMain: 'Main',
   tabWaitingForYou: 'Waiting for you',
   tabQueued: 'Queued',
-  tabNoAnswer: (minutes) => `No answer · ${minutes}m`,
-  tabNoAnswerShort: (minutes) => `${minutes}m`,
+  tabNoAnswer: (minutes) => `No answer · ${formatMinutes(minutes)}`,
+  tabNoAnswerShort: (minutes) => formatMinutes(minutes),
   tabWorking: 'Working',
   tabUnread: 'Unread',
   allThreads: (count) => `All threads (${count})`,
@@ -736,7 +738,7 @@ export const terminalEn: TerminalLabels = {
   threadKindAgent: 'Agent thread',
   threadKindTopic: 'Topic thread',
   threadLayoutSide: 'Show the thread list beside the chat',
-  threadLayoutTabs: 'Show threads as tabs only',
+  threadLayoutTabs: 'Hide the thread list',
   toTarget: 'To:',
   messagePlaceholderEnter: (agent) => `Message ${agent} · Enter sends`,
   messagePlaceholderModEnter: (agent) => `Message ${agent} · Cmd/Ctrl+Enter sends`,
@@ -746,7 +748,7 @@ export const terminalEn: TerminalLabels = {
   waitingInMain: 'Waiting for you in the main chat',
   openThreadAction: 'Open',
   fromAnswerText: 'from the answer text',
-  noAnswerYet: (minutes) => `No answer yet · sent ${minutes}m ago`,
+  noAnswerYet: (minutes) => `No answer yet · sent ${formatMinutes(minutes)} ago`,
   copyPathTitle: 'Copy working directory',
   copyModelTitle: 'Copy model',
   showMore: 'Show more',
@@ -1135,8 +1137,8 @@ export const terminalDe: TerminalLabels = {
   tabMain: 'Main',
   tabWaitingForYou: 'Wartet auf dich',
   tabQueued: 'In der Warteschlange',
-  tabNoAnswer: (minutes) => `Keine Antwort · ${minutes} Min.`,
-  tabNoAnswerShort: (minutes) => `${minutes} Min.`,
+  tabNoAnswer: (minutes) => `Keine Antwort · ${formatMinutes(minutes, shellDe.ageUnits)}`,
+  tabNoAnswerShort: (minutes) => formatMinutes(minutes, shellDe.ageUnits),
   tabWorking: 'Arbeitet',
   tabUnread: 'Ungelesen',
   allThreads: (count) => `Alle Threads (${count})`,
@@ -1149,7 +1151,7 @@ export const terminalDe: TerminalLabels = {
   threadKindAgent: 'Agent-Thread',
   threadKindTopic: 'Themen-Thread',
   threadLayoutSide: 'Thread-Liste neben dem Chat zeigen',
-  threadLayoutTabs: 'Threads nur als Tabs zeigen',
+  threadLayoutTabs: 'Thread-Liste ausblenden',
   toTarget: 'An:',
   messagePlaceholderEnter: (agent) => `Nachricht ${agent} · Enter sendet`,
   messagePlaceholderModEnter: (agent) => `Nachricht ${agent} · Cmd/Ctrl+Enter sendet`,
@@ -1159,7 +1161,8 @@ export const terminalDe: TerminalLabels = {
   waitingInMain: 'Wartet auf dich im Hauptchat',
   openThreadAction: 'Öffnen',
   fromAnswerText: 'aus dem Antworttext',
-  noAnswerYet: (minutes) => `Noch keine Antwort · vor ${minutes} Min. gesendet`,
+  noAnswerYet: (minutes) =>
+    `Noch keine Antwort · vor ${formatMinutes(minutes, shellDe.ageUnits)} gesendet`,
   copyPathTitle: 'Arbeitsverzeichnis kopieren',
   copyModelTitle: 'Modell kopieren',
   showMore: 'Mehr anzeigen',

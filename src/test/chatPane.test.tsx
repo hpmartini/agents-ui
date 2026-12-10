@@ -67,12 +67,20 @@ async function mount(
     list?: Partial<ChatThreadList>;
     undoTidy?: (s: string) => Promise<ChatThreadList>;
     noTab?: boolean;
+    /** the setting "horizontal thread tabs"; these tests use the tab row unless said otherwise */
+    threadTabs?: boolean;
+    /** the threads route fails after the first list */
+    failThreads?: boolean;
   } = {}
 ) {
   const updateThread = vi.fn(async () => THREAD);
   const createThread = vi.fn(async () => ({ ...THREAD, id: 't2' }));
   const list: ChatThreadList = { orchestrator: 'o1', threads: [THREAD], tasks: [], ...opts.list };
-  const fetchThreads = vi.fn(async () => list);
+  let calls = 0;
+  const fetchThreads = vi.fn(async () => {
+    if (opts.failThreads && calls++ > 0) throw new Error('fixture failure');
+    return list;
+  });
   renderWithAgents(
     <ChatPane
       pane={PANE}
@@ -82,6 +90,7 @@ async function mount(
       focused
       submitKey="mod+enter"
       showSteps={false}
+      threadTabs={opts.threadTabs ?? true}
       onToggleSteps={vi.fn()}
       onFocus={vi.fn()}
       onClose={vi.fn()}
@@ -421,5 +430,137 @@ describe('thread tabs in the pane', () => {
     const { fetchThreads } = await mount({ list: { orchestrator: null as never }, noTab: true });
     await waitFor(() => expect(fetchThreads).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole('tablist')).toBeNull());
+  });
+});
+
+describe('without the setting "horizontal thread tabs" (default)', () => {
+  const to = () => document.querySelector('[data-composer-target]')?.textContent;
+
+  it('has no thread tab row; new thread and list toggle sit in the pane header', async () => {
+    await mount({ threadTabs: false, noTab: true });
+    await waitFor(() => expect(document.querySelector('[data-thread-controls]')).not.toBeNull());
+    expect(document.querySelector('[data-thread-tabs]')).toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    const controls = document.querySelector('[data-thread-controls]') as HTMLElement;
+    // the pane header holds them (no side list in a pane without width)
+    expect(controls.closest('[data-chat-pane] > div')).toBe(
+      document.querySelector('[data-chat-pane]')!.firstElementChild
+    );
+    fireEvent.click(within(controls).getByRole('button', { name: 'New thread' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /without a task/i }));
+    expect(to()).toBe('To: New thread');
+    // every thread stays reachable through "All threads"
+    fireEvent.click(within(controls).getByRole('button', { name: /All threads/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Checkout/ }));
+    expect(to()).toBe('To: Shop · Checkout');
+  });
+
+  it('Cmd/Ctrl+Alt+N opens a new thread, Cmd/Ctrl+Alt+B shows and hides the list', async () => {
+    await mount({ threadTabs: false, noTab: true });
+    await waitFor(() => expect(document.querySelector('[data-thread-controls]')).not.toBeNull());
+    const pane = document.querySelector('[data-chat-pane]') as HTMLElement;
+    const mod = navigator.platform.match(/mac/i) ? { metaKey: true } : { ctrlKey: true };
+    fireEvent.keyDown(pane, { code: 'KeyN', key: 'n', altKey: true, ...mod });
+    expect(to()).toBe('To: New thread');
+    fireEvent.keyDown(pane, { code: 'KeyB', key: 'b', altKey: true, ...mod });
+    expect(localStorage.getItem('agents-ui.threadLayout')).toBe('tabs');
+    fireEvent.keyDown(pane, { code: 'KeyB', key: 'b', altKey: true, ...mod });
+    expect(localStorage.getItem('agents-ui.threadLayout')).toBe('side');
+  });
+
+  it('a narrow pane renames and closes threads in "All threads" (no list, no tab row)', async () => {
+    const { updateThread } = await mount({ threadTabs: false, noTab: true });
+    await waitFor(() => expect(document.querySelector('[data-thread-controls]')).not.toBeNull());
+    const controls = document.querySelector('[data-thread-controls]') as HTMLElement;
+    fireEvent.click(within(controls).getByRole('button', { name: /All threads/ }));
+    const menu = document.querySelector('[data-thread-overflow-menu]') as HTMLElement;
+    const row = menu.querySelector<HTMLElement>('[data-thread-row="t1"]')!;
+    fireEvent.click(within(row.parentElement!).getByRole('button', { name: 'Thread actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Close thread/ }));
+    await waitFor(() => expect(updateThread).toHaveBeenCalledWith('p1', 't1', { closed: true }));
+  });
+
+  it('with room the list stands beside the chat with the controls in its head', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+    try {
+      const { updateThread } = await mount({ threadTabs: false, noTab: true });
+      const head = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>('[data-thread-side] [data-thread-head]');
+        if (!el) throw new Error('no list head yet');
+        return el;
+      });
+      expect(document.querySelector('[data-thread-tabs]')).toBeNull();
+      expect(within(head).getByRole('button', { name: 'New thread' })).toBeInTheDocument();
+      fireEvent.click(within(head).getByRole('button', { name: /Hide the thread list/ }));
+      expect(document.querySelector('[data-thread-side]')).toBeNull();
+      // the toggle waits in the pane header to bring the list back
+      fireEvent.click(screen.getByRole('button', { name: /Show the thread list/ }));
+      // a thread row of the list carries rename and close (the tab menu without tabs)
+      const row = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>('[data-thread-side] [data-thread-row="t1"]');
+        if (!el) throw new Error('no row yet');
+        return el;
+      });
+      fireEvent.click(within(row.parentElement!).getByRole('button', { name: 'Thread actions' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Close thread/ }));
+      await waitFor(() => expect(updateThread).toHaveBeenCalledWith('p1', 't1', { closed: true }));
+    } finally {
+      width.mockRestore();
+    }
+  });
+
+  it('a header with more controls than room folds its view toggles into ⋯, nothing is clipped', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    // the pane header (first child of the pane) needs 1000 px for everything in one line
+    const scroll = vi
+      .spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.parentElement?.hasAttribute('data-chat-pane') ? 1000 : 800;
+      });
+    try {
+      await mount({ threadTabs: false, noTab: true });
+      const pane = document.querySelector('[data-chat-pane]') as HTMLElement;
+      await waitFor(() =>
+        expect(within(pane).queryByRole('button', { name: 'Terminal view' })).toBeNull()
+      );
+      fireEvent.click(within(pane).getByRole('button', { name: 'Pane actions' }));
+      expect(within(pane).getByRole('menuitem', { name: /Terminal view/ })).toBeInTheDocument();
+    } finally {
+      scroll.mockRestore();
+      width.mockRestore();
+    }
+  });
+
+  it('a failed thread list says so in words, with the tab row off too', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { fetchThreads } = await mount({ threadTabs: false, noTab: true, failThreads: true });
+    await waitFor(() => expect(fetchThreads).toHaveBeenCalledTimes(1));
+    // the next poll fails
+    await act(async () => {
+      vi.advanceTimersByTime(6_100);
+    });
+    vi.useRealTimers();
+    const card = await screen.findByText('Threads could not be loaded');
+    expect(card.closest('[role="alert"]')).not.toBeNull();
+    expect(
+      within(card.closest('[role="alert"]') as HTMLElement).getByRole('button', {
+        name: /Try again/,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it('a header that fits keeps its view toggles as buttons', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(800);
+    try {
+      await mount({ threadTabs: false, noTab: true });
+      const pane = document.querySelector('[data-chat-pane]') as HTMLElement;
+      expect(
+        await within(pane).findByRole('button', { name: 'Terminal view' })
+      ).toBeInTheDocument();
+    } finally {
+      scroll.mockRestore();
+      width.mockRestore();
+    }
   });
 });

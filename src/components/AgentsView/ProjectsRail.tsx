@@ -28,10 +28,8 @@ export interface RailMode {
 
 /** App-level navigation and actions the merged rail needs from the host's app shell */
 export interface RailNavProps {
-  /** Global dashboard (all contexts) */
+  /** Dashboard of every project */
   onOpenDashboard: () => void;
-  /** Dashboard of the active context (#184) */
-  onOpenContextDashboard: () => void;
   /** Modes of loaded modules: per-agent/repo entries for scoped ones (needs `host.openMode`) */
   modes?: RailMode[];
   onOpenSettings: () => void;

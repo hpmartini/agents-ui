@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bot,
   Settings,
   Settings2,
   HelpCircle,
@@ -64,7 +63,6 @@ import {
   applyTextQuery,
   applyLinkFilter,
   collectLinkEntries,
-  sessionsInContext,
   matchesQuickFilter,
   mergeServers,
   collectPullRequests,
@@ -172,10 +170,6 @@ export interface AgentsViewProps {
   nav?: RailNavProps;
   /** Make this view the visible route (palette command "New task" from another page) */
   onOpenView?: () => void;
-  /** Active project context (#97): its stored workspace and rail prefs are reloaded on change */
-  contextId?: string;
-  /** Member apps of the active context; null shows every session (#133) */
-  contextAppIds?: string[] | null;
   /** Main area of the other routes (dashboard, board, code, ...): replaces the workspace while not active */
   children?: React.ReactNode;
   /**
@@ -184,6 +178,8 @@ export interface AgentsViewProps {
    * stay mounted (hidden) so the route keeps its rail items (a mode that opens agents in tabs).
    */
   railOutlet?: boolean;
+  /** Host element for the agent tab strip (Orkumo's title bar); absent: over the panes */
+  tabsOutlet?: HTMLElement | null;
   /**
    * Opens this agent (in its tab, or a new one) whenever the value changes and the agent is
    * listed (Orkumo: `?attach=`); pass it once or keep it in sync with onSelectedIdChange
@@ -311,10 +307,9 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   onExit,
   nav,
   onOpenView = noop,
-  contextId,
-  contextAppIds,
   children,
   railOutlet = false,
+  tabsOutlet,
   selectedId,
   onSelectedIdChange,
   prefill: prefillProp,
@@ -394,7 +389,6 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const [issueModalKey, setIssueModalKey] = useState<string | null>(null);
   const {
     workspace,
-    parked,
     openIds: openIdSet,
     attach: attachPane,
     closePane,
@@ -402,7 +396,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     views: paneViews,
     setView: setPaneView,
     ...workspaceActions
-  } = useAgentWorkspace(contextId);
+  } = useAgentWorkspace();
   const { openShell } = workspaceActions;
   const [expandedCompleted, setExpandedCompleted] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -621,16 +615,12 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   }, []);
   const [textQuery, setTextQuery] = useState('');
   const filterActive = quickFilters.size > 0 || linkFilter.size > 0 || !!textQuery.trim();
-  const contextSessions = useMemo(
-    () => sessionsInContext(visibleSessions, apps, contextAppIds, lookup),
-    [visibleSessions, apps, contextAppIds, lookup]
-  );
   const linkEntries = useMemo(
-    () => collectLinkEntries(contextSessions, issuesByAgent, lookup, issueTitles),
-    [contextSessions, issuesByAgent, lookup, issueTitles]
+    () => collectLinkEntries(visibleSessions, issuesByAgent, lookup, issueTitles),
+    [visibleSessions, issuesByAgent, lookup, issueTitles]
   );
   // One row per agent; terminal sessions no Orkumo pane runs only when switched on
-  const agentRows = useMemo(() => collapseCopies(contextSessions), [contextSessions]);
+  const agentRows = useMemo(() => collapseCopies(visibleSessions), [visibleSessions]);
   const paneRowIds = useMemo(() => new Set(cloudSessions.map((s) => s.id)), [cloudSessions]);
   const railSessions = useMemo(
     () =>
@@ -668,7 +658,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   }, [sessions, lookup]);
   const totals = useMemo(() => summarizeContext(sessions, lookup), [sessions, lookup]);
   // An active quick filter must not hide its matches inside collapsed groups
-  const rail = useRailPreferences(settings.grouping, contextId);
+  const rail = useRailPreferences(settings.grouping);
   const {
     arrange,
     toggleCollapsed,
@@ -2977,16 +2967,6 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
               )}
             </button>
           )}
-          {nav && (
-            <button
-              onClick={nav.onOpenContextDashboard}
-              className="p-1 -m-1 rounded text-blue-300 hover:text-white hover:bg-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cursor"
-              title={t.contextDashboardTitle}
-              aria-label={t.contextDashboardLabel}
-            >
-              <Bot size={18} />
-            </button>
-          )}
           <NewTaskButton
             onNew={(kind, role) =>
               kind === 'issue'
@@ -3326,76 +3306,62 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
               <ArrowLeft size={16} aria-hidden /> Agents
             </button>
             <div className="flex-1 min-w-0 min-h-0">
-              {/* One workspace per context visited, keyed by context: a switch moves the left one to
-                `parked` (hidden, terminals stay connected) without remounting it */}
-              {[...Object.entries(parked), [contextId ?? '', workspace] as const].map(
-                ([id, ws]) => {
-                  const live = id === (contextId ?? '');
-                  const allSessions = allPanes;
+              <AgentWorkspace
+                rowActions={rowActions}
+                sessions={allPanes}
+                workspace={workspace}
+                stripOutlet={tabsOutlet}
+                // a tab picked in the title bar from another route brings the agents back
+                onActivateTab={(id) => {
+                  workspaceActions.activateTab(id);
+                  if (!active) onOpenView?.();
+                }}
+                onFocusPane={workspaceActions.focusPane}
+                onClosePane={closePane}
+                onCloseTab={workspaceActions.closeTab}
+                contexts={contexts}
+                handoffResetTokens={settings.handoffResetTokens}
+                chatSubmitKey={settings.chatSubmitKey}
+                chatShowSteps={settings.chatShowSteps}
+                threadTabs={settings.threadTabs}
+                onToggleChatSteps={() => updateSettings({ chatShowSteps: !settings.chatShowSteps })}
+                views={paneViews}
+                onSetView={setPaneView}
+                onMoveTab={workspaceActions.moveTab}
+                onSplit={workspaceActions.split}
+                onDetach={workspaceActions.detach}
+                onOpenLink={workspaceActions.openBrowser}
+                onSetLayout={workspaceActions.setLayout}
+                onPeek={!peekAvailable ? undefined : (sid) => setPeekId(sid)}
+                focusZone={focusZone}
+                renderPaneMeta={(pane) => {
+                  // A harness pane started here is represented by the server row that
+                  // claimed it (#195); a chat by itself (its context comes from the server)
+                  const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
                   return (
-                    <div key={id} className={live ? 'h-full' : 'hidden'}>
-                      <AgentWorkspace
-                        hidden={!live}
-                        rowActions={rowActions}
-                        // A session open in the live workspace attaches there only, not twice
-                        sessions={
-                          live ? allSessions : allSessions.filter((x) => !openIdSet.has(x.id))
-                        }
-                        workspace={ws}
-                        onActivateTab={live ? workspaceActions.activateTab : noop}
-                        onFocusPane={live ? workspaceActions.focusPane : noop}
-                        onClosePane={live ? closePane : noop}
-                        onCloseTab={live ? workspaceActions.closeTab : noop}
-                        contexts={contexts}
-                        handoffResetTokens={settings.handoffResetTokens}
-                        chatSubmitKey={settings.chatSubmitKey}
-                        chatShowSteps={settings.chatShowSteps}
-                        onToggleChatSteps={() =>
-                          updateSettings({ chatShowSteps: !settings.chatShowSteps })
-                        }
-                        views={paneViews}
-                        onSetView={live ? setPaneView : noop}
-                        onMoveTab={live ? workspaceActions.moveTab : noop}
-                        onSplit={live ? workspaceActions.split : noop}
-                        onDetach={live ? workspaceActions.detach : noop}
-                        onOpenLink={live ? workspaceActions.openBrowser : undefined}
-                        onSetLayout={live ? workspaceActions.setLayout : noop}
-                        onPeek={!peekAvailable ? undefined : live ? (sid) => setPeekId(sid) : noop}
-                        focusZone={focusZone}
-                        renderPaneMeta={(pane) => {
-                          // A harness pane started here is represented by the server row that
-                          // claimed it (#195); a chat by itself (its context comes from the server)
-                          const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
-                          return (
-                            <SessionLinks
-                              session={withBranchPullRequests(x, contexts[x.id])}
-                              ctx={contexts[x.id]}
-                              servers={(servers.get(x.id) || []).filter((srv) => srv.running)}
-                              issueKeys={issuesByAgent?.get(x.id) || []}
-                              onOpenIssue={renderIssueModal ? setIssueModalKey : undefined}
-                              onOpenPr={setPrModal}
-                            />
-                          );
-                        }}
-                        renderPaneActions={
-                          host.renderPaneActions &&
-                          ((pane, compact) =>
-                            host.renderPaneActions?.({ ...paneInfo(pane), compact }))
-                        }
-                        reveal={reveal}
-                        closePaneView={
-                          host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane)))
-                        }
-                        renderPaneView={
-                          host.renderPaneView &&
-                          ((pane, status) =>
-                            host.renderPaneView?.({ ...paneInfo(pane), ...status }))
-                        }
-                      />
-                    </div>
+                    <SessionLinks
+                      session={withBranchPullRequests(x, contexts[x.id])}
+                      ctx={contexts[x.id]}
+                      servers={(servers.get(x.id) || []).filter((srv) => srv.running)}
+                      issueKeys={issuesByAgent?.get(x.id) || []}
+                      onOpenIssue={renderIssueModal ? setIssueModalKey : undefined}
+                      onOpenPr={setPrModal}
+                    />
                   );
+                }}
+                renderPaneActions={
+                  host.renderPaneActions &&
+                  ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact }))
                 }
-              )}
+                reveal={reveal}
+                closePaneView={
+                  host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane)))
+                }
+                renderPaneView={
+                  host.renderPaneView &&
+                  ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status }))
+                }
+              />
             </div>
             {peekSession && (
               <div className="w-[400px] xl:w-[460px] shrink-0 min-h-0">

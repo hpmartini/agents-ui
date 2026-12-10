@@ -37,10 +37,6 @@ export interface AgentsViewProps {
     nav?: RailNavProps;
     /** Make this view the visible route (palette command "New task" from another page) */
     onOpenView?: () => void;
-    /** Active project context (#97): its stored workspace and rail prefs are reloaded on change */
-    contextId?: string;
-    /** Member apps of the active context; null shows every session (#133) */
-    contextAppIds?: string[] | null;
     /** Main area of the other routes (dashboard, board, code, ...): replaces the workspace while not active */
     children?: React.ReactNode;
     /**
@@ -49,6 +45,8 @@ export interface AgentsViewProps {
      * stay mounted (hidden) so the route keeps its rail items (a mode that opens agents in tabs).
      */
     railOutlet?: boolean;
+    /** Host element for the agent tab strip (Orkumo's title bar); absent: over the panes */
+    tabsOutlet?: HTMLElement | null;
     /**
      * Opens this agent (in its tab, or a new one) whenever the value changes and the agent is
      * listed (Orkumo: `?attach=`); pass it once or keep it in sync with onSelectedIdChange

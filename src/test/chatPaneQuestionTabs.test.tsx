@@ -119,6 +119,7 @@ function renderPane(
       focused
       submitKey="mod+enter"
       showSteps={false}
+      threadTabs
       onToggleSteps={vi.fn()}
       onFocus={vi.fn()}
       onClose={vi.fn()}

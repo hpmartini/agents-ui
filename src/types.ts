@@ -124,9 +124,19 @@ export interface AgentContext {
 }
 
 /** Why the agent waits for the user: a dialog on the pane screen, a job that asks, or a question at the end of its last answer */
-export interface AgentQuestion { text: string; source: 'dialog' | 'job' | 'prose' }
+export interface AgentQuestion {
+  text: string;
+  source: 'dialog' | 'job' | 'prose';
+}
 /** A message Orkumo holds back until the agent's turn ends (delivery queue) */
-export interface AgentHeldMessage { id: string; text: string; source: string; from?: string | null; createdAt: string; position?: number }
+export interface AgentHeldMessage {
+  id: string;
+  text: string;
+  source: string;
+  from?: string | null;
+  createdAt: string;
+  position?: number;
+}
 
 export interface AgentSession {
   /** Short id (`claude attach <id>`), or `interactive-<pid>` for foreground sessions */
@@ -281,6 +291,8 @@ export interface AgentViewSettings {
   chatSubmitKey: 'enter' | 'mod+enter';
   /** Chat pane: thinking and tool calls inline in the transcript (else only in the work panel) */
   chatShowSteps: boolean;
+  /** Chat pane: threads also as horizontal tabs over the chat (else the list and its head only) */
+  threadTabs: boolean;
   /** View an opened agent pane starts in; both views show the same process */
   agentOpenView: 'chat' | 'terminal';
   /** Main agent (#252): name of the session behind the "Main Agent" dialog; keepAlive respawns it when stopped */
@@ -419,6 +431,7 @@ export const DEFAULT_AGENT_VIEW_SETTINGS: AgentViewSettings = {
   disabled: false,
   chatSubmitKey: 'mod+enter',
   chatShowSteps: false,
+  threadTabs: false,
   agentOpenView: 'chat',
   mainAgent: { name: 'main-orchestrator', keepAlive: true },
   orchestrators: [],

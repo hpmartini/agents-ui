@@ -82,7 +82,9 @@ import {
   type StatusTask,
   sortThreadTabs,
   ThreadList,
+  ThreadsFailed,
   useThreadLayout,
+  isThreadKey,
   threadTabState,
   useChatThreads,
 } from './ChatThreads';
@@ -102,6 +104,7 @@ import {
   routeThreads,
   threadCommand,
   threadTitle,
+  type ChatThread,
 } from '../../../utils/chatThreads';
 import { useFollowLog } from '../../../hooks/useFollowLog';
 import { ChatActivity } from './ChatActivity';
@@ -266,6 +269,8 @@ interface ChatPaneProps {
   /** Thinking and tool calls inline in the transcript (else only in the work panel) */
   showSteps: boolean;
   onToggleSteps: () => void;
+  /** Threads also as a tab row over the chat (setting); else only the list and its controls */
+  threadTabs?: boolean;
   onFocus: () => void;
   /** Closes the pane, exactly like closing its terminal */
   onClose: () => void;
@@ -337,6 +342,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   submitKey,
   showSteps,
   onToggleSteps,
+  threadTabs = false,
   onFocus,
   onClose,
   onMaximize,
@@ -695,7 +701,17 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     setRowWidth(row.clientWidth);
     return () => observer.disconnect();
   }, []);
-  const narrowPane = rowWidth > 0 && rowWidth < NARROW_PANE;
+  // The row width the full header needs: host buttons and thread controls can ask for more than
+  // NARROW_PANE; measured while wide, forgotten on resize so a wider pane unfolds again
+  const headRef = useRef<HTMLDivElement>(null);
+  const [wideNeed, setWideNeed] = useState(0);
+  useLayoutEffect(() => setWideNeed(0), [rowWidth]);
+  const narrowPane = rowWidth > 0 && rowWidth < Math.max(NARROW_PANE, wideNeed);
+  useLayoutEffect(() => {
+    const head = headRef.current;
+    if (!head || narrowPane || head.scrollWidth <= head.clientWidth + 1) return;
+    setWideNeed(rowWidth + head.scrollWidth - head.clientWidth);
+  });
   // the thread list stands beside the chat when the user wants it and the pane has the room
   const [threadLayout, setThreadLayout] = useThreadLayout();
   // The report task whose details the pane shows over its log (H-6)
@@ -1113,6 +1129,53 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       ]
     : [];
 
+  // the threads' tab row (setting) or their controls in the list head / pane header
+  const threadBar = (variant: 'strip' | 'controls') => (
+    <ThreadTabs
+      status={threads.status}
+      tabs={tabStates}
+      closed={closedThreads}
+      tasks={threads.tasks}
+      activeId={openId}
+      draft={activeTab === DRAFT_THREAD}
+      onSelect={pickTab}
+      onRetry={() => threads.reload()}
+      onNewTask={(task) =>
+        threads
+          .create({ task })
+          .then((made) => openThreadIn(made.id))
+          .catch((e: Error) => setError(e.message))
+      }
+      onNewFree={() => pickTab(DRAFT_THREAD)}
+      onClose={(id, closed) =>
+        threads.update(id, { closed }).catch((e: Error) => setError(e.message))
+      }
+      onRename={(id, name) => threads.update(id, { name }).catch((e: Error) => setError(e.message))}
+      canUndo={threads.canUndo}
+      onUndo={
+        threads.undoTidy && (() => threads.undoTidy?.().catch((e: Error) => setError(e.message)))
+      }
+      onShowStatus={statusAvailable ? setStatusTask : undefined}
+      mainQuestion={questionOwner === null}
+      layout={threadLayout}
+      onLayout={setThreadLayout}
+      sideShown={sideList}
+      variant={variant}
+    />
+  );
+  // without the tab row and without the list beside the chat, the controls sit in the pane header
+  const headerThreads = threads.enabled && !threadTabs && !sideList;
+  const threadKeys = (e: React.KeyboardEvent) => {
+    if (!threads.enabled) return;
+    if (isThreadKey(e, 'KeyN')) {
+      e.preventDefault();
+      pickTab(DRAFT_THREAD);
+    } else if (isThreadKey(e, 'KeyB')) {
+      e.preventDefault();
+      setThreadLayout(threadLayout === 'side' ? 'tabs' : 'side');
+    }
+  };
+
   const paneDrop =
     uploads &&
     imageDropHandlers(
@@ -1130,6 +1193,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             : 'border-gray-800'
       }`}
       onMouseDown={onFocus}
+      onKeyDown={threadKeys}
       ref={paneRef}
       data-agent-pane={pane.id}
       data-chat-pane
@@ -1143,6 +1207,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     >
       <div
         {...headerProps}
+        ref={headRef}
         className={`flex flex-nowrap items-center gap-x-1.5 h-8 px-2 border-b text-xs shrink-0 bg-gray-900 border-gray-800 ${
           headerProps?.draggable ? 'cursor-grab active:cursor-grabbing' : ''
         } ${headerProps?.className ?? ''}`}
@@ -1205,6 +1270,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           </div>
         )}
         <span className="flex-1" />
+        {headerThreads && threadBar('controls')}
         <HandoffResetButton control={handoff} compact={narrowPane} onMouseDown={keepFocus} />
         {hostActions?.(narrowPane)}
         {!narrowPane && (
@@ -1291,40 +1357,9 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       </div>
       <HandoffResetNotice control={handoff} />
       <HandoffResetDialog control={handoff} />
-      {threads.enabled && (
-        <ThreadTabs
-          status={threads.status}
-          tabs={tabStates}
-          closed={closedThreads}
-          tasks={threads.tasks}
-          activeId={openId}
-          draft={activeTab === DRAFT_THREAD}
-          onSelect={pickTab}
-          onRetry={() => threads.reload()}
-          onNewTask={(task) =>
-            threads
-              .create({ task })
-              .then((made) => openThreadIn(made.id))
-              .catch((e: Error) => setError(e.message))
-          }
-          onNewFree={() => pickTab(DRAFT_THREAD)}
-          onClose={(id, closed) =>
-            threads.update(id, { closed }).catch((e: Error) => setError(e.message))
-          }
-          onRename={(id, name) =>
-            threads.update(id, { name }).catch((e: Error) => setError(e.message))
-          }
-          canUndo={threads.canUndo}
-          onUndo={
-            threads.undoTidy &&
-            (() => threads.undoTidy?.().catch((e: Error) => setError(e.message)))
-          }
-          onShowStatus={statusAvailable ? setStatusTask : undefined}
-          mainQuestion={questionOwner === null}
-          layout={threadLayout}
-          onLayout={setThreadLayout}
-          sideShown={sideList}
-        />
+      {threads.enabled && threadTabs && threadBar('strip')}
+      {threads.enabled && !threadTabs && threads.status === 'error' && (
+        <ThreadsFailed onRetry={() => threads.reload()} />
       )}
 
       <div ref={rowRef} className="flex flex-1 min-h-0">
@@ -1334,6 +1369,17 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             data-thread-side
             className="flex w-60 shrink-0 flex-col border-r border-gray-800 bg-gray-900/40"
           >
+            {!threadTabs && (
+              <div
+                data-thread-head
+                className="flex h-8 shrink-0 items-center gap-1 border-b border-gray-800 pl-3 pr-1 text-xs"
+              >
+                <span className="min-w-0 flex-1 truncate font-medium text-gray-300">
+                  {t.threads}
+                </span>
+                {threadBar('controls')}
+              </div>
+            )}
             <ThreadList
               tabs={tabStates}
               closed={closedThreads}
@@ -1346,6 +1392,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                   .then(() => openThreadIn(id))
                   .catch((e: Error) => setError(e.message))
               }
+              {...(!threadTabs && {
+                onRename: (id: string, name: ChatThread['name']) =>
+                  threads.update(id, { name }).catch((e: Error) => setError(e.message)),
+                onClose: (id: string) =>
+                  threads.update(id, { closed: true }).catch((e: Error) => setError(e.message)),
+                onShowStatus: statusAvailable ? setStatusTask : undefined,
+              })}
             />
           </nav>
         )}

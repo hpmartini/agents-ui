@@ -513,7 +513,9 @@ export const AgentList = ({ items, selectedIndex, onSelectIndex, onActivate, onT
                                         const hasDetails = slot.details.length > 0;
                                         // Details open only via the chevron on the left
                                         const expanded = hasDetails && !!expandedSessionIds?.has(session.id);
-                                        return (_jsxs("div", { "data-nav-index": index, "data-session-id": session.id, role: "option", "aria-selected": selected, "aria-current": isActive || undefined, onClick: (e) => {
+                                        return (_jsxs("div", { "data-nav-index": index, "data-session-id": session.id, role: "option", "aria-selected": selected, "aria-current": isActive || undefined, 
+                                            // a double-click opens the agent; without this it also selects a word of the card
+                                            onMouseDown: (e) => e.detail > 1 && e.preventDefault(), onClick: (e) => {
                                                 setClickedId(session.id);
                                                 onSelectIndex(index);
                                                 // an agent that waits for you: one click gets you to the question; the

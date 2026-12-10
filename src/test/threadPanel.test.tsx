@@ -208,10 +208,10 @@ describe('AC-3/AC-5 in the tab strip', () => {
     expect(screen.getByRole('searchbox')).toBe(document.activeElement);
   });
 
-  it('the layout toggle switches between the side list and tabs only', () => {
+  it('the layout toggle hides and shows the side list', () => {
     const onLayout = vi.fn();
     strip({ layout: 'side', onLayout });
-    fireEvent.click(screen.getByRole('button', { name: 'Show threads as tabs only' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the thread list' }));
     expect(onLayout).toHaveBeenCalledWith('tabs');
   });
 });

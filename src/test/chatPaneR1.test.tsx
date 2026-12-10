@@ -23,7 +23,10 @@ vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
 }));
 
 const dialogScreen = fs
-  .readFileSync(path.join(__dirname, 'fixtures', 'agentDialogs', 'claude-question-single.txt'), 'utf8')
+  .readFileSync(
+    path.join(__dirname, 'fixtures', 'agentDialogs', 'claude-question-single.txt'),
+    'utf8'
+  )
   .split('\n')
   .filter((l) => l.trim())
   .slice(-40)
@@ -64,7 +67,11 @@ const inThread = [
   answer('m1', 'The form is done.'),
   done,
 ];
-const inMain = [{ type: 'devorbit_user', text: 'status?', ts: 2 }, answer('m1', 'Shall I deploy?'), done];
+const inMain = [
+  { type: 'devorbit_user', text: 'status?', ts: 2 },
+  answer('m1', 'Shall I deploy?'),
+  done,
+];
 const prose = (text: string) => ({ text, source: 'prose' as const });
 
 const props = (agent: AgentSession, extra: Partial<React.ComponentProps<typeof ChatPane>> = {}) => (
@@ -76,6 +83,7 @@ const props = (agent: AgentSession, extra: Partial<React.ComponentProps<typeof C
     focused
     submitKey="mod+enter"
     showSteps={false}
+    threadTabs
     onToggleSteps={vi.fn()}
     onFocus={vi.fn()}
     onClose={vi.fn()}
@@ -127,8 +135,10 @@ function mount(
     ...view,
     createThread,
     emit: (e: unknown) => act(() => handlers?.onEvent(e)),
-    update: (patch: Partial<AgentSession>, pane: Partial<React.ComponentProps<typeof ChatPane>> = opts.pane ?? {}) =>
-      view.rerender(props({ ...agent, ...patch }, pane)),
+    update: (
+      patch: Partial<AgentSession>,
+      pane: Partial<React.ComponentProps<typeof ChatPane>> = opts.pane ?? {}
+    ) => view.rerender(props({ ...agent, ...patch }, pane)),
   };
 }
 
@@ -137,7 +147,9 @@ const panelOf = (id: string) =>
 const tabOf = (id: string) =>
   document.querySelector<HTMLElement>(`[data-thread-tab="${id}"]`) as HTMLElement;
 const selected = () =>
-  document.querySelector('[data-thread-tab][aria-selected="true"]')?.getAttribute('data-thread-tab');
+  document
+    .querySelector('[data-thread-tab][aria-selected="true"]')
+    ?.getAttribute('data-thread-tab');
 const composer = () => document.querySelector('textarea') as HTMLTextAreaElement;
 const type = (value: string) => fireEvent.change(composer(), { target: { value } });
 
@@ -244,7 +256,9 @@ describe('drafts follow the tab they were typed in', () => {
     await waitFor(() => expect(tabOf('main')).toBeTruthy());
     type('keep me');
     fireEvent.click(document.querySelector('[data-thread-new]') as HTMLElement);
-    fireEvent.click(await screen.findByRole('menuitem', { name: /without a task|Thread without/i }));
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: /without a task|Thread without/i })
+    );
     await waitFor(() => expect(selected()).toBe('draft'));
     type('new topic');
     fireEvent.keyDown(composer(), { key: 'Enter', ctrlKey: true });
@@ -265,7 +279,9 @@ describe('the composer names where a message goes', () => {
     mount({ events: inMain });
     await waitFor(() => expect(tabOf('main')).toBeTruthy());
     fireEvent.click(document.querySelector('[data-thread-new]') as HTMLElement);
-    fireEvent.click(await screen.findByRole('menuitem', { name: /without a task|Thread without/i }));
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: /without a task|Thread without/i })
+    );
     const target = document.querySelector('[data-composer-target]') as HTMLElement;
     expect(target.textContent).not.toMatch(/Main/);
     expect(target.textContent).toMatch(/New thread/);

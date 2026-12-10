@@ -1,32 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
-import { useAgentWorkspace, STORAGE_KEY } from '../hooks/useAgentWorkspace';
-import { hiddenTabIds } from '../utils/agentWorkspace';
-
-describe('useAgentWorkspace context switch', () => {
-  beforeEach(() => localStorage.clear());
-
-  it('parks the left workspace and takes it back live on return', () => {
-    const { result, rerender } = renderHook(({ ctx }) => useAgentWorkspace(ctx), {
-      initialProps: { ctx: 'a' },
-    });
-    act(() => result.current.attach('s1'));
-    const inA = result.current.workspace;
-
-    // useProjectContexts swaps the stored workspace before the new context id arrives
-    localStorage.removeItem(STORAGE_KEY);
-    rerender({ ctx: 'b' });
-    expect(result.current.workspace.tabs).toHaveLength(0);
-    expect(result.current.parked).toEqual({ a: inA });
-
-    act(() => result.current.attach('s2'));
-    const inB = result.current.workspace;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(inA));
-    rerender({ ctx: 'a' });
-    expect(result.current.workspace).toEqual(inA);
-    expect(result.current.parked).toEqual({ b: inB });
-  });
-});
+import { describe, it, expect } from 'vitest';
+import { hiddenTabIds, stripScroll } from '../utils/agentWorkspace';
 
 describe('hiddenTabIds', () => {
   it('lists tabs cut off on either side of the strip', () => {
@@ -38,5 +11,26 @@ describe('hiddenTabIds', () => {
       { id: 'd', left: 500, right: 620 },
     ];
     expect(hiddenTabIds(strip, tabs)).toEqual(['a', 'd']);
+  });
+});
+
+describe('stripScroll', () => {
+  const tabs = [
+    { left: 0, right: 150, active: false },
+    { left: 150, right: 300, active: false },
+    { left: 300, right: 450, active: false },
+    { left: 450, right: 600, active: true },
+  ];
+  it('stays at the start while the active tab fits', () => {
+    expect(stripScroll(tabs, 600)).toBe(0);
+    expect(stripScroll([{ left: 0, right: 150, active: true }, ...tabs.slice(1)], 200)).toBe(0);
+  });
+  it('starts at a tab edge so the active tab fits whole and no tab is cut on the left', () => {
+    expect(stripScroll(tabs, 400)).toBe(300);
+    expect(stripScroll(tabs, 320)).toBe(300);
+  });
+  it('starts at the active tab when it alone is wider than the strip', () => {
+    expect(stripScroll(tabs, 100)).toBe(450);
+    expect(stripScroll([...tabs, { left: 600, right: 750, active: false }], 100)).toBe(450);
   });
 });

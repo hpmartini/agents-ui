@@ -54,6 +54,7 @@ const session = (id: string, over: Partial<AgentSession> = {}): AgentSession => 
 
 // s1 is marked by its transcript uuid, as the rail stores interactive sessions
 const SESSIONS = [session('s1', { sessionId: 'uuid-1' }), session('s2'), session('s3')];
+let threadTabs = false;
 
 vi.mock('../hooks/useAgentSessions', () => ({
   useAgentSessions: () => ({
@@ -66,6 +67,7 @@ vi.mock('../hooks/useAgentSessions', () => ({
       ...DEFAULT_AGENT_VIEW_SETTINGS,
       orchestrators: ['uuid-1'],
       orchestratorRoles: { 'uuid-1': 'planner' },
+      threadTabs,
     },
     updateSettings: () => {},
     loading: false,
@@ -93,7 +95,11 @@ const tab = (id: string, panes: string[]) => ({
 // a socket that never opens: the header is what is under test
 const socket = () => ({ readyState: 0, send() {}, close() {} }) as unknown as PtySocket;
 
-const render = (host: AgentsHost, overrides: Partial<AgentsTransport> = {}) => {
+const render = (
+  host: AgentsHost,
+  overrides: Partial<AgentsTransport> = {},
+  view: Partial<React.ComponentProps<typeof AgentsView>> = {}
+) => {
   const base = orkumoTransport(overrides);
   const transport = { ...base, pty: { ...base.pty, attach: socket } };
   localStorage.setItem(
@@ -102,13 +108,14 @@ const render = (host: AgentsHost, overrides: Partial<AgentsTransport> = {}) => {
   );
   localStorage.setItem(VIEWS_STORAGE_KEY, JSON.stringify({ s2: 'chat' }));
   renderWithAgents(
-    <AgentsView active apps={[]} onExit={() => {}} nav={nav} onOpenView={() => {}} />,
+    <AgentsView active apps={[]} onExit={() => {}} nav={nav} onOpenView={() => {}} {...view} />,
     { transport, host }
   );
 };
 const pane = (id: string) => document.querySelector(`[data-agent-pane="${id}"]`) as HTMLElement;
 
 beforeEach(() => {
+  threadTabs = false;
   localStorage.clear();
   window.HTMLElement.prototype.scrollIntoView = () => {};
 });
@@ -315,6 +322,8 @@ describe('status over the pane', () => {
   it('"Show in Status" in a bound thread tab opens its task over the pane', async () => {
     const renderPaneView = (p: PaneArg) =>
       p.statusTask ? <div data-status-detail={p.statusTask.task} /> : null;
+    // the thread tab row is the setting "horizontal thread tabs"
+    threadTabs = true;
     render(orkumoHost({ renderPaneView }), threads);
     await waitFor(() =>
       expect(document.querySelector('[data-thread-tab="th1"]')).toBeInTheDocument()
@@ -323,5 +332,48 @@ describe('status over the pane', () => {
     act(() => fireEvent.click(screen.getByRole('button', { name: 'Thread actions' })));
     act(() => fireEvent.click(screen.getByRole('menuitem', { name: /Show in Status/ })));
     expect(document.querySelector('[data-status-detail="checkout"]')).toBeInTheDocument();
+  });
+});
+
+describe('agent tabs in the host title bar (tabsOutlet)', () => {
+  it('the tab strip renders into the outlet; a pick from another route opens the agents', async () => {
+    const outlet = document.body.appendChild(document.createElement('div'));
+    const onOpenView = vi.fn();
+    try {
+      render(orkumoHost(), {}, { tabsOutlet: outlet, active: false, onOpenView });
+      const strip = await within(outlet).findByRole('tablist', { name: 'Attached agents' });
+      expect(
+        document.querySelectorAll('[role="tablist"][aria-label="Attached agents"]')
+      ).toHaveLength(1);
+      const tabs = within(strip).getAllByRole('tab');
+      expect(tabs).toHaveLength(2);
+      act(() => fireEvent.click(tabs[1]));
+      expect(onOpenView).toHaveBeenCalled();
+      expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    } finally {
+      cleanup();
+      outlet.remove();
+    }
+  });
+
+  it('Cmd+1…9 jumps to agent tab n; other modifiers and missing tabs do nothing', async () => {
+    const outlet = document.body.appendChild(document.createElement('div'));
+    const onOpenView = vi.fn();
+    try {
+      render(orkumoHost(), {}, { tabsOutlet: outlet, active: false, onOpenView });
+      const strip = await within(outlet).findByRole('tablist', { name: 'Attached agents' });
+      const tabs = within(strip).getAllByRole('tab');
+      expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+      act(() => void fireEvent.keyDown(window, { code: 'Digit2', key: '2', ctrlKey: true }));
+      act(() => void fireEvent.keyDown(window, { code: 'Digit3', key: '3', metaKey: true }));
+      expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+      expect(onOpenView).not.toHaveBeenCalled();
+      act(() => void fireEvent.keyDown(window, { code: 'Digit2', key: '2', metaKey: true }));
+      expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+      expect(onOpenView).toHaveBeenCalled();
+    } finally {
+      cleanup();
+      outlet.remove();
+    }
   });
 });
