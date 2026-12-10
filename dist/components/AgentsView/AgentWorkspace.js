@@ -1,17 +1,18 @@
-import { jsx as _jsx, Fragment as _Fragment, jsxs as _jsxs } from "react/jsx-runtime";
+import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { tabSessionLabel } from '../../utils/sessionCopies';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { prunePaneMemory } from './Chat/paneMemory';
 import { readSplitSizes, writeSplitSizes } from '../../utils/splitSizes';
-import { X, Columns2, Rows2, LayoutGrid, Bot, Maximize2, SquareTerminal, ChevronDown, Eye, EyeOff, } from 'lucide-react';
+import { X, Columns2, Rows2, LayoutGrid, Bot, Maximize2, SquareTerminal, ChevronDown, Eye, EyeOff, Globe, LayoutPanelLeft, Plus, SquareDashed, } from 'lucide-react';
+import { SplitPicker } from './SplitPicker';
 import { usePopover } from './PullRequestsPanel';
 import { registerPaneBrowser } from '../../utils/links';
 import { stateGlyph, transcriptId, sessionHarness, UI_VIEW_HARNESSES, } from '../../utils/agentSessions';
 import { useHost, useTransport } from '../../host';
 import { useLabels } from '../../labels';
-import { AGENT_TAB_MIME, browserUrl, dropZone, prunedRoot, shellCwd, insertPosition, stepIndices, hiddenTabIds, stripScroll, tabTitle, } from '../../utils/agentWorkspace';
+import { AGENT_TAB_MIME, browserUrl, dropZone, prunedRoot, shellCwd, insertPosition, stepIndices, hiddenTabIds, isEmptyPane, isLocalPane, paneViewKey, stripScroll, tabTitle, } from '../../utils/agentWorkspace';
 import { AgentTerminal } from './AgentTerminal';
 import { ChatPane } from './Chat/ChatPane';
 const LAYOUTS = [
@@ -61,7 +62,7 @@ function browserSession(id) {
         host = new URL(url).host;
     }
     catch {
-        // keep the raw url as the name
+        // keep the raw url as the name (an empty browser tab gets its title from the workspace)
     }
     return {
         id,
@@ -70,6 +71,22 @@ function browserSession(id) {
         cwd: url,
         startedAt: 0,
         name: host,
+        state: null,
+        pinned: false,
+        order: null,
+        links: [],
+        displayState: 'idle',
+    };
+}
+/** Stand-in session for an empty split or a view pane, named like the strip shows it */
+function localSession(id, name, cwd = '') {
+    return {
+        id,
+        sessionId: null,
+        kind: 'background',
+        cwd,
+        startedAt: 0,
+        name,
         state: null,
         pinned: false,
         order: null,
@@ -97,18 +114,26 @@ function shellSession(id) {
     };
 }
 /** Built-in browser next to the agent terminals: the host's (`renderBrowser`; Orkumo: the Coding view's preview) */
-export const BrowserPane = ({ url, active, onFocus, onClose, onMaximize, headerProps }) => {
+export const BrowserPane = ({ url, autoFocusAddress, onUrlChange, active, onFocus, onClose, onMaximize, headerProps, }) => {
     const { renderBrowser } = useHost();
     const t = useLabels().terminal;
     if (!renderBrowser)
         return null;
     return (_jsx("div", { className: `h-full flex flex-col min-h-0 rounded border ${active ? 'border-blue-500/60' : 'border-gray-800'} bg-gray-900`, onMouseDownCapture: onFocus, children: _jsx("div", { className: "flex-1 min-h-0", children: renderBrowser({
                 url,
+                onUrlChange,
+                autoFocusAddress,
                 onClose,
                 closeLabel: t.closeBrowser,
                 dragHandleProps: headerProps,
                 actions: onMaximize && (_jsx("button", { onClick: onMaximize, className: "p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-700 shrink-0", title: t.ownTab, "aria-label": t.moveBrowserToOwnTab, children: _jsx(Maximize2, { size: 14 }) })),
             }) }) }));
+};
+/** A host view (board, issues, code, a module mode …) as a pane: a header like its siblings, the view below */
+const ViewPane = ({ name, icon, active, onFocus, onClose, onMaximize, headerProps, children }) => {
+    const t = useLabels().terminal;
+    const button = 'p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-700 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400';
+    return (_jsxs("div", { "data-view-pane": true, className: `h-full flex flex-col min-h-0 rounded border ${active ? 'border-blue-500/60' : 'border-gray-800'} bg-gray-900`, onMouseDownCapture: onFocus, children: [_jsxs("div", { ...headerProps, className: `flex items-center gap-2 h-9 pl-2.5 pr-1 bg-gray-850 border-b border-gray-700 shrink-0 text-xs ${headerProps?.className ?? ''}`, title: headerProps ? t.dragPaneTitle : undefined, children: [_jsx("span", { className: "shrink-0 text-gray-400", "aria-hidden": true, children: icon ?? _jsx(LayoutPanelLeft, { size: 13 }) }), _jsx("span", { className: "min-w-0 flex-1 truncate font-medium text-gray-200", children: name }), onMaximize && (_jsx("button", { type: "button", onClick: onMaximize, className: button, title: t.ownTab, "aria-label": t.moveViewToOwnTab, children: _jsx(Maximize2, { size: 14 }) })), _jsx("button", { type: "button", onClick: onClose, className: button, title: t.close, "aria-label": t.closeView(name), children: _jsx(X, { size: 14 }) })] }), _jsx("div", { className: "relative flex-1 min-h-0 overflow-hidden flex flex-col", children: children })] }));
 };
 const isAgentDrag = (e) => e.dataTransfer.types.includes(AGENT_TAB_MIME);
 const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-inset';
@@ -135,7 +160,7 @@ const SplitOverlay = ({ onDropZone }) => {
  * creating a tab. Drag a tab or pane header onto a pane edge to split; drag a pane
  * header onto the empty tab strip to give it its own tab again.
  */
-export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane, onClosePane, onCloseTab, onMoveTab, onSplit, onDetach, onSetLayout, onPeek, onOpenLink: onOpenLinkProp, focusZone, renderPaneMeta, renderPaneActions, renderPaneView, closePaneView, reveal, contexts, handoffResetTokens, chatSubmitKey = 'mod+enter', chatShowSteps = false, threadTabs = false, planInChat = false, backgroundInChat = false, onToggleChatSteps, views = {}, onSetView, renderCustomPane, emptyState, stripOutlet, paneNoun, rowActions, }) => {
+export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane, onClosePane, onCloseTab, onMoveTab, onSplit, onDetach, onSetLayout, onPeek, onOpenLink: onOpenLinkProp, focusZone, renderPaneMeta, renderPaneActions, renderPaneView, closePaneView, reveal, contexts, handoffResetTokens, chatSubmitKey = 'mod+enter', chatShowSteps = false, threadTabs = false, planInChat = false, backgroundInChat = false, onToggleChatSteps, views = {}, onSetView, renderCustomPane, emptyState, stripOutlet, paneNoun, rowActions, onPickSplit, pickerSessions = [], canSpawn = false, onNewBrowserTab, locations = {}, onBrowserLocation, }) => {
     const [drag, setDrag] = useState(null);
     const [dropTarget, setDropTarget] = useState(null);
     const [endHot, setEndHot] = useState(false);
@@ -146,7 +171,7 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
     const [bodyWidth, setBodyWidth] = useState(Infinity);
     const transport = useTransport();
     // Without a built-in browser there are no browser panes: links go to the system browser
-    const { renderBrowser } = useHost();
+    const { renderBrowser, views: hostViews = [], renderView } = useHost();
     const labels = useLabels();
     const t = labels.terminal;
     const onOpenLink = renderBrowser ? onOpenLinkProp : undefined;
@@ -156,7 +181,32 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
     const tabs = workspace.tabs
         .map((tab) => {
         const resolved = tab.panes
-            .map((id) => byId.get(id) ?? (renderBrowser ? browserSession(id) : null) ?? shellSession(id))
+            .map((id) => {
+            const own = byId.get(id);
+            if (own)
+                return own;
+            if (isEmptyPane(id))
+                return localSession(id, t.emptySplit);
+            const viewKey = paneViewKey(id);
+            if (viewKey !== null) {
+                const view = hostViews.find((v) => v.key === viewKey);
+                return renderView && view ? localSession(id, view.label) : null;
+            }
+            const browser = renderBrowser ? browserSession(id) : null;
+            if (browser) {
+                const at = locations[id] ?? browserUrl(id) ?? '';
+                let name = t.newBrowserTabTitle;
+                try {
+                    if (at)
+                        name = new URL(at).host || at;
+                }
+                catch {
+                    name = at;
+                }
+                return { ...browser, name, cwd: at };
+            }
+            return shellSession(id);
+        })
             .filter((s) => !!s);
         const shown = resolved.length === tab.panes.length || resolved.some((s) => browserUrl(s.id) === null);
         const root = shown ? prunedRoot(tab.root, (id) => resolved.some((s) => s.id === id)) : null;
@@ -284,10 +334,7 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
         };
     }, [drag]);
     useEffect(() => {
-        if (drag &&
-            !byId.has(drag.sessionId) &&
-            browserUrl(drag.sessionId) === null &&
-            shellCwd(drag.sessionId) === null)
+        if (drag && !byId.has(drag.sessionId) && !isLocalPane(drag.sessionId))
             finishDrag();
     }, [drag, sessions]);
     const dragProps = (state) => ({
@@ -307,10 +354,15 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
         if (source && anchor)
             onSplit(source.tab.activeSessionId, anchor.tab.activeSessionId, zone);
     };
+    // "+" after the tabs: a new, empty browser tab (also the configurable shortcut of the host)
+    const newBrowserTab = onNewBrowserTab && renderBrowser && (_jsx("button", { type: "button", onClick: onNewBrowserTab, "data-new-browser-tab": true, className: `flex items-center justify-center h-full px-2 shrink-0 text-gray-400 hover:text-white hover:bg-gray-800 ${focusRing}`, title: t.newBrowserTab, "aria-label": t.newBrowserTab, children: _jsx(Plus, { size: 14, "aria-hidden": true }) }));
     if (tabs.length === 0) {
+        const strip = newBrowserTab && stripOutlet
+            ? createPortal(_jsx("div", { "data-agent-tab-strip": true, className: "flex items-center min-w-0 h-full", children: newBrowserTab }), stripOutlet)
+            : null;
         if (emptyState)
-            return _jsx(_Fragment, { children: emptyState });
-        return (_jsxs("div", { className: "h-full flex flex-col items-center justify-center text-gray-500 gap-3 p-8 text-center", children: [_jsx(Bot, { size: 40, className: "text-gray-700" }), _jsx("div", { className: "text-sm", children: t.noAgentAttached(_jsx("kbd", { className: "kbd", children: "Enter" }), _jsx("kbd", { className: "kbd", children: "\u2192" })) }), _jsx("div", { className: "text-xs text-gray-500", children: t.dragTabsHint })] }));
+            return (_jsxs(_Fragment, { children: [strip, emptyState] }));
+        return (_jsxs("div", { className: "h-full flex flex-col items-center justify-center text-gray-500 gap-3 p-8 text-center", children: [strip, _jsx(Bot, { size: 40, className: "text-gray-700" }), _jsx("div", { className: "text-sm", children: t.noAgentAttached(_jsx("kbd", { className: "kbd", children: "Enter" }), _jsx("kbd", { className: "kbd", children: "\u2192" })) }), _jsx("div", { className: "text-xs text-gray-500", children: t.dragTabsHint })] }));
     }
     const renderPane = ({ tab, sessions: panes }, session, visible) => {
         const multi = panes.length > 1;
@@ -344,15 +396,22 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
             ? (compact) => renderPaneActions(session, compact)
             : undefined;
         const paneView = url === null ? (renderPaneView?.(session) ?? null) : null;
-        const custom = renderCustomPane?.(session, {
-            active,
-            visible,
-            onFocus: () => onFocusPane(session.id),
-            onClose: () => onClosePane(session.id),
-            onMaximize: multi ? () => onDetach(session.id) : undefined,
-            headerProps: dragHeader,
-        });
-        return (_jsxs("div", { className: "relative h-full min-h-0", children: [custom ? (custom) : url !== null ? (_jsx(BrowserPane, { url: url, active: active, onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onMaximize: multi ? () => onDetach(session.id) : undefined, headerProps: dragHeader })) : (
+        const viewKey = paneViewKey(session.id);
+        // The tab's project: its first agent pane, else its first shell
+        const projectCwd = panes.find((p) => !isLocalPane(p.id) && p.cwd)?.cwd ??
+            panes.map((p) => shellCwd(p.id)).find((c) => c !== null) ??
+            null;
+        const builtin = isEmptyPane(session.id) ? (_jsx(SplitPicker, { projectCwd: projectCwd, sessions: pickerSessions, views: renderView ? hostViews : [], canSpawn: canSpawn, canBrowse: !!renderBrowser, focused: visible && active, onPick: (choice) => onPickSplit?.(session.id, choice), onClose: () => onClosePane(session.id), onFocus: () => onFocusPane(session.id) })) : viewKey !== null && renderView ? (_jsx(ViewPane, { name: session.name, icon: hostViews.find((v) => v.key === viewKey)?.icon, active: active, onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onMaximize: multi ? () => onDetach(session.id) : undefined, headerProps: dragHeader, children: renderView({ view: viewKey, paneId: session.id, visible }) })) : null;
+        const custom = builtin ??
+            renderCustomPane?.(session, {
+                active,
+                visible,
+                onFocus: () => onFocusPane(session.id),
+                onClose: () => onClosePane(session.id),
+                onMaximize: multi ? () => onDetach(session.id) : undefined,
+                headerProps: dragHeader,
+            });
+        return (_jsxs("div", { className: "relative h-full min-h-0", children: [custom ? (custom) : url !== null ? (_jsx(BrowserPane, { url: locations[session.id] ?? url, autoFocusAddress: !url && !locations[session.id] && visible && active, onUrlChange: onBrowserLocation && ((next) => onBrowserLocation(session.id, next)), active: active, onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onMaximize: multi ? () => onDetach(session.id) : undefined, headerProps: dragHeader })) : (
                 // The terminal stays mounted under the UI view: its PTY is the agent
                 _jsx("div", { className: `h-full ${chatView ? 'invisible' : ''}`, "aria-hidden": chatView, children: _jsx(AgentTerminal, { session: session, visible: visible && !chatView, active: active && !chatView, focused: focused && !chatView, onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onPeek: onPeek && (() => onPeek(session.id)), onMaximize: multi ? () => onDetach(session.id) : undefined, solo: !multi, meta: renderPaneMeta?.(session), hostActions: hostActions, contextTokens: contextTokens, handoffResetTokens: handoffResetTokens, paneView: chatView ? null : paneView, onOpenLink: onOpenLink && ((link) => onOpenLink(session.id, link)), onShowChat: viewable && onSetView ? () => onSetView(session.id, 'chat') : undefined, headerProps: dragHeader && {
                             ...dragHeader,
@@ -435,7 +494,7 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
                                             refocusId.current = order[next];
                                             onActivateTab(order[next]);
                                         }
-                                    }, className: `flex items-center gap-1.5 flex-1 min-w-0 h-full text-left ${focusRing}`, children: [shellCwd(lead.id) !== null ? (_jsx(SquareTerminal, { size: 12, className: "text-gray-400 shrink-0", "aria-hidden": "true" })) : (_jsx("span", { className: `${glyph.className} ${glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}`, "aria-hidden": "true", children: _jsx(glyph.Icon, { size: 11, "aria-hidden": "true" }) })), _jsx("span", { className: "min-w-0 flex-[1_1_auto] truncate", children: title }), browserUrl(lead.id) === null && tabSessionLabel(lead) && (_jsx("span", { className: "min-w-0 shrink-[4] truncate font-mono text-[10px] text-gray-500", "data-testid": "tab-session-id", children: tabSessionLabel(lead) })), panes.length > 1 && (_jsx("span", { className: "px-1 rounded bg-gray-700 text-[10px] leading-4 text-gray-300 shrink-0", "aria-hidden": "true", children: panes.length })), needsInput && (_jsx("span", { className: "w-2 h-2 rounded-full bg-yellow-400 shrink-0", "aria-hidden": "true" }))] }), _jsxs("span", { className: `flex items-center shrink-0 ${isActive ? '' : 'opacity-0'} group-hover:opacity-100 group-focus-within:opacity-100`, children: [isActive && panes.length === 1 && tabs.length > 1 && (_jsxs("span", { className: "hidden group-hover:flex group-focus-within:flex items-center", children: [_jsx("button", { onClick: (e) => {
+                                    }, className: `flex items-center gap-1.5 flex-1 min-w-0 h-full text-left ${focusRing}`, children: [shellCwd(lead.id) !== null ? (_jsx(SquareTerminal, { size: 12, className: "text-gray-400 shrink-0", "aria-hidden": "true" })) : browserUrl(lead.id) !== null ? (_jsx(Globe, { size: 12, className: "text-gray-400 shrink-0", "aria-hidden": "true" })) : isEmptyPane(lead.id) ? (_jsx(SquareDashed, { size: 12, className: "text-gray-400 shrink-0", "aria-hidden": "true" })) : paneViewKey(lead.id) !== null ? (_jsx(LayoutPanelLeft, { size: 12, className: "text-gray-400 shrink-0", "aria-hidden": "true" })) : (_jsx("span", { className: `${glyph.className} ${glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}`, "aria-hidden": "true", children: _jsx(glyph.Icon, { size: 11, "aria-hidden": "true" }) })), _jsx("span", { className: "min-w-0 flex-[1_1_auto] truncate", children: title }), !isLocalPane(lead.id) && tabSessionLabel(lead) && (_jsx("span", { className: "min-w-0 shrink-[4] truncate font-mono text-[10px] text-gray-500", "data-testid": "tab-session-id", children: tabSessionLabel(lead) })), panes.length > 1 && (_jsx("span", { className: "px-1 rounded bg-gray-700 text-[10px] leading-4 text-gray-300 shrink-0", "aria-hidden": "true", children: panes.length })), needsInput && (_jsx("span", { className: "w-2 h-2 rounded-full bg-yellow-400 shrink-0", "aria-hidden": "true" }))] }), _jsxs("span", { className: `flex items-center shrink-0 ${isActive ? '' : 'opacity-0'} group-hover:opacity-100 group-focus-within:opacity-100`, children: [isActive && panes.length === 1 && tabs.length > 1 && (_jsxs("span", { className: "hidden group-hover:flex group-focus-within:flex items-center", children: [_jsx("button", { onClick: (e) => {
                                                         e.stopPropagation();
                                                         splitOut(tab.id, 'right');
                                                     }, className: `p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-700 ${focusRing}`, title: t.splitRightTitle, "aria-label": t.splitRight(title), children: _jsx(Columns2, { size: 12 }) }), _jsx("button", { onClick: (e) => {
@@ -463,7 +522,7 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
                             if (drag.kind === 'pane')
                                 onDetach(drag.sessionId);
                             dropOnTab(order[order.length - 1], 'after');
-                        } })] }), hiddenTabs.length > 0 && (_jsxs("div", { className: "relative shrink-0 h-full border-l border-gray-800", children: [_jsxs("button", { type: "button", "data-popover-trigger": true, "aria-expanded": tabListOpen, "aria-haspopup": "menu", onClick: () => setTabListOpen((o) => !o), className: `flex items-center gap-1 h-full px-2 text-xs text-gray-300 hover:bg-gray-800 hover:text-white ${focusRing}`, title: t.allTabs, "aria-label": t.allTabsHidden(hiddenTabs.length), children: [_jsxs("span", { className: "tabular-nums text-[11px] text-gray-400", children: ["+", hiddenTabs.length] }), _jsx(ChevronDown, { size: 13, "aria-hidden": true })] }), tabListOpen && (_jsx(TabList, { items: tabs.map(({ tab, sessions: panes }) => ({
+                        } })] }), newBrowserTab, hiddenTabs.length > 0 && (_jsxs("div", { className: "relative shrink-0 h-full border-l border-gray-800", children: [_jsxs("button", { type: "button", "data-popover-trigger": true, "aria-expanded": tabListOpen, "aria-haspopup": "menu", onClick: () => setTabListOpen((o) => !o), className: `flex items-center gap-1 h-full px-2 text-xs text-gray-300 hover:bg-gray-800 hover:text-white ${focusRing}`, title: t.allTabs, "aria-label": t.allTabsHidden(hiddenTabs.length), children: [_jsxs("span", { className: "tabular-nums text-[11px] text-gray-400", children: ["+", hiddenTabs.length] }), _jsx(ChevronDown, { size: 13, "aria-hidden": true })] }), tabListOpen && (_jsx(TabList, { items: tabs.map(({ tab, sessions: panes }) => ({
                             id: tab.id,
                             title: tabTitle(panes.map((s) => s.name), paneNoun),
                             active: tab.id === activeTabId,

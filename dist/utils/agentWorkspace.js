@@ -243,7 +243,7 @@ export function setTabLayout(ws, tabId, layout) {
 export function pruneMissing(ws, existing) {
     return ws.tabs
         .flatMap((t) => t.panes)
-        .filter((id) => !existing.has(id) && browserUrl(id) === null && shellCwd(id) === null)
+        .filter((id) => !existing.has(id) && !isLocalPane(id))
         .reduce(removeSession, ws);
 }
 // Browser panes live next to session panes; the url is part of the pane id so it persists
@@ -405,4 +405,80 @@ export function stripScroll(tabs, width) {
  */
 export function hiddenTabIds(strip, tabs) {
     return tabs.filter((t) => t.left < strip.left - 1 || t.right > strip.right + 1).map((t) => t.id);
+}
+// Empty split (a pane that offers a choice: agent, running session, view, browser); no state but its id
+const EMPTY_PREFIX = 'empty:';
+// A host view (board, issues, code, a module mode …) as a pane; the view key is part of the id
+const VIEW_PREFIX = 'view:';
+/** Whether `paneId` is an empty split waiting for a choice */
+export const isEmptyPane = (paneId) => paneId.startsWith(EMPTY_PREFIX);
+/** View key of a view pane id (`view:<n>:<key>`), null for other panes */
+export function paneViewKey(paneId) {
+    if (!paneId.startsWith(VIEW_PREFIX))
+        return null;
+    const rest = paneId.slice(VIEW_PREFIX.length);
+    const colon = rest.indexOf(':');
+    return colon < 0 || !rest.slice(colon + 1) ? null : rest.slice(colon + 1);
+}
+/** Panes that need no session row: they survive `pruneMissing` and a reload */
+export const isLocalPane = (paneId) => browserUrl(paneId) !== null ||
+    shellCwd(paneId) !== null ||
+    isEmptyPane(paneId) ||
+    paneViewKey(paneId) !== null;
+/** A pane id with `prefix` and a number no open pane uses */
+function freshPaneId(ws, prefix, suffix) {
+    const used = ws.tabs.flatMap((t) => t.panes);
+    const head = (n) => `${prefix}${n}${suffix === null ? '' : ':'}`;
+    let n = 1;
+    while (used.some((id) => (suffix === null ? id === head(n) : id.startsWith(head(n)))))
+        n++;
+    return suffix === null ? head(n) : `${head(n)}${suffix}`;
+}
+/** Id for a new view pane showing `key` */
+export const newViewPaneId = (ws, key) => freshPaneId(ws, VIEW_PREFIX, key);
+/**
+ * Split the pane `targetId` and put a new empty pane on the zone's side; the empty pane takes the
+ * focus (like iTerm's Cmd+D). No-op for unknown panes.
+ */
+export function splitEmpty(ws, targetId, zone) {
+    if (tabIndexOf(ws, targetId) < 0)
+        return ws;
+    return splitInto(ws, freshPaneId(ws, EMPTY_PREFIX, null), targetId, zone);
+}
+/** A new tab holding only an empty pane (split shortcut without any open tab) */
+export function openEmptyTab(ws) {
+    return openSession(ws, freshPaneId(ws, EMPTY_PREFIX, null));
+}
+/**
+ * A new tab that shows view `key` with an empty pane on the zone's side (split shortcut pressed
+ * while a host view is shown outside the tabs)
+ */
+export function splitView(ws, key, zone) {
+    if (!key)
+        return ws;
+    const view = newViewPaneId(ws, key);
+    return splitEmpty(openSession(ws, view), view, zone);
+}
+/**
+ * Put `paneId` into the slot of the empty pane `emptyId` and focus it. A pane already open
+ * elsewhere moves here (like dragging it onto the split). No-op when `emptyId` is gone.
+ */
+export function fillEmpty(ws, emptyId, paneId) {
+    if (!isEmptyPane(emptyId) || tabIndexOf(ws, emptyId) < 0 || !paneId || paneId === emptyId)
+        return ws;
+    const without = tabIndexOf(ws, paneId) >= 0 ? removeSession(ws, paneId) : ws;
+    const tab = without.tabs[tabIndexOf(without, emptyId)];
+    if (!tab)
+        return ws;
+    const root = mapLeaf(tab.root, emptyId, (leaf) => ({ ...leaf, pane: paneId }));
+    return {
+        tabs: without.tabs.map((t) => (t === tab ? makeTab(t.id, root, paneId) : t)),
+        activeTabId: tab.id,
+    };
+}
+/** Id for a new, empty browser pane (address bar, no page yet) */
+export const newBrowserPaneId = (ws) => freshPaneId(ws, BROWSER_PREFIX, '');
+/** A new tab with an empty browser pane */
+export function openBrowserTab(ws) {
+    return openSession(ws, newBrowserPaneId(ws));
 }

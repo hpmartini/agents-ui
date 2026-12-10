@@ -138,6 +138,8 @@ import {
 import { DirectoryPicker } from './DirectoryPicker';
 import { MAIN_AGENT_EVENT, MainAgentDialog } from './MainAgentDialog';
 import { ConfirmDialog } from './ConfirmDialog';
+import type { SplitChoice } from './SplitPicker';
+import { registerWorkspaceCommands } from '../../utils/workspaceCommands';
 
 /** Composer prefill (Orkumo: router state of the board's "Agent starten", chat history's "Continue") */
 export interface AgentsPrefill {
@@ -395,8 +397,11 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     prune: pruneMissing,
     views: paneViews,
     setView: setPaneView,
+    locations: browserLocations,
     ...workspaceActions
   } = useAgentWorkspace();
+  // Empty split waiting for the agent its "New agent" choice starts (filled on the next attach)
+  const splitTargetRef = useRef<string | null>(null);
   const { openShell } = workspaceActions;
   const [expandedCompleted, setExpandedCompleted] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -953,13 +958,16 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const [narrowWorkspace, setNarrowWorkspace] = useState(false);
   const attach = useCallback(
     (id: string) => {
-      attachPane(id);
+      const slot = splitTargetRef.current;
+      splitTargetRef.current = null;
+      if (slot && openIdSet.has(slot)) workspaceActions.fillEmpty(slot, id);
+      else attachPane(id);
       setSelectedKey(id);
       setNarrowWorkspace(true);
       // From board/code/module modes/dashboard: the tab only shows on the agents route
       if (!active) onOpenView();
     },
-    [attachPane, active, onOpenView]
+    [attachPane, active, onOpenView, openIdSet, workspaceActions]
   );
   // Quick window (#251) handing over its agent pane: opened here once the session list names the
   // pane (its stand-in), which reattaches to the same process
@@ -1198,6 +1206,48 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const railOpenIds = useMemo(
     () => new Set([...openIdSet, ...paneOfRow.keys()]),
     [openIdSet, paneOfRow]
+  );
+
+  // Host shortcuts (Cmd+D, Cmd+Shift+D, new browser tab): split the focused pane into an empty one
+  const activePaneId =
+    workspace.tabs.find((t) => t.id === workspace.activeTabId)?.activeSessionId ?? null;
+  const commandState = useRef({ activePaneId, active, workspaceActions, onOpenView });
+  commandState.current = { activePaneId, active, workspaceActions, onOpenView };
+  useEffect(
+    () =>
+      registerWorkspaceCommands((command) => {
+        const {
+          activePaneId: paneId,
+          active: shown,
+          workspaceActions: ws,
+          onOpenView: open,
+        } = commandState.current;
+        if (command.type === 'browser-tab') ws.openBrowserTab();
+        else if (command.view) ws.splitView(command.view, command.zone);
+        else ws.splitEmpty(paneId, command.zone);
+        if (!shown) open();
+        // the new pane takes the keyboard (its picker field or address bar focuses itself)
+        moveFocus('terminal');
+      }),
+    [moveFocus]
+  );
+  const pickSplit = useCallback(
+    (emptyId: string, choice: SplitChoice) => {
+      if (choice.kind === 'session')
+        workspaceActions.fillEmpty(emptyId, paneOfRow.get(choice.id) ?? choice.id);
+      else if (choice.kind === 'view') workspaceActions.fillView(emptyId, choice.key);
+      else if (choice.kind === 'browser') workspaceActions.fillBrowser(emptyId);
+      else {
+        splitTargetRef.current = emptyId;
+        openComposer('agent', choice.cwd);
+      }
+    },
+    [workspaceActions, paneOfRow, openComposer]
+  );
+  // Running sessions the empty split lists: the rail's rows, ended ones left out
+  const pickerSessions = useMemo(
+    () => listedSessions.filter((s) => s.displayState !== 'stopped'),
+    [listedSessions]
   );
 
   // Single click on an already attached agent: switch to its tab/pane and put the cursor in the terminal
@@ -3306,64 +3356,78 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
               <ArrowLeft size={16} aria-hidden /> Agents
             </button>
             <div className="flex-1 min-w-0 min-h-0">
-              <AgentWorkspace
-                rowActions={rowActions}
-                sessions={allPanes}
-                workspace={workspace}
-                stripOutlet={tabsOutlet}
-                // a tab picked in the title bar from another route brings the agents back
-                onActivateTab={(id) => {
-                  workspaceActions.activateTab(id);
-                  if (!active) onOpenView?.();
-                }}
-                onFocusPane={workspaceActions.focusPane}
-                onClosePane={closePane}
-                onCloseTab={workspaceActions.closeTab}
-                contexts={contexts}
-                handoffResetTokens={settings.handoffResetTokens}
-                chatSubmitKey={settings.chatSubmitKey}
-                chatShowSteps={settings.chatShowSteps}
-                threadTabs={settings.threadTabs}
-                planInChat={settings.planInChat}
-                backgroundInChat={settings.backgroundInChat}
-                onToggleChatSteps={() => updateSettings({ chatShowSteps: !settings.chatShowSteps })}
-                views={paneViews}
-                onSetView={setPaneView}
-                onMoveTab={workspaceActions.moveTab}
-                onSplit={workspaceActions.split}
-                onDetach={workspaceActions.detach}
-                onOpenLink={workspaceActions.openBrowser}
-                onSetLayout={workspaceActions.setLayout}
-                onPeek={!peekAvailable ? undefined : (sid) => setPeekId(sid)}
-                focusZone={focusZone}
-                renderPaneMeta={(pane) => {
-                  // A harness pane started here is represented by the server row that
-                  // claimed it (#195); a chat by itself (its context comes from the server)
-                  const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
-                  return (
-                    <SessionLinks
-                      session={withBranchPullRequests(x, contexts[x.id])}
-                      ctx={contexts[x.id]}
-                      servers={(servers.get(x.id) || []).filter((srv) => srv.running)}
-                      issueKeys={issuesByAgent?.get(x.id) || []}
-                      onOpenIssue={renderIssueModal ? setIssueModalKey : undefined}
-                      onOpenPr={setPrModal}
-                    />
-                  );
-                }}
-                renderPaneActions={
-                  host.renderPaneActions &&
-                  ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact }))
-                }
-                reveal={reveal}
-                closePaneView={
-                  host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane)))
-                }
-                renderPaneView={
-                  host.renderPaneView &&
-                  ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status }))
-                }
-              />
+              {/* view panes (Pull Requests) read the PR data like the route does */}
+              <PullRequestsDataContext.Provider value={pullsData}>
+                <AgentWorkspace
+                  rowActions={rowActions}
+                  sessions={allPanes}
+                  workspace={workspace}
+                  stripOutlet={tabsOutlet}
+                  // a tab picked in the title bar from another route brings the agents back
+                  onActivateTab={(id) => {
+                    workspaceActions.activateTab(id);
+                    if (!active) onOpenView?.();
+                  }}
+                  onFocusPane={workspaceActions.focusPane}
+                  onClosePane={closePane}
+                  onCloseTab={workspaceActions.closeTab}
+                  contexts={contexts}
+                  handoffResetTokens={settings.handoffResetTokens}
+                  chatSubmitKey={settings.chatSubmitKey}
+                  chatShowSteps={settings.chatShowSteps}
+                  threadTabs={settings.threadTabs}
+                  planInChat={settings.planInChat}
+                  backgroundInChat={settings.backgroundInChat}
+                  onToggleChatSteps={() =>
+                    updateSettings({ chatShowSteps: !settings.chatShowSteps })
+                  }
+                  views={paneViews}
+                  onSetView={setPaneView}
+                  onMoveTab={workspaceActions.moveTab}
+                  onSplit={workspaceActions.split}
+                  onDetach={workspaceActions.detach}
+                  onOpenLink={workspaceActions.openBrowser}
+                  onPickSplit={pickSplit}
+                  pickerSessions={pickerSessions}
+                  canSpawn={canSpawn}
+                  onNewBrowserTab={() => {
+                    workspaceActions.openBrowserTab();
+                    if (!active) onOpenView();
+                  }}
+                  locations={browserLocations}
+                  onBrowserLocation={workspaceActions.setLocation}
+                  onSetLayout={workspaceActions.setLayout}
+                  onPeek={!peekAvailable ? undefined : (sid) => setPeekId(sid)}
+                  focusZone={focusZone}
+                  renderPaneMeta={(pane) => {
+                    // A harness pane started here is represented by the server row that
+                    // claimed it (#195); a chat by itself (its context comes from the server)
+                    const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
+                    return (
+                      <SessionLinks
+                        session={withBranchPullRequests(x, contexts[x.id])}
+                        ctx={contexts[x.id]}
+                        servers={(servers.get(x.id) || []).filter((srv) => srv.running)}
+                        issueKeys={issuesByAgent?.get(x.id) || []}
+                        onOpenIssue={renderIssueModal ? setIssueModalKey : undefined}
+                        onOpenPr={setPrModal}
+                      />
+                    );
+                  }}
+                  renderPaneActions={
+                    host.renderPaneActions &&
+                    ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact }))
+                  }
+                  reveal={reveal}
+                  closePaneView={
+                    host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane)))
+                  }
+                  renderPaneView={
+                    host.renderPaneView &&
+                    ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status }))
+                  }
+                />
+              </PullRequestsDataContext.Provider>
             </div>
             {peekSession && (
               <div className="w-[400px] xl:w-[460px] shrink-0 min-h-0">
@@ -3465,7 +3529,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       />
       <TaskComposerModal
         open={composerOpen}
-        onClose={() => setComposerOpen(false)}
+        onClose={() => {
+          splitTargetRef.current = null;
+          setComposerOpen(false);
+        }}
         value={input}
         onChange={setInput}
         onSubmit={handleSubmit}

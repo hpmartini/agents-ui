@@ -69,6 +69,22 @@ export interface TerminalLabels {
   layout: (layout: Layout) => string;
   closeBrowser: string;
   moveBrowserToOwnTab: string;
+  // Empty split (SplitPicker), view panes, new browser tab
+  emptySplit: string;
+  splitPickerLabel: string;
+  splitPickerSearch: string;
+  splitPickerAgent: string;
+  splitPickerSessions: string;
+  splitPickerViews: string;
+  splitPickerNone: string;
+  newAgentIn: (project: string) => string;
+  newAgentAnywhere: string;
+  browserView: string;
+  closeEmptySplit: string;
+  closeView: (name: string) => string;
+  moveViewToOwnTab: string;
+  newBrowserTab: string;
+  newBrowserTabTitle: string;
   noAgentAttached: (enter: ReactNode, arrow: ReactNode) => ReactNode;
   dragTabsHint: string;
   dragPaneTitle: string;
@@ -474,6 +490,21 @@ export const terminalEn: TerminalLabels = {
     ({ columns: 'Panes side by side', rows: 'Panes stacked', grid: 'Panes in a grid' })[layout],
   closeBrowser: 'Close browser',
   moveBrowserToOwnTab: 'Move browser to its own tab',
+  emptySplit: 'New split',
+  splitPickerLabel: 'Open in this split',
+  splitPickerSearch: 'Search agents, sessions and views',
+  splitPickerAgent: 'Agent',
+  splitPickerSessions: 'Running sessions',
+  splitPickerViews: 'Views',
+  splitPickerNone: 'Nothing matches. Esc closes the split.',
+  newAgentIn: (project) => `New agent in ${project}`,
+  newAgentAnywhere: 'New agent…',
+  browserView: 'Browser',
+  closeEmptySplit: 'Close split',
+  closeView: (name) => `Close ${name}`,
+  moveViewToOwnTab: 'Move to its own tab',
+  newBrowserTab: 'New browser tab',
+  newBrowserTabTitle: 'New tab',
   noAgentAttached: (enter, arrow) =>
     createElement(
       Fragment,
@@ -903,6 +934,21 @@ export const terminalDe: TerminalLabels = {
     })[layout],
   closeBrowser: 'Browser schließen',
   moveBrowserToOwnTab: 'Browser in eigenen Tab verschieben',
+  emptySplit: 'Neuer Bereich',
+  splitPickerLabel: 'In diesem Bereich öffnen',
+  splitPickerSearch: 'Agents, Sessions und Ansichten suchen',
+  splitPickerAgent: 'Agent',
+  splitPickerSessions: 'Laufende Sessions',
+  splitPickerViews: 'Ansichten',
+  splitPickerNone: 'Kein Treffer. Esc schließt den Bereich.',
+  newAgentIn: (project) => `Neuer Agent in ${project}`,
+  newAgentAnywhere: 'Neuer Agent…',
+  browserView: 'Browser',
+  closeEmptySplit: 'Bereich schließen',
+  closeView: (name) => `${name} schließen`,
+  moveViewToOwnTab: 'In eigenen Tab verschieben',
+  newBrowserTab: 'Neuer Browser-Tab',
+  newBrowserTabTitle: 'Neuer Tab',
   noAgentAttached: (enter, arrow) =>
     createElement(
       Fragment,

@@ -1,4 +1,5 @@
 import React from 'react';
+import { type SplitChoice } from './SplitPicker';
 import type { AgentContext, AgentSession } from '../../types';
 import type { PaneView } from '../../hooks/useAgentWorkspace';
 import { type DropZone, type InsertPosition, type PaneLayout, type Workspace } from '../../utils/agentWorkspace';
@@ -75,6 +76,17 @@ interface AgentWorkspaceProps {
     stripOutlet?: HTMLElement | null;
     /** What a tab of three or more panes counts ("3 chats"); agents by default */
     paneNoun?: string;
+    /** A choice in an empty split; without it empty splits only offer to close */
+    onPickSplit?: (emptyId: string, choice: SplitChoice) => void;
+    /** Sessions the empty split lists ("Running sessions") */
+    pickerSessions?: AgentSession[];
+    /** The view can start agents (the empty split offers "New agent") */
+    canSpawn?: boolean;
+    /** "+" at the end of the tab strip: a new, empty browser tab */
+    onNewBrowserTab?: () => void;
+    /** Current page per browser pane (`useAgentWorkspace().locations`) */
+    locations?: Record<string, string>;
+    onBrowserLocation?: (paneId: string, url: string) => void;
 }
 export interface CustomPaneProps {
     active: boolean;
@@ -89,6 +101,8 @@ export interface CustomPaneProps {
 /** Built-in browser next to the agent terminals: the host's (`renderBrowser`; Orkumo: the Coding view's preview) */
 export declare const BrowserPane: React.FC<{
     url: string;
+    autoFocusAddress?: boolean;
+    onUrlChange?: (url: string) => void;
     active: boolean;
     onFocus: () => void;
     onClose: () => void;

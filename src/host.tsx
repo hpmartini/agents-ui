@@ -52,6 +52,19 @@ export interface BrowserPaneProps {
   dragHandleProps?: HTMLAttributes<HTMLDivElement>;
   /** Extra toolbar buttons */
   actions?: ReactNode;
+  /** The page moved (link, back, typed address): the workspace keeps it for title and reload */
+  onUrlChange?: (url: string) => void;
+  /** Put the caret in the address field (a new, empty browser tab) */
+  autoFocusAddress?: boolean;
+}
+
+/** A host view that can fill a pane (split picker "Views"; pane ids `view:<n>:<key>`) */
+export interface HostView {
+  key: string;
+  label: string;
+  icon?: ReactNode;
+  /** Extra words the picker's search matches */
+  keywords?: string;
 }
 
 /** Board issues of the listed agents (Orkumo: its board, `deriveAgentLinks`, workflow provider) */
@@ -180,6 +193,13 @@ export interface AgentsHost {
   onQuickPrompt?: (listener: (text: string) => void) => () => void;
   /** The quick window hands over its agent pane `paneId`: opened here once listed */
   onQuickChat?: (listener: (paneId: string) => void) => () => void;
+
+  /**
+   * Views the empty split offers (Board, Issues, Code, module modes …) and their renderer; without
+   * `renderView` the picker lists no views. `visible`: the pane's tab is shown (poll only then).
+   */
+  views?: HostView[];
+  renderView?: (props: { view: string; paneId: string; visible: boolean }) => ReactNode;
 
   /** Built-in browser pane; without it links open in the system browser */
   renderBrowser?: (props: BrowserPaneProps) => ReactNode;

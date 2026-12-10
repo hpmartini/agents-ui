@@ -15,7 +15,12 @@ import {
   ChevronDown,
   Eye,
   EyeOff,
+  Globe,
+  LayoutPanelLeft,
+  Plus,
+  SquareDashed,
 } from 'lucide-react';
+import { SplitPicker, type SplitChoice } from './SplitPicker';
 import { usePopover } from './PullRequestsPanel';
 import { registerPaneBrowser } from '../../utils/links';
 import type { AgentContext, AgentSession } from '../../types';
@@ -37,6 +42,9 @@ import {
   insertPosition,
   stepIndices,
   hiddenTabIds,
+  isEmptyPane,
+  isLocalPane,
+  paneViewKey,
   stripScroll,
   tabTitle,
   type DropZone,
@@ -116,6 +124,17 @@ interface AgentWorkspaceProps {
   stripOutlet?: HTMLElement | null;
   /** What a tab of three or more panes counts ("3 chats"); agents by default */
   paneNoun?: string;
+  /** A choice in an empty split; without it empty splits only offer to close */
+  onPickSplit?: (emptyId: string, choice: SplitChoice) => void;
+  /** Sessions the empty split lists ("Running sessions") */
+  pickerSessions?: AgentSession[];
+  /** The view can start agents (the empty split offers "New agent") */
+  canSpawn?: boolean;
+  /** "+" at the end of the tab strip: a new, empty browser tab */
+  onNewBrowserTab?: () => void;
+  /** Current page per browser pane (`useAgentWorkspace().locations`) */
+  locations?: Record<string, string>;
+  onBrowserLocation?: (paneId: string, url: string) => void;
 }
 
 export interface CustomPaneProps {
@@ -212,7 +231,7 @@ function browserSession(id: string): AgentSession | null {
   try {
     host = new URL(url).host;
   } catch {
-    // keep the raw url as the name
+    // keep the raw url as the name (an empty browser tab gets its title from the workspace)
   }
   return {
     id,
@@ -221,6 +240,23 @@ function browserSession(id: string): AgentSession | null {
     cwd: url,
     startedAt: 0,
     name: host,
+    state: null,
+    pinned: false,
+    order: null,
+    links: [],
+    displayState: 'idle',
+  };
+}
+
+/** Stand-in session for an empty split or a view pane, named like the strip shows it */
+function localSession(id: string, name: string, cwd = ''): AgentSession {
+  return {
+    id,
+    sessionId: null,
+    kind: 'background',
+    cwd,
+    startedAt: 0,
+    name,
     state: null,
     pinned: false,
     order: null,
@@ -251,12 +287,23 @@ function shellSession(id: string): AgentSession | null {
 /** Built-in browser next to the agent terminals: the host's (`renderBrowser`; Orkumo: the Coding view's preview) */
 export const BrowserPane: React.FC<{
   url: string;
+  autoFocusAddress?: boolean;
+  onUrlChange?: (url: string) => void;
   active: boolean;
   onFocus: () => void;
   onClose: () => void;
   onMaximize?: () => void;
   headerProps?: React.HTMLAttributes<HTMLDivElement>;
-}> = ({ url, active, onFocus, onClose, onMaximize, headerProps }) => {
+}> = ({
+  url,
+  autoFocusAddress,
+  onUrlChange,
+  active,
+  onFocus,
+  onClose,
+  onMaximize,
+  headerProps,
+}) => {
   const { renderBrowser } = useHost();
   const t = useLabels().terminal;
   if (!renderBrowser) return null;
@@ -268,6 +315,8 @@ export const BrowserPane: React.FC<{
       <div className="flex-1 min-h-0">
         {renderBrowser({
           url,
+          onUrlChange,
+          autoFocusAddress,
           onClose,
           closeLabel: t.closeBrowser,
           dragHandleProps: headerProps,
@@ -283,6 +332,61 @@ export const BrowserPane: React.FC<{
           ),
         })}
       </div>
+    </div>
+  );
+};
+
+/** A host view (board, issues, code, a module mode …) as a pane: a header like its siblings, the view below */
+const ViewPane: React.FC<{
+  name: string;
+  icon?: React.ReactNode;
+  active: boolean;
+  onFocus: () => void;
+  onClose: () => void;
+  onMaximize?: () => void;
+  headerProps?: React.HTMLAttributes<HTMLDivElement>;
+  children: React.ReactNode;
+}> = ({ name, icon, active, onFocus, onClose, onMaximize, headerProps, children }) => {
+  const t = useLabels().terminal;
+  const button =
+    'p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-700 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400';
+  return (
+    <div
+      data-view-pane
+      className={`h-full flex flex-col min-h-0 rounded border ${active ? 'border-blue-500/60' : 'border-gray-800'} bg-gray-900`}
+      onMouseDownCapture={onFocus}
+    >
+      <div
+        {...headerProps}
+        className={`flex items-center gap-2 h-9 pl-2.5 pr-1 bg-gray-850 border-b border-gray-700 shrink-0 text-xs ${headerProps?.className ?? ''}`}
+        title={headerProps ? t.dragPaneTitle : undefined}
+      >
+        <span className="shrink-0 text-gray-400" aria-hidden>
+          {icon ?? <LayoutPanelLeft size={13} />}
+        </span>
+        <span className="min-w-0 flex-1 truncate font-medium text-gray-200">{name}</span>
+        {onMaximize && (
+          <button
+            type="button"
+            onClick={onMaximize}
+            className={button}
+            title={t.ownTab}
+            aria-label={t.moveViewToOwnTab}
+          >
+            <Maximize2 size={14} />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onClose}
+          className={button}
+          title={t.close}
+          aria-label={t.closeView(name)}
+        >
+          <X size={14} />
+        </button>
+      </div>
+      <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{children}</div>
     </div>
   );
 };
@@ -363,6 +467,12 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   stripOutlet,
   paneNoun,
   rowActions,
+  onPickSplit,
+  pickerSessions = [],
+  canSpawn = false,
+  onNewBrowserTab,
+  locations = {},
+  onBrowserLocation,
 }) => {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; position: InsertPosition } | null>(
@@ -376,7 +486,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   const [bodyWidth, setBodyWidth] = useState(Infinity);
   const transport = useTransport();
   // Without a built-in browser there are no browser panes: links go to the system browser
-  const { renderBrowser } = useHost();
+  const { renderBrowser, views: hostViews = [], renderView } = useHost();
   const labels = useLabels();
   const t = labels.terminal;
   const onOpenLink = renderBrowser ? onOpenLinkProp : undefined;
@@ -387,9 +497,28 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   const tabs: ResolvedTab[] = workspace.tabs
     .map((tab) => {
       const resolved = tab.panes
-        .map(
-          (id) => byId.get(id) ?? (renderBrowser ? browserSession(id) : null) ?? shellSession(id)
-        )
+        .map((id) => {
+          const own = byId.get(id);
+          if (own) return own;
+          if (isEmptyPane(id)) return localSession(id, t.emptySplit);
+          const viewKey = paneViewKey(id);
+          if (viewKey !== null) {
+            const view = hostViews.find((v) => v.key === viewKey);
+            return renderView && view ? localSession(id, view.label) : null;
+          }
+          const browser = renderBrowser ? browserSession(id) : null;
+          if (browser) {
+            const at = locations[id] ?? browserUrl(id) ?? '';
+            let name = t.newBrowserTabTitle;
+            try {
+              if (at) name = new URL(at).host || at;
+            } catch {
+              name = at;
+            }
+            return { ...browser, name, cwd: at };
+          }
+          return shellSession(id);
+        })
         .filter((s): s is AgentSession => !!s);
       const shown =
         resolved.length === tab.panes.length || resolved.some((s) => browserUrl(s.id) === null);
@@ -518,13 +647,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
     };
   }, [drag]);
   useEffect(() => {
-    if (
-      drag &&
-      !byId.has(drag.sessionId) &&
-      browserUrl(drag.sessionId) === null &&
-      shellCwd(drag.sessionId) === null
-    )
-      finishDrag();
+    if (drag && !byId.has(drag.sessionId) && !isLocalPane(drag.sessionId)) finishDrag();
   }, [drag, sessions]);
 
   const dragProps = (state: DragState) => ({
@@ -545,10 +668,40 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
     if (source && anchor) onSplit(source.tab.activeSessionId, anchor.tab.activeSessionId, zone);
   };
 
+  // "+" after the tabs: a new, empty browser tab (also the configurable shortcut of the host)
+  const newBrowserTab = onNewBrowserTab && renderBrowser && (
+    <button
+      type="button"
+      onClick={onNewBrowserTab}
+      data-new-browser-tab
+      className={`flex items-center justify-center h-full px-2 shrink-0 text-gray-400 hover:text-white hover:bg-gray-800 ${focusRing}`}
+      title={t.newBrowserTab}
+      aria-label={t.newBrowserTab}
+    >
+      <Plus size={14} aria-hidden />
+    </button>
+  );
+
   if (tabs.length === 0) {
-    if (emptyState) return <>{emptyState}</>;
+    const strip =
+      newBrowserTab && stripOutlet
+        ? createPortal(
+            <div data-agent-tab-strip className="flex items-center min-w-0 h-full">
+              {newBrowserTab}
+            </div>,
+            stripOutlet
+          )
+        : null;
+    if (emptyState)
+      return (
+        <>
+          {strip}
+          {emptyState}
+        </>
+      );
     return (
       <div className="h-full flex flex-col items-center justify-center text-gray-500 gap-3 p-8 text-center">
+        {strip}
         <Bot size={40} className="text-gray-700" />
         <div className="text-sm">
           {t.noAgentAttached(<kbd className="kbd">Enter</kbd>, <kbd className="kbd">→</kbd>)}
@@ -595,21 +748,56 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
         ? (compact: boolean) => renderPaneActions(session, compact)
         : undefined;
     const paneView = url === null ? (renderPaneView?.(session) ?? null) : null;
-    const custom = renderCustomPane?.(session, {
-      active,
-      visible,
-      onFocus: () => onFocusPane(session.id),
-      onClose: () => onClosePane(session.id),
-      onMaximize: multi ? () => onDetach(session.id) : undefined,
-      headerProps: dragHeader,
-    });
+    const viewKey = paneViewKey(session.id);
+    // The tab's project: its first agent pane, else its first shell
+    const projectCwd =
+      panes.find((p) => !isLocalPane(p.id) && p.cwd)?.cwd ??
+      panes.map((p) => shellCwd(p.id)).find((c) => c !== null) ??
+      null;
+    const builtin = isEmptyPane(session.id) ? (
+      <SplitPicker
+        projectCwd={projectCwd}
+        sessions={pickerSessions}
+        views={renderView ? hostViews : []}
+        canSpawn={canSpawn}
+        canBrowse={!!renderBrowser}
+        focused={visible && active}
+        onPick={(choice) => onPickSplit?.(session.id, choice)}
+        onClose={() => onClosePane(session.id)}
+        onFocus={() => onFocusPane(session.id)}
+      />
+    ) : viewKey !== null && renderView ? (
+      <ViewPane
+        name={session.name}
+        icon={hostViews.find((v) => v.key === viewKey)?.icon}
+        active={active}
+        onFocus={() => onFocusPane(session.id)}
+        onClose={() => onClosePane(session.id)}
+        onMaximize={multi ? () => onDetach(session.id) : undefined}
+        headerProps={dragHeader}
+      >
+        {renderView({ view: viewKey, paneId: session.id, visible })}
+      </ViewPane>
+    ) : null;
+    const custom =
+      builtin ??
+      renderCustomPane?.(session, {
+        active,
+        visible,
+        onFocus: () => onFocusPane(session.id),
+        onClose: () => onClosePane(session.id),
+        onMaximize: multi ? () => onDetach(session.id) : undefined,
+        headerProps: dragHeader,
+      });
     return (
       <div className="relative h-full min-h-0">
         {custom ? (
           custom
         ) : url !== null ? (
           <BrowserPane
-            url={url}
+            url={locations[session.id] ?? url}
+            autoFocusAddress={!url && !locations[session.id] && visible && active}
+            onUrlChange={onBrowserLocation && ((next) => onBrowserLocation(session.id, next))}
             active={active}
             onFocus={() => onFocusPane(session.id)}
             onClose={() => onClosePane(session.id)}
@@ -862,6 +1050,16 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
               >
                 {shellCwd(lead.id) !== null ? (
                   <SquareTerminal size={12} className="text-gray-400 shrink-0" aria-hidden="true" />
+                ) : browserUrl(lead.id) !== null ? (
+                  <Globe size={12} className="text-gray-400 shrink-0" aria-hidden="true" />
+                ) : isEmptyPane(lead.id) ? (
+                  <SquareDashed size={12} className="text-gray-400 shrink-0" aria-hidden="true" />
+                ) : paneViewKey(lead.id) !== null ? (
+                  <LayoutPanelLeft
+                    size={12}
+                    className="text-gray-400 shrink-0"
+                    aria-hidden="true"
+                  />
                 ) : (
                   <span
                     className={`${glyph.className} ${glyph.animate ? 'animate-spin motion-reduce:animate-none' : ''}`}
@@ -873,7 +1071,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
                 {/* the name keeps its room; the session id gives way first */}
                 <span className="min-w-0 flex-[1_1_auto] truncate">{title}</span>
                 {/* a browser pane's id is its url, which the title already shows */}
-                {browserUrl(lead.id) === null && tabSessionLabel(lead) && (
+                {!isLocalPane(lead.id) && tabSessionLabel(lead) && (
                   <span
                     className="min-w-0 shrink-[4] truncate font-mono text-[10px] text-gray-500"
                     data-testid="tab-session-id"
@@ -964,6 +1162,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
           }}
         />
       </div>
+      {newBrowserTab}
       {hiddenTabs.length > 0 && (
         <div className="relative shrink-0 h-full border-l border-gray-800">
           <button
