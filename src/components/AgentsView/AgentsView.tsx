@@ -3324,6 +3324,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 chatSubmitKey={settings.chatSubmitKey}
                 chatShowSteps={settings.chatShowSteps}
                 threadTabs={settings.threadTabs}
+                planInChat={settings.planInChat}
+                backgroundInChat={settings.backgroundInChat}
                 onToggleChatSteps={() => updateSettings({ chatShowSteps: !settings.chatShowSteps })}
                 views={paneViews}
                 onSetView={setPaneView}

@@ -92,6 +92,10 @@ interface AgentWorkspaceProps {
   chatShowSteps?: boolean;
   /** `AgentViewSettings.threadTabs` */
   threadTabs?: boolean;
+  /** `AgentViewSettings.planInChat` */
+  planInChat?: boolean;
+  /** `AgentViewSettings.backgroundInChat` */
+  backgroundInChat?: boolean;
   onToggleChatSteps?: () => void;
   /** Panes shown in the UI view; the rest show their terminal */
   views?: Record<string, PaneView>;
@@ -306,6 +310,8 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   chatSubmitKey = 'mod+enter',
   chatShowSteps = false,
   threadTabs = false,
+  planInChat = false,
+  backgroundInChat = false,
   onToggleChatSteps,
   views = {},
   onSetView,
@@ -596,6 +602,8 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
               submitKey={chatSubmitKey}
               showSteps={chatShowSteps}
               threadTabs={threadTabs}
+              planInChat={planInChat}
+              backgroundInChat={backgroundInChat}
               onToggleSteps={() => onToggleChatSteps?.()}
               onFocus={() => onFocusPane(session.id)}
               onClose={() => onClosePane(session.id)}
