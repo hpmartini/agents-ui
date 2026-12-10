@@ -1620,7 +1620,12 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                         harness={harnessName}
                         model={state.model}
                         live={isLive}
-                        origin={openThread?.origin}
+                        origin={
+                          // a Postfach topic opens on its first message: its card above says it
+                          openThread?.mail?.some((m) => m.text === openThread.origin?.text)
+                            ? undefined
+                            : openThread?.origin
+                        }
                         noAnswerAt={noAnswerSince(threadItems, tags)}
                         held={openId ? heldByTab.get(openId) : undefined}
                       />
