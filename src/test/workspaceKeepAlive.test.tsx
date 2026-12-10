@@ -120,9 +120,9 @@ describe('workspace kept alive across view switches', () => {
     // back
     resize(1400);
     expect(mounts).toEqual({ a: 1, b: 1 });
-    expect(container.querySelector('[data-group]')?.getAttribute('aria-orientation') ?? 'horizontal').toBe(
-      'horizontal'
-    );
+    expect(
+      container.querySelector('[data-group]')?.getAttribute('aria-orientation') ?? 'horizontal'
+    ).toBe('horizontal');
   });
 
   it('a window too narrow for two panes stacks them without a remount', () => {

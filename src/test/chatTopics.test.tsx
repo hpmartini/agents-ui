@@ -207,7 +207,13 @@ describe('Postfach cards of a topic thread', () => {
       slug: 'release-notes',
       handoff: '/handoff/release-notes.md',
       mail: [
-        { id: 7, ts: '2026-12-01T10:00:00Z', from: 'demo-worker', type: 'STATUS', text: 'draft ready' },
+        {
+          id: 7,
+          ts: '2026-12-01T10:00:00Z',
+          from: 'demo-worker',
+          type: 'STATUS',
+          text: 'draft ready',
+        },
       ],
     });
     const { container } = mount(entries({}), {}, <TopicMail thread={t} />);

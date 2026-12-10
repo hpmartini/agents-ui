@@ -163,8 +163,7 @@ export function useChatThreads(session: string | null | undefined, active = fals
     [session, keep]
   );
   const assignTopic = useCallback(
-    (key: string, to: string | { name: string }) =>
-      topicStep((s) => assignApi!(s, key, to)),
+    (key: string, to: string | { name: string }) => topicStep((s) => assignApi!(s, key, to)),
     [assignApi, topicStep]
   );
   const answerSuggestion = useCallback(

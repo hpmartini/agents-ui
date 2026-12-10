@@ -238,7 +238,11 @@ export const terminalEn = {
     topicSplit: 'Split off',
     topicMerge: 'Merge',
     topicDismiss: 'Ignore',
-    topicStepDone: (kind, name) => kind === 'merge' ? `Merged into ${name}` : kind === 'split' ? `Split off to ${name}` : `Moved to ${name}`,
+    topicStepDone: (kind, name) => kind === 'merge'
+        ? `Merged into ${name}`
+        : kind === 'split'
+            ? `Split off to ${name}`
+            : `Moved to ${name}`,
     topicUndo: 'Undo',
     topicFailed: (reason) => `Topic change failed: ${reason}`,
     topicMailFrom: (type, from) => `Postfach · ${type} from ${from}`,
