@@ -53,6 +53,10 @@ interface AgentWorkspaceProps {
     chatShowSteps?: boolean;
     /** `AgentViewSettings.threadTabs` */
     threadTabs?: boolean;
+    /** `AgentViewSettings.planInChat` */
+    planInChat?: boolean;
+    /** `AgentViewSettings.backgroundInChat` */
+    backgroundInChat?: boolean;
     onToggleChatSteps?: () => void;
     /** Panes shown in the UI view; the rest show their terminal */
     views?: Record<string, PaneView>;

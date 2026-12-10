@@ -293,6 +293,10 @@ export interface AgentViewSettings {
   chatShowSteps: boolean;
   /** Chat pane: threads also as horizontal tabs over the chat (else the list and its head only) */
   threadTabs: boolean;
+  /** Chat pane: the plan in the conversation (else in the pane's side panel) */
+  planInChat: boolean;
+  /** Chat pane: shells, monitors and sub-agents in the conversation (else in the side panel) */
+  backgroundInChat: boolean;
   /** View an opened agent pane starts in; both views show the same process */
   agentOpenView: 'chat' | 'terminal';
   /** Main agent (#252): name of the session behind the "Main Agent" dialog; keepAlive respawns it when stopped */
@@ -432,6 +436,8 @@ export const DEFAULT_AGENT_VIEW_SETTINGS: AgentViewSettings = {
   chatSubmitKey: 'mod+enter',
   chatShowSteps: false,
   threadTabs: false,
+  planInChat: false,
+  backgroundInChat: false,
   agentOpenView: 'chat',
   mainAgent: { name: 'main-orchestrator', keepAlive: true },
   orchestrators: [],
