@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
-import type { ChatThreadList, ChatThreadTask } from '../../../transport';
+import type { ChatThreadList, ChatThreadTask, ChatTopicResult } from '../../../transport';
 import type { ChatItem } from '../../../utils/chatEvents';
 import {
   entryKey,
@@ -36,12 +36,14 @@ import {
   unreadCount,
   type ChatThread,
   type ChatThreadMarker,
+  type ChatTopicStep,
   type ThreadNeed,
 } from '../../../utils/chatThreads';
 import { relativeTime } from '../../../utils/chatHistory';
 import { clampMenuPosition } from '../../../utils/menuPosition';
 import { isMac } from '../../../utils/platform';
 import { ChatItemView, ChatTagsContext, UserMessage, type ChatQuote } from './ChatMessages';
+import { TopicChip } from './ChatTopics';
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-blue-400';
 const smallBtn = `inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-gray-400 hover:bg-gray-800 hover:text-white ${focusRing}`;
@@ -140,6 +142,39 @@ export function useChatThreads(session: string | null | undefined, active = fals
     // an undo answered after a tab switch belongs to the session before
     if (current.current === session) keep(l);
   }, [undoApi, session, keep]);
+  // topic steps: the list after the step replaces ours; the host's last step is what "Undo"
+  // takes back (after a reload too); closing the note hides only that step
+  const [hiddenStep, setHiddenStep] = useState<string | null>(null);
+  useEffect(() => setHiddenStep(null), [session]);
+  const lastOp = list?.topics?.lastOp ?? null;
+  const step: ChatTopicStep | null = lastOp && lastOp.id !== hiddenStep ? lastOp : null;
+  const clearStep = useCallback(() => setHiddenStep(lastOp?.id ?? null), [lastOp]);
+  const assignApi = api?.assignTopic;
+  const suggestionApi = api?.topicSuggestion;
+  const undoStepApi = api?.undoTopicStep;
+  const topicStep = useCallback(
+    async (run: (session: string) => Promise<ChatTopicResult>) => {
+      if (!session) return;
+      const r = await run(session);
+      if (current.current !== session) return;
+      const { op: _op, ...l } = r;
+      keep(l);
+    },
+    [session, keep]
+  );
+  const assignTopic = useCallback(
+    (key: string, to: string | { name: string }) =>
+      topicStep((s) => assignApi!(s, key, to)),
+    [assignApi, topicStep]
+  );
+  const answerSuggestion = useCallback(
+    (id: string, action: 'apply' | 'dismiss') => topicStep((s) => suggestionApi!(s, id, action)),
+    [suggestionApi, topicStep]
+  );
+  const undoStep = useCallback(
+    (id: string) => topicStep((s) => undoStepApi!(s, id)),
+    [undoStepApi, topicStep]
+  );
   // only a known orchestrator chat gets the tabs: other panes never flash them while loading
   const enabled = !!list?.orchestrator;
   return {
@@ -156,6 +191,14 @@ export function useChatThreads(session: string | null | undefined, active = fals
     reload: load,
     create,
     update,
+    /** The host's topic layer; undefined: no topics (no chips, no suggestions) */
+    topics: assignApi && list?.topics ? list.topics : undefined,
+    assignTopic: assignApi ? assignTopic : undefined,
+    answerSuggestion: suggestionApi ? answerSuggestion : undefined,
+    /** The host's last topic step (until undone, replaced or closed) */
+    step,
+    clearStep,
+    undoStep: undoStepApi ? undoStep : undefined,
   };
 }
 
@@ -1780,6 +1823,7 @@ export const ThreadLog: React.FC<ThreadLogProps> = ({
                 model={model}
               />
             )}
+            {item.kind === 'user' && <TopicChip itemKey={item.key} />}
             {noAnswerAt !== null && item.kind === 'user' && item === noAnswerItem && (
               <NoAnswerNote at={noAnswerAt} />
             )}

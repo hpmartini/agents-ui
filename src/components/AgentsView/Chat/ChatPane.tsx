@@ -67,6 +67,13 @@ import {
 } from './ChatArtifacts';
 import { ChatComposer } from './ChatComposer';
 import {
+  ChatTopicsContext,
+  TopicMail,
+  TopicStepNote,
+  TopicSuggestions,
+  type ChatTopicsValue,
+} from './ChatTopics';
+import {
   ChatIdContext,
   ChatItemView,
   ChatRepliesContext,
@@ -810,6 +817,22 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     keepPaneMemory(pane.id, { activeTab, text, images, quote, drafts: new Map(drafts.current) });
   }, [pane.id, activeTab, text, images, quote]);
   const openThread = threads.threads.find((x) => x.id === openId) ?? null;
+  const { topics, assignTopic, answerSuggestion, step, clearStep, undoStep } = threads;
+  const topicsValue = React.useMemo<ChatTopicsValue | null>(
+    () =>
+      topics && assignTopic && answerSuggestion
+        ? {
+            topics,
+            threads: threads.threads,
+            assign: assignTopic,
+            answer: answerSuggestion,
+            step,
+            undo: undoStep,
+            clearStep,
+          }
+        : null,
+    [topics, assignTopic, answerSuggestion, step, undoStep, clearStep, threads.threads]
+  );
   const openFromAnswer = async (answer: ChatAnswer) => {
     try {
       // the host names it after the agent, status task or project the answer mentions
@@ -1526,6 +1549,12 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               </div>
             )}
 
+            {topicsValue && (
+              <div className="shrink-0 px-3 pt-2 empty:hidden sm:px-4">
+                {!activeTab && <TopicStepNote />}
+                <TopicSuggestions thread="main" />
+              </div>
+            )}
             <div
               ref={listRef}
               role="log"
@@ -1594,6 +1623,12 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               data-thread-panel={openId ?? DRAFT_THREAD}
               className="relative flex min-h-0 min-w-0 flex-1 flex-col"
             >
+              {topicsValue && openId && (
+                <div className="shrink-0 px-3 pt-2 empty:hidden sm:px-4">
+                  <TopicStepNote />
+                  <TopicSuggestions thread={openId} />
+                </div>
+              )}
               <div
                 ref={threadListRef}
                 role="log"
@@ -1618,6 +1653,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                       />
                     </div>
                   )}
+                  {openThread && <TopicMail thread={openThread} />}
                   <ChatFileContext.Provider value={pane.cwd}>
                     <ChatRepliesContext.Provider value={replies}>
                       <ThreadLog
@@ -1629,7 +1665,12 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                         harness={harnessName}
                         model={state.model}
                         live={isLive}
-                        origin={openThread?.origin}
+                        origin={
+                          // a Postfach topic opens on its first message: its card above says it
+                          openThread?.mail?.some((m) => m.text === openThread.origin?.text)
+                            ? undefined
+                            : openThread?.origin
+                        }
                         noAnswerAt={noAnswerSince(threadItems, tags)}
                         held={openId ? heldByTab.get(openId) : undefined}
                       />
@@ -1894,7 +1935,9 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   // tool results load their images from this chat
   return (
     <ChatIdContext.Provider value={chatId}>
-      <ChatTagsContext.Provider value={tags}>{view}</ChatTagsContext.Provider>
+      <ChatTagsContext.Provider value={tags}>
+        <ChatTopicsContext.Provider value={topicsValue}>{view}</ChatTopicsContext.Provider>
+      </ChatTagsContext.Provider>
     </ChatIdContext.Provider>
   );
 };

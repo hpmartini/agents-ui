@@ -236,6 +236,28 @@ export interface TerminalLabels {
   boundTo: (repo: string | null) => string;
   undoTidy: string;
   undoTidyTitle: string;
+  /** Topic layer: chip under a message, menu, suggestions, the step note, Postfach cards */
+  topicPending: string;
+  topicUnassigned: string;
+  topicUnassignedTitle: string;
+  topicMain: string;
+  topicChip: (name: string) => string;
+  topicSuggested: (name: string) => string;
+  topicAccept: string;
+  topicMenu: string;
+  topicNew: string;
+  topicNewField: string;
+  topicSuggestSplit: (count: number, name: string) => string;
+  topicSuggestMerge: (from: string, into: string) => string;
+  topicSplit: string;
+  topicMerge: string;
+  topicDismiss: string;
+  topicStepDone: (kind: 'assign' | 'split' | 'merge', name: string) => string;
+  topicUndo: string;
+  topicFailed: (reason: string) => string;
+  topicMailFrom: (type: string, from: string) => string;
+  topicId: (slug: string) => string;
+  topicHandoff: string;
   /** Button over a log scrolled up while new content came in */
   newMessages: string;
   loadingThreadHistory: string;
@@ -634,6 +656,29 @@ export const terminalEn: TerminalLabels = {
   boundTo: (repo) => `Bound to status task${repo ? ` · ${repo}` : ''}`,
   undoTidy: 'Undo tidy-up',
   undoTidyTitle: 'Restore the threads as they were before the last tidy-up',
+  topicPending: 'Assigning topic…',
+  topicUnassigned: 'Not assigned',
+  topicUnassignedTitle: 'The topic model did not answer, so the message stayed here. Pick its topic.',
+  topicMain: 'Main chat',
+  topicChip: (name) => `Topic: ${name}. Change topic`,
+  topicSuggested: (name) => `Suggested: ${name}`,
+  topicAccept: 'Accept',
+  topicMenu: 'Move to topic',
+  topicNew: 'New topic…',
+  topicNewField: 'Name of the new topic (Enter creates, Esc cancels)',
+  topicSuggestSplit: (count, name) =>
+    `${count === 1 ? 'One message' : `${count} messages`} here ${count === 1 ? 'is' : 'are'} about another topic: ${name}`,
+  topicSuggestMerge: (from, into) => `“${from}” works on the same topic as “${into}”`,
+  topicSplit: 'Split off',
+  topicMerge: 'Merge',
+  topicDismiss: 'Ignore',
+  topicStepDone: (kind, name) =>
+    kind === 'merge' ? `Merged into ${name}` : kind === 'split' ? `Split off to ${name}` : `Moved to ${name}`,
+  topicUndo: 'Undo',
+  topicFailed: (reason) => `Topic change failed: ${reason}`,
+  topicMailFrom: (type, from) => `Postfach · ${type} from ${from}`,
+  topicId: (slug) => `Topic id ${slug}`,
+  topicHandoff: 'Handoff file',
   newMessages: 'New messages',
   loadingThreadHistory: 'Loading earlier messages of this thread…',
 
@@ -1046,6 +1091,33 @@ export const terminalDe: TerminalLabels = {
   boundTo: (repo) => `An Status-Aufgabe gebunden${repo ? ` · ${repo}` : ''}`,
   undoTidy: 'Aufräumen rückgängig',
   undoTidyTitle: 'Threads wiederherstellen wie vor dem letzten Aufräumen',
+  topicPending: 'Ordnet Thema zu…',
+  topicUnassigned: 'Nicht zugeordnet',
+  topicUnassignedTitle: 'Das Themen-Modell hat nicht geantwortet, die Nachricht blieb hier. Thema wählen.',
+  topicMain: 'Hauptchat',
+  topicChip: (name) => `Thema: ${name}. Thema ändern`,
+  topicSuggested: (name) => `Vorschlag: ${name}`,
+  topicAccept: 'Übernehmen',
+  topicMenu: 'Zu Thema verschieben',
+  topicNew: 'Neues Thema…',
+  topicNewField: 'Name des neuen Themas (Enter legt an, Esc bricht ab)',
+  topicSuggestSplit: (count, name) =>
+    `${count === 1 ? 'Eine Nachricht' : `${count} Nachrichten`} hier ${count === 1 ? 'gehört' : 'gehören'} zu einem anderen Thema: ${name}`,
+  topicSuggestMerge: (from, into) => `„${from}“ arbeitet am selben Thema wie „${into}“`,
+  topicSplit: 'Aufteilen',
+  topicMerge: 'Zusammenführen',
+  topicDismiss: 'Ignorieren',
+  topicStepDone: (kind, name) =>
+    kind === 'merge'
+      ? `Zusammengeführt in ${name}`
+      : kind === 'split'
+        ? `Aufgeteilt nach ${name}`
+        : `Verschoben nach ${name}`,
+  topicUndo: 'Rückgängig',
+  topicFailed: (reason) => `Themenänderung fehlgeschlagen: ${reason}`,
+  topicMailFrom: (type, from) => `Postfach · ${type} von ${from}`,
+  topicId: (slug) => `Themen-Kennung ${slug}`,
+  topicHandoff: 'Handoff-Datei',
   newMessages: 'Neue Nachrichten',
   loadingThreadHistory: 'Frühere Nachrichten dieses Threads werden geladen…',
 
