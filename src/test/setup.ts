@@ -1,4 +1,9 @@
 import '@testing-library/jest-dom';
+import { afterEach } from 'vitest';
+import { forgetAllPaneMemory } from '../components/AgentsView/Chat/paneMemory';
+
+// A pane's UI view hands its drafts to the next one of the same pane id; tests reuse ids
+afterEach(() => forgetAllPaneMemory());
 
 // Mock ResizeObserver which is not available in jsdom
 global.ResizeObserver = class ResizeObserver {

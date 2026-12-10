@@ -1,8 +1,10 @@
 import { jsx as _jsx, Fragment as _Fragment, jsxs as _jsxs } from "react/jsx-runtime";
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, } from 'react';
 import { createPortal } from 'react-dom';
 import { tabSessionLabel } from '../../utils/sessionCopies';
 import { Group, Panel, Separator } from 'react-resizable-panels';
+import { prunePaneMemory } from './Chat/paneMemory';
+import { readSplitSizes, writeSplitSizes } from '../../utils/splitSizes';
 import { X, Columns2, Rows2, LayoutGrid, Bot, Maximize2, SquareTerminal, ChevronDown, Eye, EyeOff, } from 'lucide-react';
 import { usePopover } from './PullRequestsPanel';
 import { registerPaneBrowser } from '../../utils/links';
@@ -22,6 +24,27 @@ const ZONE_HIGHLIGHT = {
     right: 'inset-y-0 right-0 w-1/2',
     top: 'inset-x-0 top-0 h-1/2',
     bottom: 'inset-x-0 bottom-0 h-1/2',
+};
+/**
+ * A split of panes whose sizes outlive remounts and reloads (utils/splitSizes). Only a laid-out
+ * group saves: a hidden one (another route) would report the sizes of a zero-width box.
+ */
+const SplitGroup = ({ id, panelIds, stacked, style, children }) => {
+    const ref = useRef(null);
+    const panels = panelIds.join('|');
+    // stored per group and panel set: a third pane split in and closed again leaves the sizes of
+    // the two-pane split as they were. Read once per key: a stored layout only seeds the mount
+    const key = `${id}:${panels}`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for id and panelIds
+    const defaultLayout = useMemo(() => readSplitSizes(key, panelIds), [key]);
+    const save = useCallback((layout) => {
+        const el = ref.current;
+        if (el && el.offsetWidth > 0 && el.offsetHeight > 0)
+            writeSplitSizes(key, layout);
+    }, [key]);
+    return (_jsx(Group, { id: id, elementRef: ref, orientation: stacked ? 'vertical' : 'horizontal', className: "h-full w-full", style: style, defaultLayout: defaultLayout, 
+        // onLayoutChange, not onLayoutChanged: hosts resolve the peer from ^4.3.3, which lacks it
+        onLayoutChange: save, children: children }));
 };
 /** Panes narrower than this are unreadable terminals: stack them instead */
 /** Narrowest pane that shows its header, chat and composer uncut: panes side by side stack below it, the split divider stops at it */
@@ -112,7 +135,7 @@ const SplitOverlay = ({ onDropZone }) => {
  * creating a tab. Drag a tab or pane header onto a pane edge to split; drag a pane
  * header onto the empty tab strip to give it its own tab again.
  */
-export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane, onClosePane, onCloseTab, onMoveTab, onSplit, onDetach, onSetLayout, onPeek, onOpenLink: onOpenLinkProp, focusZone, renderPaneMeta, renderPaneActions, renderPaneView, closePaneView, reveal, contexts, handoffResetTokens, chatSubmitKey = 'mod+enter', chatShowSteps = false, threadTabs = false, onToggleChatSteps, views = {}, onSetView, renderCustomPane, emptyState, stripOutlet, paneNoun, rowActions, }) => {
+export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane, onClosePane, onCloseTab, onMoveTab, onSplit, onDetach, onSetLayout, onPeek, onOpenLink: onOpenLinkProp, focusZone, renderPaneMeta, renderPaneActions, renderPaneView, closePaneView, reveal, contexts, handoffResetTokens, chatSubmitKey = 'mod+enter', chatShowSteps = false, threadTabs = false, planInChat = false, backgroundInChat = false, onToggleChatSteps, views = {}, onSetView, renderCustomPane, emptyState, stripOutlet, paneNoun, rowActions, }) => {
     const [drag, setDrag] = useState(null);
     const [dropTarget, setDropTarget] = useState(null);
     const [endHot, setEndHot] = useState(false);
@@ -165,7 +188,9 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
         const el = bodyRef.current;
         if (!el)
             return;
-        const observer = new ResizeObserver(() => setBodyWidth(el.clientWidth));
+        // A hidden workspace (another route, `display: none`) measures 0: it keeps its last width,
+        // else every split would stack and its panes remount with their drafts, scroll and sizes
+        const observer = new ResizeObserver(() => el.clientWidth > 0 && setBodyWidth(el.clientWidth));
         observer.observe(el);
         return () => observer.disconnect();
     }, [noTabs]);
@@ -173,6 +198,13 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
     // Links in a UI view (plain anchors) open a split next to their pane, like terminal links
     const paneIds = useRef([]);
     paneIds.current = workspace.tabs.flatMap((t) => t.panes);
+    // panes whose UI view was shown (it stays mounted under the terminal view); a closed pane's goes
+    const chatShown = useRef(new Set());
+    for (const id of chatShown.current)
+        if (!paneIds.current.includes(id))
+            chatShown.current.delete(id);
+    const openPanes = paneIds.current.join('|');
+    useEffect(() => prunePaneMemory(openPanes.split('|')), [openPanes]);
     useEffect(() => {
         if (!onOpenLink)
             return;
@@ -295,6 +327,11 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
             UI_VIEW_HARNESSES[sessionHarness(session)] &&
             !session.ptyArgs?.includes('--cloud');
         const chatView = viewable && views[session.id] === 'chat';
+        // once shown, the UI view stays mounted under the terminal view (hidden): its draft, open
+        // thread and scroll position are there again when the pane switches back
+        if (chatView)
+            chatShown.current.add(session.id);
+        const chatMounted = viewable && chatShown.current.has(session.id);
         const active = session.id === tab.activeSessionId;
         const focused = visible && focusZone === 'terminal' && active;
         const dragHeader = multi
@@ -320,7 +357,7 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
                 _jsx("div", { className: `h-full ${chatView ? 'invisible' : ''}`, "aria-hidden": chatView, children: _jsx(AgentTerminal, { session: session, visible: visible && !chatView, active: active && !chatView, focused: focused && !chatView, onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onPeek: onPeek && (() => onPeek(session.id)), onMaximize: multi ? () => onDetach(session.id) : undefined, solo: !multi, meta: renderPaneMeta?.(session), hostActions: hostActions, contextTokens: contextTokens, handoffResetTokens: handoffResetTokens, paneView: chatView ? null : paneView, onOpenLink: onOpenLink && ((link) => onOpenLink(session.id, link)), onShowChat: viewable && onSetView ? () => onSetView(session.id, 'chat') : undefined, headerProps: dragHeader && {
                             ...dragHeader,
                             title: t.dragPaneTitle,
-                        } }) })), chatView && !custom && (_jsx("div", { className: "absolute inset-0", children: _jsx(ChatPane, { pane: session, agent: row ?? session, sessionId: viewSessionId, active: active, visible: visible, focused: focused, submitKey: chatSubmitKey, showSteps: chatShowSteps, threadTabs: threadTabs, onToggleSteps: () => onToggleChatSteps?.(), onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onMaximize: multi ? () => onDetach(session.id) : undefined, contextTokens: contextTokens, handoffResetTokens: handoffResetTokens, onShowTerminal: () => onSetView?.(session.id, 'terminal'), hostActions: hostActions, paneView: paneView, onClosePaneView: closePaneView && (() => closePaneView(session)), rowActions: rowActions?.(row ?? session), revealSeq: reveal?.paneId === session.id ? reveal.seq : 0, renderStatus: renderPaneView &&
+                        } }) })), chatMounted && !custom && (_jsx("div", { className: `absolute inset-0 ${chatView ? '' : 'hidden'}`, "aria-hidden": !chatView, children: _jsx(ChatPane, { pane: session, agent: row ?? session, sessionId: viewSessionId, active: active && chatView, visible: visible && chatView, focused: focused && chatView, submitKey: chatSubmitKey, showSteps: chatShowSteps, threadTabs: threadTabs, planInChat: planInChat, backgroundInChat: backgroundInChat, onToggleSteps: () => onToggleChatSteps?.(), onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onMaximize: multi ? () => onDetach(session.id) : undefined, contextTokens: contextTokens, handoffResetTokens: handoffResetTokens, onShowTerminal: () => onSetView?.(session.id, 'terminal'), hostActions: hostActions, paneView: paneView, onClosePaneView: closePaneView && (() => closePaneView(session)), rowActions: rowActions?.(row ?? session), revealSeq: reveal?.paneId === session.id ? reveal.seq : 0, renderStatus: renderPaneView &&
                             ((statusTask, onClose) => renderPaneView(session, { statusTask, onClose })), headerProps: dragHeader }) })), drag && drag.sessionId !== session.id && visible && (_jsx(SplitOverlay, { onDropZone: (zone) => (onSplit(drag.sessionId, session.id, zone), finishDrag()) }))] }));
     };
     /** One level of the split tree; `width` is the share of the body this node gets (estimate) */
@@ -331,10 +368,11 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
         }
         // The stored tree stays; only the rendering stacks panes that would be too narrow
         const stacked = node.dir === 'column' || width / node.children.length < MIN_PANE_PX;
-        const group = (_jsx(Group, { orientation: stacked ? 'vertical' : 'horizontal', className: "h-full w-full", 
-            // stacked panes keep their minimum height; a window too short for all scrolls
-            style: stacked ? { minHeight: node.children.length * (MIN_PANE_HEIGHT_PX + 4) } : undefined, children: node.children.map((child, index) => (_jsxs(React.Fragment, { children: [index > 0 && (_jsx(Separator, { className: `${stacked ? 'h-1 cursor-row-resize' : 'w-1 cursor-col-resize'} bg-gray-800 hover:bg-blue-500/50 transition-colors` })), _jsx(Panel, { id: `agent-pane-${resolved.tab.id}-${child.id}`, minSize: stacked ? MIN_PANE_HEIGHT_PX : MIN_PANE_PX, className: "min-h-0 min-w-0", children: renderNode(resolved, child, visible, stacked ? width : width / node.children.length) })] }, child.id))) }));
-        return stacked ? _jsx("div", { className: "h-full w-full overflow-y-auto", children: group }) : group;
+        const panelId = (child) => `agent-pane-${resolved.tab.id}-${child.id}`;
+        // One element type whether stacked or not: a different wrapper would remount every pane
+        return (_jsx("div", { className: `h-full w-full ${stacked ? 'overflow-y-auto' : ''}`, children: _jsx(SplitGroup, { id: `agent-split-${resolved.tab.id}-${node.id}-${stacked ? 'v' : 'h'}`, panelIds: node.children.map(panelId), stacked: stacked, 
+                // stacked panes keep their minimum height; a window too short for all scrolls
+                style: stacked ? { minHeight: node.children.length * (MIN_PANE_HEIGHT_PX + 4) } : undefined, children: node.children.map((child, index) => (_jsxs(React.Fragment, { children: [index > 0 && (_jsx(Separator, { className: `${stacked ? 'h-1 cursor-row-resize' : 'w-1 cursor-col-resize'} bg-gray-800 hover:bg-blue-500/50 transition-colors` })), _jsx(Panel, { id: panelId(child), minSize: stacked ? MIN_PANE_HEIGHT_PX : MIN_PANE_PX, className: "min-h-0 min-w-0", children: renderNode(resolved, child, visible, stacked ? width : width / node.children.length) })] }, child.id))) }) }));
     };
     const renderPanes = (resolved, visible) => 'pane' in resolved.root ? (renderNode(resolved, resolved.root, visible, bodyWidth)) : (_jsx("div", { className: "h-full p-1", children: renderNode(resolved, resolved.root, visible, bodyWidth) }));
     const dropOnTab = (targetId, position) => {

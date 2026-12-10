@@ -20,6 +20,8 @@ export interface PanelsLabels {
   settingsDensityCompact: string;
   settingsChatSubmit: string;
   settingsThreadTabs: string;
+  settingsPlanInChat: string;
+  settingsBackgroundInChat: string;
   settingsSubmitModEnter: string;
   settingsSubmitEnter: string;
   settingsOpenAgentsIn: string;
@@ -242,6 +244,8 @@ export const panelsEn: PanelsLabels = {
   settingsDensityCompact: 'Compact',
   settingsChatSubmit: 'Chat: send message with',
   settingsThreadTabs: 'Chat: horizontal thread tabs',
+  settingsPlanInChat: 'Chat: plan in the conversation (else in the side panel)',
+  settingsBackgroundInChat: 'Chat: shells and sub-agents in the conversation (else in the side panel)',
   settingsSubmitModEnter: 'Cmd/Ctrl+Enter (Enter = new line)',
   settingsSubmitEnter: 'Enter (Shift+Enter = new line)',
   settingsOpenAgentsIn: 'Open agents in',
@@ -543,6 +547,8 @@ export const panelsDe: PanelsLabels = {
   settingsDensityCompact: 'Kompakt',
   settingsChatSubmit: 'Chat: Nachricht senden mit',
   settingsThreadTabs: 'Chat: horizontale Thread-Tabs',
+  settingsPlanInChat: 'Chat: Plan im Verlauf (sonst im Side-Panel)',
+  settingsBackgroundInChat: 'Chat: Shells und Sub-Agents im Verlauf (sonst im Side-Panel)',
   settingsSubmitModEnter: 'Cmd/Ctrl+Enter (Enter = neue Zeile)',
   settingsSubmitEnter: 'Enter (Shift+Enter = neue Zeile)',
   settingsOpenAgentsIn: 'Agents öffnen in',

@@ -1,7 +1,16 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { tabSessionLabel } from '../../utils/sessionCopies';
-import { Group, Panel, Separator } from 'react-resizable-panels';
+import { Group, Panel, Separator, type Layout } from 'react-resizable-panels';
+import { prunePaneMemory } from './Chat/paneMemory';
+import { readSplitSizes, writeSplitSizes } from '../../utils/splitSizes';
 import {
   X,
   Columns2,
@@ -92,6 +101,10 @@ interface AgentWorkspaceProps {
   chatShowSteps?: boolean;
   /** `AgentViewSettings.threadTabs` */
   threadTabs?: boolean;
+  /** `AgentViewSettings.planInChat` */
+  planInChat?: boolean;
+  /** `AgentViewSettings.backgroundInChat` */
+  backgroundInChat?: boolean;
   onToggleChatSteps?: () => void;
   /** Panes shown in the UI view; the rest show their terminal */
   views?: Record<string, PaneView>;
@@ -149,6 +162,47 @@ const ZONE_HIGHLIGHT: Record<DropZone, string> = {
   right: 'inset-y-0 right-0 w-1/2',
   top: 'inset-x-0 top-0 h-1/2',
   bottom: 'inset-x-0 bottom-0 h-1/2',
+};
+
+/**
+ * A split of panes whose sizes outlive remounts and reloads (utils/splitSizes). Only a laid-out
+ * group saves: a hidden one (another route) would report the sizes of a zero-width box.
+ */
+const SplitGroup: React.FC<{
+  id: string;
+  panelIds: string[];
+  stacked: boolean;
+  style?: React.CSSProperties;
+  children: React.ReactNode;
+}> = ({ id, panelIds, stacked, style, children }) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const panels = panelIds.join('|');
+  // stored per group and panel set: a third pane split in and closed again leaves the sizes of
+  // the two-pane split as they were. Read once per key: a stored layout only seeds the mount
+  const key = `${id}:${panels}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for id and panelIds
+  const defaultLayout = useMemo(() => readSplitSizes(key, panelIds), [key]);
+  const save = useCallback(
+    (layout: Layout) => {
+      const el = ref.current;
+      if (el && el.offsetWidth > 0 && el.offsetHeight > 0) writeSplitSizes(key, layout);
+    },
+    [key]
+  );
+  return (
+    <Group
+      id={id}
+      elementRef={ref}
+      orientation={stacked ? 'vertical' : 'horizontal'}
+      className="h-full w-full"
+      style={style}
+      defaultLayout={defaultLayout}
+      // onLayoutChange, not onLayoutChanged: hosts resolve the peer from ^4.3.3, which lacks it
+      onLayoutChange={save}
+    >
+      {children}
+    </Group>
+  );
 };
 
 /** Panes narrower than this are unreadable terminals: stack them instead */
@@ -306,6 +360,8 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   chatSubmitKey = 'mod+enter',
   chatShowSteps = false,
   threadTabs = false,
+  planInChat = false,
+  backgroundInChat = false,
   onToggleChatSteps,
   views = {},
   onSetView,
@@ -372,7 +428,9 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   useEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setBodyWidth(el.clientWidth));
+    // A hidden workspace (another route, `display: none`) measures 0: it keeps its last width,
+    // else every split would stack and its panes remount with their drafts, scroll and sizes
+    const observer = new ResizeObserver(() => el.clientWidth > 0 && setBodyWidth(el.clientWidth));
     observer.observe(el);
     return () => observer.disconnect();
   }, [noTabs]);
@@ -383,6 +441,11 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   // Links in a UI view (plain anchors) open a split next to their pane, like terminal links
   const paneIds = useRef<string[]>([]);
   paneIds.current = workspace.tabs.flatMap((t) => t.panes);
+  // panes whose UI view was shown (it stays mounted under the terminal view); a closed pane's goes
+  const chatShown = useRef(new Set<string>());
+  for (const id of chatShown.current) if (!paneIds.current.includes(id)) chatShown.current.delete(id);
+  const openPanes = paneIds.current.join('|');
+  useEffect(() => prunePaneMemory(openPanes.split('|')), [openPanes]);
   useEffect(() => {
     if (!onOpenLink) return;
     return registerPaneBrowser((paneId, url) => {
@@ -521,6 +584,10 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
       UI_VIEW_HARNESSES[sessionHarness(session)] &&
       !session.ptyArgs?.includes('--cloud');
     const chatView = viewable && views[session.id] === 'chat';
+    // once shown, the UI view stays mounted under the terminal view (hidden): its draft, open
+    // thread and scroll position are there again when the pane switches back
+    if (chatView) chatShown.current.add(session.id);
+    const chatMounted = viewable && chatShown.current.has(session.id);
     const active = session.id === tab.activeSessionId;
     const focused = visible && focusZone === 'terminal' && active;
     const dragHeader = multi
@@ -584,18 +651,20 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
             />
           </div>
         )}
-        {chatView && !custom && (
-          <div className="absolute inset-0">
+        {chatMounted && !custom && (
+          <div className={`absolute inset-0 ${chatView ? '' : 'hidden'}`} aria-hidden={!chatView}>
             <ChatPane
               pane={session}
               agent={row ?? session}
               sessionId={viewSessionId}
-              active={active}
-              visible={visible}
-              focused={focused}
+              active={active && chatView}
+              visible={visible && chatView}
+              focused={focused && chatView}
               submitKey={chatSubmitKey}
               showSteps={chatShowSteps}
               threadTabs={threadTabs}
+              planInChat={planInChat}
+              backgroundInChat={backgroundInChat}
               onToggleSteps={() => onToggleChatSteps?.()}
               onFocus={() => onFocusPane(session.id)}
               onClose={() => onClosePane(session.id)}
@@ -638,32 +707,43 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
     }
     // The stored tree stays; only the rendering stacks panes that would be too narrow
     const stacked = node.dir === 'column' || width / node.children.length < MIN_PANE_PX;
-    const group = (
-      <Group
-        orientation={stacked ? 'vertical' : 'horizontal'}
-        className="h-full w-full"
-        // stacked panes keep their minimum height; a window too short for all scrolls
-        style={stacked ? { minHeight: node.children.length * (MIN_PANE_HEIGHT_PX + 4) } : undefined}
-      >
-        {node.children.map((child, index) => (
-          <React.Fragment key={child.id}>
-            {index > 0 && (
-              <Separator
-                className={`${stacked ? 'h-1 cursor-row-resize' : 'w-1 cursor-col-resize'} bg-gray-800 hover:bg-blue-500/50 transition-colors`}
-              />
-            )}
-            <Panel
-              id={`agent-pane-${resolved.tab.id}-${child.id}`}
-              minSize={stacked ? MIN_PANE_HEIGHT_PX : MIN_PANE_PX}
-              className="min-h-0 min-w-0"
-            >
-              {renderNode(resolved, child, visible, stacked ? width : width / node.children.length)}
-            </Panel>
-          </React.Fragment>
-        ))}
-      </Group>
+    const panelId = (child: SplitNode) => `agent-pane-${resolved.tab.id}-${child.id}`;
+    // One element type whether stacked or not: a different wrapper would remount every pane
+    return (
+      <div className={`h-full w-full ${stacked ? 'overflow-y-auto' : ''}`}>
+        <SplitGroup
+          id={`agent-split-${resolved.tab.id}-${node.id}-${stacked ? 'v' : 'h'}`}
+          panelIds={node.children.map(panelId)}
+          stacked={stacked}
+          // stacked panes keep their minimum height; a window too short for all scrolls
+          style={
+            stacked ? { minHeight: node.children.length * (MIN_PANE_HEIGHT_PX + 4) } : undefined
+          }
+        >
+          {node.children.map((child, index) => (
+            <React.Fragment key={child.id}>
+              {index > 0 && (
+                <Separator
+                  className={`${stacked ? 'h-1 cursor-row-resize' : 'w-1 cursor-col-resize'} bg-gray-800 hover:bg-blue-500/50 transition-colors`}
+                />
+              )}
+              <Panel
+                id={panelId(child)}
+                minSize={stacked ? MIN_PANE_HEIGHT_PX : MIN_PANE_PX}
+                className="min-h-0 min-w-0"
+              >
+                {renderNode(
+                  resolved,
+                  child,
+                  visible,
+                  stacked ? width : width / node.children.length
+                )}
+              </Panel>
+            </React.Fragment>
+          ))}
+        </SplitGroup>
+      </div>
     );
-    return stacked ? <div className="h-full w-full overflow-y-auto">{group}</div> : group;
   };
 
   const renderPanes = (resolved: ResolvedTab, visible: boolean) =>

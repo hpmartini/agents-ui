@@ -84,6 +84,9 @@ export interface TerminalLabels {
     noOutputYet: string;
     updatedAt: (time: string) => string;
     plan: string;
+    /** Side panel section of the shells, monitors and sub-agents */
+    background: string;
+    backgroundRunning: (count: number) => string;
     planDone: string;
     planInProgress: string;
     planOpen: string;

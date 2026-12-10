@@ -241,6 +241,24 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
                   />
                   {t.settingsThreadTabs}
                 </label>
+                <label className="mt-2 flex items-center gap-2 cursor-pointer text-sm text-gray-300">
+                  <input
+                    type="checkbox"
+                    data-setting="planInChat"
+                    checked={settings.planInChat}
+                    onChange={(e) => onUpdate({ planInChat: e.target.checked })}
+                  />
+                  {t.settingsPlanInChat}
+                </label>
+                <label className="mt-2 flex items-center gap-2 cursor-pointer text-sm text-gray-300">
+                  <input
+                    type="checkbox"
+                    data-setting="backgroundInChat"
+                    checked={settings.backgroundInChat}
+                    onChange={(e) => onUpdate({ backgroundInChat: e.target.checked })}
+                  />
+                  {t.settingsBackgroundInChat}
+                </label>
               </div>
               <div>
                 <span className={label}>{t.settingsOpenAgentsIn}</span>

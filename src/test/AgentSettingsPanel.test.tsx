@@ -83,3 +83,20 @@ describe('AgentSettingsPanel choices', () => {
     expect(DEFAULT_AGENT_VIEW_SETTINGS.grouping).toBe('state');
   });
 });
+
+describe('plan, shells and sub-agents: side panel or conversation', () => {
+  it('both start in the side panel; each checkbox moves its own part into the conversation', () => {
+    expect(DEFAULT_AGENT_VIEW_SETTINGS.planInChat).toBe(false);
+    expect(DEFAULT_AGENT_VIEW_SETTINGS.backgroundInChat).toBe(false);
+    const onUpdate = vi.fn(async () => {});
+    renderWithAgents(<AgentSettingsPanel {...props} onUpdate={onUpdate} />);
+    const plan = screen.getByRole('checkbox', { name: /plan in the conversation/ });
+    const work = screen.getByRole('checkbox', { name: /shells and sub-agents in the conversation/ });
+    expect(plan).not.toBeChecked();
+    expect(work).not.toBeChecked();
+    fireEvent.click(plan);
+    expect(onUpdate).toHaveBeenLastCalledWith({ planInChat: true });
+    fireEvent.click(work);
+    expect(onUpdate).toHaveBeenLastCalledWith({ backgroundInChat: true });
+  });
+});
