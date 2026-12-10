@@ -483,7 +483,7 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
               planOpen,
               () => setPlanOpen((o) => !o)
             )}
-            {planOpen && planList('px-3 pb-2')}
+            {planOpen && planList('max-h-40 px-3 pb-2')}
           </section>
         )}
         {hasWork && (

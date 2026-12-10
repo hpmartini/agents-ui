@@ -1422,7 +1422,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             )}
             {sideActivity && chatId && (
               <div
-                className={`flex min-h-0 flex-col ${sideList ? 'max-h-[55%] shrink-0 border-t border-gray-800' : 'flex-1'}`}
+                className={`flex min-h-0 flex-col ${sideList ? 'max-h-[60%] shrink-0 border-t border-gray-800' : 'flex-1'}`}
               >
                 <ChatActivity
                   side
