@@ -257,4 +257,30 @@ describe('AgentsView with the required transport groups only', () => {
     });
     expect(localStorage.getItem('orkumo.railCollapsed')).toBe('true');
   });
+
+  it("leaves keys typed in a host dialog (settings' shortcut recorder) to that dialog", async () => {
+    localStorage.removeItem('orkumo.railCollapsed');
+    localStorage.removeItem(RAIL_KEY);
+    localStorage.removeItem(WORKSPACE_KEY);
+    renderWithAgents(
+      <>
+        <div role="dialog" aria-modal="true" aria-label="Admin Panel">
+          <input aria-label="recorder" />
+        </div>
+        <AgentsView />
+      </>,
+      { transport: minimal(), host: testHost({ renderActivityBar: () => null }) }
+    );
+    await screen.findByText('vault-worker');
+    const rail = localStorage.getItem(RAIL_KEY);
+    const field = screen.getByLabelText('recorder');
+    fireEvent.keyDown(field, { code: 'KeyB', key: 'b', metaKey: isMac, ctrlKey: !isMac });
+    fireEvent.keyDown(field, { code: 'KeyS', key: 's', ctrlKey: true });
+    fireEvent.keyDown(field, { code: 'KeyG', key: 'g', ctrlKey: true });
+    fireEvent.keyDown(field, { code: 'Digit1', key: '1', altKey: true });
+    expect(localStorage.getItem('orkumo.railCollapsed')).toBeNull();
+    expect(localStorage.getItem(RAIL_KEY)).toBe(rail);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(localStorage.getItem(WORKSPACE_KEY) ?? '').not.toContain('vault-worker');
+  });
 });

@@ -136,6 +136,8 @@ async function briefSession(messaging, session, text) {
  * Browser counterpart of `claude agents`: session list, dispatch input, peek panel
  * and attached sessions in tabs / tiles.
  */
+/** A key typed in a modal dialog (the host's settings and their shortcut recorder) is the dialog's */
+const inModalDialog = (target) => target instanceof Element && !!target.closest('[aria-modal="true"]');
 export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenView = noop, children, railOutlet = false, tabsOutlet, selectedId, onSelectedIdChange, prefill: prefillProp, onPrefillConsumed, canStop, confirmStop = false, className = '', }) => {
     const host = useHost();
     const t = useLabels().shell;
@@ -298,6 +300,8 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             if (e.code !== 'KeyB' || e.altKey || e.shiftKey)
                 return;
             if (isMac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)
+                return;
+            if (inModalDialog(e.target))
                 return;
             if (!isMac && e.target instanceof HTMLElement && e.target.closest('.xterm'))
                 return;
@@ -1563,7 +1567,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                 paletteOpen ||
                 confirmingStop !== null ||
                 panel !== null;
-            if (modalOpen)
+            if (modalOpen || inModalDialog(e.target))
                 return;
             if (isNewTaskKey(e)) {
                 e.preventDefault();

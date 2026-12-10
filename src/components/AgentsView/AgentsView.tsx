@@ -303,6 +303,10 @@ async function briefSession(
  * Browser counterpart of `claude agents`: session list, dispatch input, peek panel
  * and attached sessions in tabs / tiles.
  */
+/** A key typed in a modal dialog (the host's settings and their shortcut recorder) is the dialog's */
+const inModalDialog = (target: EventTarget | null): boolean =>
+  target instanceof Element && !!target.closest('[aria-modal="true"]');
+
 export const AgentsView: React.FC<AgentsViewProps> = ({
   active = true,
   apps = NO_APPS,
@@ -548,6 +552,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'KeyB' || e.altKey || e.shiftKey) return;
       if (isMac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) return;
+      if (inModalDialog(e.target)) return;
       if (!isMac && e.target instanceof HTMLElement && e.target.closest('.xterm')) return;
       if (!appShell && !(e.target instanceof Node && viewRef.current?.contains(e.target))) return;
       e.preventDefault();
@@ -2049,7 +2054,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         paletteOpen ||
         confirmingStop !== null ||
         panel !== null;
-      if (modalOpen) return;
+      if (modalOpen || inModalDialog(e.target)) return;
       if (isNewTaskKey(e)) {
         e.preventDefault();
         openComposer('task');
