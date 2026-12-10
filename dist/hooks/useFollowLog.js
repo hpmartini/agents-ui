@@ -8,9 +8,13 @@ const WHEEL_MS = 250;
 /** A reconnect's history replays within this; the reader's place waits for it no longer */
 const REPLAY_MS = 5000;
 const SCROLL_KEYS = new Set(['PageUp', 'ArrowUp', 'Home', ' ']);
-/** The newest row of a log's content: its key and text length ('' when empty) */
+/**
+ * The newest message row of a log's content: its key and text length ('' when none). Held (queued)
+ * messages and hints after the rows carry no key and are no new content.
+ */
 function tailOf(content) {
-    const row = content?.lastElementChild;
+    const rows = content?.querySelectorAll(':scope > [data-chat-key]');
+    const row = rows?.length ? rows[rows.length - 1] : null;
     return row ? `${row.getAttribute('data-chat-key')}:${row.textContent?.length ?? 0}` : '';
 }
 /** The top of one character on screen, null when it has no box (empty, hidden) */
