@@ -14,7 +14,7 @@ import { ChatArtifactsButton, ChatArtifactsModal, artifactRefreshKey, useChatArt
 import { ChatComposer } from './ChatComposer';
 import { ChatTopicsContext, TopicMail, TopicStepNote, TopicSuggestions, } from './ChatTopics';
 import { ChatIdContext, ChatItemView, ChatRepliesContext, ChatTagsContext, } from './ChatMessages';
-import { DRAFT_THREAD, QuoteChip, ThreadLog, ThreadTabs, sortThreadTabs, ThreadList, ThreadsFailed, useThreadLayout, isThreadKey, threadTabState, useChatThreads, } from './ChatThreads';
+import { DRAFT_THREAD, QuoteChip, ThreadLog, ThreadTabs, sortThreadTabs, ThreadList, ThreadsFailed, useThreadLayout, isThreadKey, threadTabState, seenMark, useChatThreads, } from './ChatThreads';
 import { answerText, entryKey, heldByThread, noAnswerSince, threadTarget, visibleThreads, visibleThreadTabs, itemTime, parseQuote, quoteHeader, stripTag, queuedCommands, routeThreads, threadCommand, threadTitle, } from '../../../utils/chatThreads';
 import { keepPaneMemory, paneMemoryOf } from './paneMemory';
 import { useFollowLog } from '../../../hooks/useFollowLog';
@@ -745,9 +745,9 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     useEffect(() => {
         if (!openThread || !active)
             return;
-        const latest = Math.max(0, ...threadItems.map((i) => itemTime(i) ?? 0));
-        if (latest > openThread.readAt)
-            void updateThread(openThread.id, { readAt: latest }).catch(() => { });
+        const mark = seenMark(openThread, Math.max(0, ...threadItems.map((i) => itemTime(i) ?? 0)));
+        if (mark > openThread.readAt)
+            void updateThread(openThread.id, { readAt: mark }).catch(() => { });
     }, [openThread, threadItems, active, updateThread]);
     // The open thread's messages may lie before the loaded tail: load pages back to its start
     const earliest = useMemo(() => {
