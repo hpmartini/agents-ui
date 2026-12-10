@@ -15,6 +15,7 @@ const parse = (name: string) => {
   if (!dialog) throw new Error(`no dialog in ${name}`);
   return dialog;
 };
+// eslint-disable-next-line no-control-regex -- the test looks for leftover control characters
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
 describe('omp form: a dropdown is a control of its own', () => {

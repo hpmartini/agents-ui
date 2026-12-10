@@ -30,8 +30,6 @@ export default tseslint.config(
       ],
       // `cond && call()` als Kurzform für Tastatur-Navigation (RepoTree)
       '@typescript-eslint/no-unused-expressions': ['error', { allowShortCircuit: true }],
-      // Terminal-Ausgabe wird absichtlich per Regex von Steuerzeichen (\x00-\x1f) bereinigt
-      'no-control-regex': 'off',
     },
   }
 );
