@@ -17,6 +17,12 @@ interface TextAnchor {
   dy: number;
 }
 
+/** The newest row of a log's content: its key and text length ('' when empty) */
+function tailOf(content: HTMLElement | null): string {
+  const row = content?.lastElementChild;
+  return row ? `${row.getAttribute('data-chat-key')}:${row.textContent?.length ?? 0}` : '';
+}
+
 /** The top of one character on screen, null when it has no box (empty, hidden) */
 function charTop(node: Text, index: number): number | null {
   const range = node.ownerDocument.createRange();
@@ -145,8 +151,11 @@ export function useFollowLog(
 
   // the scrollTop of this hook's own last correction: its scroll event is no new place
   const corrected = useRef<number | null>(null);
+  // the newest row (key and text length) at the last look: new content changes it, a reflow does not
+  const tail = useRef('');
   const look = (el: HTMLElement) => {
     last.current = { top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight };
+    tail.current = tailOf(contentRef.current);
   };
 
   const record = useCallback(
@@ -222,10 +231,12 @@ export function useFollowLog(
         offset: p.rowDy,
         text: at && { node: at.node, index: at.index, dy: p.dy },
       };
+      last.current = { ...last.current, top: el.scrollTop };
       // the rows the remount rendered are no new content: measured from here on
-      last.current = { ...last.current, top: el.scrollTop, height: el.scrollHeight };
+      tail.current = tailOf(contentRef.current);
     }
     const prev = last.current;
+    const prevTail = tail.current;
     judge(el);
     // the reader's scroll has not landed yet: never pinned meanwhile
     if (follow.current && moving.current) return;
@@ -277,9 +288,9 @@ export function useFollowLog(
           corrected.current = el.scrollTop;
         }
       }
-      // grown by more than what went in above the reader: new content below
-      // (the jump back to a remounted log's place is no growth)
-      if (!p && el.scrollHeight - prev.height > shift + 1) setUnseen(true);
+      // a new or longer newest row: new content below. Height is no measure here: a reflow
+      // (pane width, split) grows the log too
+      if (tailOf(contentRef.current) !== prevTail) setUnseen(true);
       // the reader's character stays the anchor: rows just scrolled in (content-visibility) have
       // no layout yet, a new measure now would anchor a row that moves at the next frame
       if (now?.row.isConnected) return look(el);
