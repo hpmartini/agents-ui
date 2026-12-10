@@ -214,6 +214,23 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
   useEffect(() => {
     if (side && openKey) cardRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [side, openKey]);
+  // The item being worked on (else the last): the capped list in the side panel keeps it in view
+  const currentIndex = Math.max(
+    0,
+    plan.findIndex((item) => item.status !== 'completed'),
+    plan.every((item) => item.status === 'completed') ? plan.length - 1 : 0
+  );
+  const planRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const list = planRef.current;
+    const item = list?.querySelector<HTMLElement>('[data-current]');
+    if (!list || !item) return;
+    // set on the list itself: scrollIntoView would move the panel and the page too
+    const top = item.offsetTop;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + item.offsetHeight > list.scrollTop + list.clientHeight)
+      list.scrollTop = top + item.offsetHeight - list.clientHeight;
+  }, [currentIndex, plan.length, planOpen]);
 
   // A finished pill waits in the row until the next turn starts, then files itself away
   const finished = (p: ChatPill) => p.status === 'done' || p.status === 'failed';
@@ -307,9 +324,13 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
   };
 
   const planList = (cls: string) => (
-    <ul className={`overflow-y-auto space-y-0.5 ${cls}`} aria-label={t.plan}>
-      {plan.map((item) => (
-        <li key={item.id} className="flex items-start gap-1.5 text-xs">
+    <ul ref={planRef} className={`relative overflow-y-auto space-y-0.5 ${cls}`} aria-label={t.plan}>
+      {plan.map((item, i) => (
+        <li
+          key={item.id}
+          data-current={i === currentIndex || undefined}
+          className="flex items-start gap-1.5 text-xs"
+        >
           {item.status === 'completed' ? (
             <CheckSquare
               size={13}
@@ -497,7 +518,7 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
             {sectionHead(
               <Activity size={13} aria-hidden className="shrink-0 text-blue-300" />,
               t.background,
-              running > 0 ? t.backgroundRunning(running) : null,
+              running > 0 ? t.backgroundRunning(running) : String(pills.length),
               workListOpen,
               () => setWorkListOpen((o) => !o)
             )}

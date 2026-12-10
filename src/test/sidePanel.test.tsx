@@ -245,4 +245,42 @@ describe('side panel: plan, shells and sub-agents', () => {
     expect(scroll.mock.contexts).toContain(card);
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
   });
+
+  it('the plan marks its current item, the one the list keeps in view', async () => {
+    const { emit } = await mount({ orchestrator: true });
+    const current = () => side()!.querySelector('[data-plan] li[data-current]');
+    await waitFor(() => expect(current()).toHaveTextContent('Tag the release'));
+    emit(plan(2, 'tu_plan2'));
+    // all done: the last item stays in view
+    await waitFor(() => expect(current()).toHaveTextContent('Tag the release'));
+    expect(side()!.querySelectorAll('[data-plan] li[data-current]')).toHaveLength(1);
+  });
+
+  it('the background head counts its rows once nothing runs any more', async () => {
+    const { emit } = await mount({ orchestrator: true });
+    const head = () => side()!.querySelector('[data-background] button')!;
+    await waitFor(() => expect(head()).toHaveTextContent('2 running'));
+    emit({
+      type: 'assistant',
+      ts: Date.now(),
+      message: {
+        id: 'msg_stop',
+        content: [
+          { type: 'tool_use', id: 'tu_stop1', name: 'TaskStop', input: { task_id: 'b1' } },
+          { type: 'tool_use', id: 'tu_stop2', name: 'TaskStop', input: { task_id: 'a1' } },
+        ],
+      },
+    });
+    emit({
+      type: 'user',
+      message: {
+        content: [
+          { type: 'tool_result', tool_use_id: 'tu_stop1', content: 'stopped' },
+          { type: 'tool_result', tool_use_id: 'tu_stop2', content: 'stopped' },
+        ],
+      },
+    });
+    await waitFor(() => expect(head()).not.toHaveTextContent('running'));
+    expect(head()).toHaveTextContent(/2$/);
+  });
 });
