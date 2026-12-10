@@ -193,6 +193,11 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
     // Links in a UI view (plain anchors) open a split next to their pane, like terminal links
     const paneIds = useRef([]);
     paneIds.current = workspace.tabs.flatMap((t) => t.panes);
+    // panes whose UI view was shown (it stays mounted under the terminal view); a closed pane's goes
+    const chatShown = useRef(new Set());
+    for (const id of chatShown.current)
+        if (!paneIds.current.includes(id))
+            chatShown.current.delete(id);
     useEffect(() => {
         if (!onOpenLink)
             return;
@@ -315,6 +320,11 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
             UI_VIEW_HARNESSES[sessionHarness(session)] &&
             !session.ptyArgs?.includes('--cloud');
         const chatView = viewable && views[session.id] === 'chat';
+        // once shown, the UI view stays mounted under the terminal view (hidden): its draft, open
+        // thread and scroll position are there again when the pane switches back
+        if (chatView)
+            chatShown.current.add(session.id);
+        const chatMounted = viewable && chatShown.current.has(session.id);
         const active = session.id === tab.activeSessionId;
         const focused = visible && focusZone === 'terminal' && active;
         const dragHeader = multi
@@ -340,7 +350,7 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
                 _jsx("div", { className: `h-full ${chatView ? 'invisible' : ''}`, "aria-hidden": chatView, children: _jsx(AgentTerminal, { session: session, visible: visible && !chatView, active: active && !chatView, focused: focused && !chatView, onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onPeek: onPeek && (() => onPeek(session.id)), onMaximize: multi ? () => onDetach(session.id) : undefined, solo: !multi, meta: renderPaneMeta?.(session), hostActions: hostActions, contextTokens: contextTokens, handoffResetTokens: handoffResetTokens, paneView: chatView ? null : paneView, onOpenLink: onOpenLink && ((link) => onOpenLink(session.id, link)), onShowChat: viewable && onSetView ? () => onSetView(session.id, 'chat') : undefined, headerProps: dragHeader && {
                             ...dragHeader,
                             title: t.dragPaneTitle,
-                        } }) })), chatView && !custom && (_jsx("div", { className: "absolute inset-0", children: _jsx(ChatPane, { pane: session, agent: row ?? session, sessionId: viewSessionId, active: active, visible: visible, focused: focused, submitKey: chatSubmitKey, showSteps: chatShowSteps, threadTabs: threadTabs, onToggleSteps: () => onToggleChatSteps?.(), onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onMaximize: multi ? () => onDetach(session.id) : undefined, contextTokens: contextTokens, handoffResetTokens: handoffResetTokens, onShowTerminal: () => onSetView?.(session.id, 'terminal'), hostActions: hostActions, paneView: paneView, onClosePaneView: closePaneView && (() => closePaneView(session)), rowActions: rowActions?.(row ?? session), revealSeq: reveal?.paneId === session.id ? reveal.seq : 0, renderStatus: renderPaneView &&
+                        } }) })), chatMounted && !custom && (_jsx("div", { className: `absolute inset-0 ${chatView ? '' : 'hidden'}`, "aria-hidden": !chatView, children: _jsx(ChatPane, { pane: session, agent: row ?? session, sessionId: viewSessionId, active: active && chatView, visible: visible && chatView, focused: focused && chatView, submitKey: chatSubmitKey, showSteps: chatShowSteps, threadTabs: threadTabs, onToggleSteps: () => onToggleChatSteps?.(), onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onMaximize: multi ? () => onDetach(session.id) : undefined, contextTokens: contextTokens, handoffResetTokens: handoffResetTokens, onShowTerminal: () => onSetView?.(session.id, 'terminal'), hostActions: hostActions, paneView: paneView, onClosePaneView: closePaneView && (() => closePaneView(session)), rowActions: rowActions?.(row ?? session), revealSeq: reveal?.paneId === session.id ? reveal.seq : 0, renderStatus: renderPaneView &&
                             ((statusTask, onClose) => renderPaneView(session, { statusTask, onClose })), headerProps: dragHeader }) })), drag && drag.sessionId !== session.id && visible && (_jsx(SplitOverlay, { onDropZone: (zone) => (onSplit(drag.sessionId, session.id, zone), finishDrag()) }))] }));
     };
     /** One level of the split tree; `width` is the share of the body this node gets (estimate) */

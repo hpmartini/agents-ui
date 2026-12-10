@@ -21,3 +21,5 @@ export declare function paneMemoryOf(paneId: string): PaneMemory | null;
 /** Taken over by the mounted pane: it holds the only copy, a stored one must not come back */
 export declare function forgetPaneMemory(paneId: string): void;
 export declare function keepPaneMemory(paneId: string, kept: PaneMemory): void;
+/** Tests: panes of one id in several tests are not one pane */
+export declare function forgetAllPaneMemory(): void;

@@ -14,3 +14,7 @@ export function keepPaneMemory(paneId, kept) {
     else
         memory.set(paneId, kept);
 }
+/** Tests: panes of one id in several tests are not one pane */
+export function forgetAllPaneMemory() {
+    memory.clear();
+}
