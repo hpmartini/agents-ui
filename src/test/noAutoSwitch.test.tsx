@@ -1,10 +1,8 @@
 // AC-4 (thread panel contract): a question elsewhere never moves the user. The pane stays on its
 // tab, the composer keeps draft, caret and focus; only a hint says where the question waits.
-import fs from 'node:fs';
-import path from 'node:path';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { ChatPane } from '../components/AgentsView/Chat/ChatPane';
 import { threadTag, type ChatThread } from '../utils/chatThreads';
 import type { ChatHandlers } from '../transport';
@@ -21,16 +19,6 @@ vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
   pressKeys: () => true,
   typeIntoPane: () => true,
 }));
-
-const dialogScreen = fs
-  .readFileSync(
-    path.join(__dirname, 'fixtures', 'agentDialogs', 'claude-question-single.txt'),
-    'utf8'
-  )
-  .split('\n')
-  .filter((l) => l.trim())
-  .slice(-40)
-  .join('\n');
 
 const PANE: AgentSession = {
   id: 'p1',
@@ -65,11 +53,6 @@ const done = { type: 'result', subtype: 'success', duration_ms: 1 };
 const inThread = [
   { type: 'devorbit_user', text: `${TAG}\nhow far?`, ts: 2 },
   answer('m1', 'The form is done.'),
-  done,
-];
-const inMain = [
-  { type: 'devorbit_user', text: 'status?', ts: 2 },
-  answer('m1', 'Shall I deploy?'),
   done,
 ];
 const prose = (text: string) => ({ text, source: 'prose' as const });

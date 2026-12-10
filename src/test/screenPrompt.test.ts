@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { extractNumberedChoices, screenPrompt } from '../utils/agentInput';
+import { screenPrompt } from '../utils/agentInput';
 
 /** A captured screen as `paneScreen(id, 40)` hands it over (blank lines dropped) */
 const fixture = (name: string) =>

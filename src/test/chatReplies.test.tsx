@@ -1,10 +1,10 @@
 // Reply quotes on answers and the resize handle
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderWithAgents } from './agents';
 import { groupAnswers, type ChatAnswer, type ChatMessage } from '../utils/chatEvents';
-import { quoteHeader, threadTag, type ChatThread } from '../utils/chatThreads';
+import { quoteHeader, threadTag } from '../utils/chatThreads';
 import {
   ChatItemView,
   ChatRepliesContext,

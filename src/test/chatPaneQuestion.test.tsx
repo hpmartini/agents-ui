@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { ChatPane } from '../components/AgentsView/Chat/ChatPane';
 import type { AgentSession } from '../types';
 import { renderWithAgents, testTransport } from './agents';

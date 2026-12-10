@@ -31,7 +31,8 @@ export const PullRequestModal: React.FC<
     dialogRef.current?.querySelector<HTMLElement>(`button[aria-label="${t.close}"]`)
   );
   // A built-in browser that frames any site (Orkumo's Electron BrowserView)
-  const canEmbed = getEmbedsAnySite() && !!useHost().renderBrowser;
+  const host = useHost();
+  const canEmbed = getEmbedsAnySite() && !!host.renderBrowser;
   const [url, setUrl] = useState(links.map((l) => l.href).find(embeddable) ?? null);
   const open = rows.filter((r) => links.some((l) => l.href === r.pr.url));
   // Merged or closed PRs are not among the open rows; they keep what the session reports

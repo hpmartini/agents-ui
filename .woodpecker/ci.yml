@@ -30,6 +30,14 @@ steps:
       - npm install -g bun@1.4.4
       - bun run test
 
+  - name: lint
+    image: node:22-bookworm
+    when:
+      - status: [success, failure]
+    commands:
+      - npm install -g bun@1.4.4
+      - bun run lint
+
   - name: dist
     image: node:22-bookworm
     when:

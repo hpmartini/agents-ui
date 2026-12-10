@@ -3,7 +3,7 @@
 // or its toggle away from the panes of the other instance.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { AgentsView } from '../components/AgentsView/AgentsView';
 import { STORAGE_KEY as WORKSPACE_KEY, VIEWS_STORAGE_KEY } from '../hooks/useAgentWorkspace';
 import { summarizeSessions } from '../utils/agentSessions';

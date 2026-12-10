@@ -2,7 +2,7 @@
 // a thread message or a thread command in its thread, never in the main chat, tag hidden
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 import { renderWithAgents, testTransport } from './agents';
 import { ChatPane } from '../components/AgentsView/Chat/ChatPane';
 import { threadTag, type ChatThread } from '../utils/chatThreads';
