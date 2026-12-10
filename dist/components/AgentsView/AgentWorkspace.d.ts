@@ -78,7 +78,7 @@ interface AgentWorkspaceProps {
     paneNoun?: string;
     /** A choice in an empty split; without it empty splits only offer to close */
     onPickSplit?: (emptyId: string, choice: SplitChoice) => void;
-    /** Sessions the empty split lists ("Running sessions") */
+    /** Sessions the empty split lists: attachable rail rows */
     pickerSessions?: AgentSession[];
     /** The view can start agents (the empty split offers "New agent") */
     canSpawn?: boolean;

@@ -126,7 +126,7 @@ interface AgentWorkspaceProps {
   paneNoun?: string;
   /** A choice in an empty split; without it empty splits only offer to close */
   onPickSplit?: (emptyId: string, choice: SplitChoice) => void;
-  /** Sessions the empty split lists ("Running sessions") */
+  /** Sessions the empty split lists: attachable rail rows */
   pickerSessions?: AgentSession[];
   /** The view can start agents (the empty split offers "New agent") */
   canSpawn?: boolean;
@@ -317,6 +317,7 @@ export const BrowserPane: React.FC<{
           url,
           onUrlChange,
           autoFocusAddress,
+          onActivate: onFocus,
           onClose,
           closeLabel: t.closeBrowser,
           dragHandleProps: headerProps,
@@ -790,7 +791,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
         headerProps: dragHeader,
       });
     return (
-      <div className="relative h-full min-h-0">
+      <div className="relative h-full min-h-0" data-pane-id={session.id}>
         {custom ? (
           custom
         ) : url !== null ? (

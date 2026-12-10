@@ -1244,7 +1244,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     },
     [workspaceActions, paneOfRow, openComposer]
   );
-  // Running sessions the empty split lists: the rail's rows, ended ones left out
+  // Sessions the empty split lists: the rail's attachable rows (a finished turn still has its PTY)
   const pickerSessions = useMemo(
     () => listedSessions.filter((s) => s.displayState !== 'stopped'),
     [listedSessions]

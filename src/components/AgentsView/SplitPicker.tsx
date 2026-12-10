@@ -137,9 +137,19 @@ export const SplitPicker: React.FC<{
   const index = Math.min(activeIndex, Math.max(0, shown.length - 1));
   const active = shown[index];
 
-  // Focus follows the new split (Cmd+D): the search field takes the keyboard
+  // Focus follows the new split (Cmd+D): the search field takes the keyboard. A split made from
+  // another route mounts hidden; the field takes the focus once the agents view shows it.
   useEffect(() => {
-    if (focused) inputRef.current?.focus({ preventScroll: true });
+    const field = inputRef.current;
+    if (!focused || !field) return;
+    const focus = () => field.focus({ preventScroll: true });
+    focus();
+    if (typeof IntersectionObserver === 'undefined') return;
+    const seen = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) focus();
+    });
+    seen.observe(field);
+    return () => seen.disconnect();
   }, [focused]);
 
   useEffect(() => {

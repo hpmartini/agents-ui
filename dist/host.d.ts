@@ -51,6 +51,8 @@ export interface BrowserPaneProps {
     onUrlChange?: (url: string) => void;
     /** Put the caret in the address field (a new, empty browser tab) */
     autoFocusAddress?: boolean;
+    /** The page took the focus where no DOM event reaches the pane (a native view): make it active */
+    onActivate?: () => void;
 }
 /** A host view that can fill a pane (split picker "Views"; pane ids `view:<n>:<key>`) */
 export interface HostView {

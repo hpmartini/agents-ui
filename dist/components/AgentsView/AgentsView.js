@@ -882,7 +882,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             openComposer('agent', choice.cwd);
         }
     }, [workspaceActions, paneOfRow, openComposer]);
-    // Running sessions the empty split lists: the rail's rows, ended ones left out
+    // Sessions the empty split lists: the rail's attachable rows (a finished turn still has its PTY)
     const pickerSessions = useMemo(() => listedSessions.filter((s) => s.displayState !== 'stopped'), [listedSessions]);
     // Single click on an already attached agent: switch to its tab/pane and put the cursor in the terminal
     const focusOpen = useCallback((id) => {
