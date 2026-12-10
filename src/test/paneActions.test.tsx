@@ -368,6 +368,14 @@ describe('agent tabs in the host title bar (tabsOutlet)', () => {
       act(() => void fireEvent.keyDown(window, { code: 'Digit3', key: '3', metaKey: true }));
       expect(tabs[0].getAttribute('aria-selected')).toBe('true');
       expect(onOpenView).not.toHaveBeenCalled();
+      // typed in a host dialog (settings' shortcut recorder): the dialog's key, no tab switch
+      const dialog = document.body.appendChild(document.createElement('div'));
+      dialog.setAttribute('aria-modal', 'true');
+      const recorder = dialog.appendChild(document.createElement('input'));
+      act(() => void fireEvent.keyDown(recorder, { code: 'Digit2', key: '2', metaKey: true }));
+      dialog.remove();
+      expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+      expect(onOpenView).not.toHaveBeenCalled();
       act(() => void fireEvent.keyDown(window, { code: 'Digit2', key: '2', metaKey: true }));
       expect(tabs[1].getAttribute('aria-selected')).toBe('true');
       expect(onOpenView).toHaveBeenCalled();

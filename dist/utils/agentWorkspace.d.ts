@@ -133,4 +133,33 @@ export declare function hiddenTabIds(strip: {
     left: number;
     right: number;
 }[]): string[];
+/** Whether `paneId` is an empty split waiting for a choice */
+export declare const isEmptyPane: (paneId: string) => boolean;
+/** View key of a view pane id (`view:<n>:<key>`), null for other panes */
+export declare function paneViewKey(paneId: string): string | null;
+/** Panes that need no session row: they survive `pruneMissing` and a reload */
+export declare const isLocalPane: (paneId: string) => boolean;
+/** Id for a new view pane showing `key` */
+export declare const newViewPaneId: (ws: Workspace, key: string) => string;
+/**
+ * Split the pane `targetId` and put a new empty pane on the zone's side; the empty pane takes the
+ * focus (like iTerm's Cmd+D). No-op for unknown panes.
+ */
+export declare function splitEmpty(ws: Workspace, targetId: string, zone: DropZone): Workspace;
+/** A new tab holding only an empty pane (split shortcut without any open tab) */
+export declare function openEmptyTab(ws: Workspace): Workspace;
+/**
+ * A new tab that shows view `key` with an empty pane on the zone's side (split shortcut pressed
+ * while a host view is shown outside the tabs)
+ */
+export declare function splitView(ws: Workspace, key: string, zone: DropZone): Workspace;
+/**
+ * Put `paneId` into the slot of the empty pane `emptyId` and focus it. A pane already open
+ * elsewhere moves here (like dragging it onto the split). No-op when `emptyId` is gone.
+ */
+export declare function fillEmpty(ws: Workspace, emptyId: string, paneId: string): Workspace;
+/** Id for a new, empty browser pane (address bar, no page yet) */
+export declare const newBrowserPaneId: (ws: Workspace) => string;
+/** A new tab with an empty browser pane */
+export declare function openBrowserTab(ws: Workspace): Workspace;
 export {};
