@@ -25,32 +25,45 @@ const DECOR = {
     link: 'underline decoration-blue-300/40',
     code: 'rounded-sm bg-gray-800/80',
 };
-/** Where the text from `start` to `end` sits in `root`, as rows relative to it */
-function bandOf(root, start, end) {
+// breathing room above the opening and below the closing fence: within the row's leading, so no
+// glyph of the rows around it is covered
+const BAND_PAD = 2;
+/** Where each block's text sits in `root`, as rows relative to it: one walk for all blocks */
+function bandsOf(root, blocks) {
     const range = document.createRange();
-    if (typeof range.getClientRects !== 'function')
-        return null; // no layout (jsdom)
+    if (!blocks.length || typeof range.getClientRects !== 'function')
+        return []; // no layout (jsdom)
+    const box = root.getBoundingClientRect();
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const out = [];
+    let k = 0;
     let offset = 0;
     let from = false;
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    for (let n = walker.nextNode(); n && k < blocks.length; n = walker.nextNode()) {
         const len = n.length;
-        if (!from && start <= offset + len) {
-            range.setStart(n, start - offset);
-            from = true;
-        }
-        if (from && end <= offset + len) {
-            range.setEnd(n, end - offset);
+        // a block can start and end in the same text node, the next one too
+        while (k < blocks.length) {
+            const b = blocks[k];
+            if (!from) {
+                if (b.start > offset + len)
+                    break;
+                range.setStart(n, b.start - offset);
+                from = true;
+            }
+            if (b.end > offset + len)
+                break;
+            range.setEnd(n, b.end - offset);
             const rects = range.getClientRects();
-            if (!rects.length)
-                return null;
-            const box = root.getBoundingClientRect();
-            const top = rects[0].top - box.top;
-            return { top, height: rects[rects.length - 1].bottom - box.top - top };
+            if (rects.length) {
+                const top = rects[0].top - box.top - BAND_PAD;
+                out.push({ top, height: rects[rects.length - 1].bottom - box.top + BAND_PAD - top });
+            }
+            from = false;
+            k++;
         }
         offset += len;
     }
-    return null;
+    return out;
 }
 // From this length a parse (~100 ms at 35k chars) waits for a pause in typing
 const LONG_DRAFT = 8000;
@@ -91,7 +104,7 @@ export const MarkdownMirror = ({ value, inputRef, disabled }) => {
         if (!text || parsed !== value)
             return;
         const measure = () => {
-            const next = blocks.map((b) => bandOf(text, b.start, b.end)).filter((b) => b !== null);
+            const next = bandsOf(text, blocks);
             setBands((prev) => prev.length === next.length &&
                 prev.every((p, i) => p.top === next[i].top && p.height === next[i].height)
                 ? prev
