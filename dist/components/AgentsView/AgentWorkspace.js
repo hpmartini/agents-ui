@@ -42,7 +42,9 @@ const SplitGroup = ({ id, panelIds, stacked, style, children }) => {
         if (el && el.offsetWidth > 0 && el.offsetHeight > 0)
             writeSplitSizes(key, layout);
     }, [key]);
-    return (_jsx(Group, { id: id, elementRef: ref, orientation: stacked ? 'vertical' : 'horizontal', className: "h-full w-full", style: style, defaultLayout: defaultLayout, onLayoutChanged: save, children: children }));
+    return (_jsx(Group, { id: id, elementRef: ref, orientation: stacked ? 'vertical' : 'horizontal', className: "h-full w-full", style: style, defaultLayout: defaultLayout, 
+        // onLayoutChange, not onLayoutChanged: hosts resolve the peer from ^4.3.3, which lacks it
+        onLayoutChange: save, children: children }));
 };
 /** Panes narrower than this are unreadable terminals: stack them instead */
 /** Narrowest pane that shows its header, chat and composer uncut: panes side by side stack below it, the split divider stops at it */
