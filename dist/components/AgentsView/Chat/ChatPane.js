@@ -15,6 +15,7 @@ import { ChatComposer } from './ChatComposer';
 import { ChatIdContext, ChatItemView, ChatRepliesContext, ChatTagsContext, } from './ChatMessages';
 import { DRAFT_THREAD, QuoteChip, ThreadLog, ThreadTabs, sortThreadTabs, ThreadList, ThreadsFailed, useThreadLayout, isThreadKey, threadTabState, useChatThreads, } from './ChatThreads';
 import { answerText, entryKey, heldByThread, noAnswerSince, threadTarget, visibleThreads, visibleThreadTabs, itemTime, parseQuote, quoteHeader, stripTag, queuedCommands, routeThreads, threadCommand, threadTitle, } from '../../../utils/chatThreads';
+import { keepPaneMemory, paneMemoryOf } from './paneMemory';
 import { useFollowLog } from '../../../hooks/useFollowLog';
 import { ChatActivity } from './ChatActivity';
 import { ChatStatusLine } from './ChatStatusLine';
@@ -144,14 +145,16 @@ const NewMessages = ({ onClick }) => {
  */
 export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focused, submitKey, showSteps, onToggleSteps, threadTabs = false, planInChat = false, backgroundInChat = false, onFocus, onClose, onMaximize, onShowTerminal, headerProps, hostActions, contextTokens, handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens, paneView = null, onClosePaneView, rowActions, revealSeq = 0, renderStatus, meta, }) => {
     const [state, dispatch] = useReducer(reducer, initialChatState);
+    // drafts and open tab of this pane's previous UI view (Terminal view, split change): taken once
+    const [kept] = useState(() => paneMemoryOf(pane.id));
     const { chat, uploads } = useTransport();
     const labels = useLabels();
     const t = labels.terminal;
     const [chatId, setChatId] = useState(null);
     // Bumped when the server forgot the view (restart, orphan timeout): opens it again
     const [generation, setGeneration] = useState(0);
-    const [text, setText] = useState('');
-    const [images, setImages] = useState([]);
+    const [text, setText] = useState(kept?.text ?? '');
+    const [images, setImages] = useState(kept?.images ?? []);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState(null);
     // The transcript view could not open (e.g. a peer's relay): reason and a retry, this pane only
@@ -285,7 +288,7 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     const shown = useMemo(() => promptsOnly
         ? routed.main.filter((item) => item.kind === 'user' && !agentMessage(item.text))
         : routed.main, [routed, promptsOnly]);
-    const [quote, setQuote] = useState(null);
+    const [quote, setQuote] = useState(kept?.quote ?? null);
     const starts = useMemo(() => initialPrompts(state.messages), [state.messages]);
     const [startsOpen, setStartsOpen] = useState(false);
     // Jump to a prompt; letting go of the bottom keeps late layout from pulling the list back down
@@ -421,7 +424,7 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         }
     };
     // The open tab: null = the main chat, a thread id, or DRAFT_THREAD (a thread without a task)
-    const [activeTab, setActiveTab] = useState(null);
+    const [activeTab, setActiveTab] = useState(kept?.activeTab ?? null);
     const rowRef = useRef(null);
     const [rowWidth, setRowWidth] = useState(0);
     useEffect(() => {
@@ -464,7 +467,7 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         !!renderStatus?.({ project: firstTask.project, task: firstTask.task }, closeStatus);
     const paneRef = useRef(null);
     // The composer is one, the drafts many: each target keeps its unsent text
-    const drafts = useRef(new Map());
+    const drafts = useRef(new Map(kept?.drafts));
     // what is on screen right now: a tab change that waits for a request (open a thread from an
     // answer, send) must save and restore the draft as it is then, not as it was at the click
     // (`key`: the target of the draft, a merged thread under the one it went into)
@@ -525,6 +528,12 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         ? threadTarget(activeTab, threadList, threads.overrides)
         : activeTab;
     latest.current = { activeTab, key: draftKeyOf(activeTab), text, images, quote };
+    // Kept on every change, not at unmount: a split change mounts the pane's next UI view before
+    // this one unmounts, and the next one starts from it (an empty draft clears it: a sent one never
+    // comes back). Thread drafts change only together with the tab, text or attachments.
+    useEffect(() => {
+        keepPaneMemory(pane.id, { activeTab, text, images, quote, drafts: new Map(drafts.current) });
+    }, [pane.id, activeTab, text, images, quote]);
     const openThread = threads.threads.find((x) => x.id === openId) ?? null;
     const openFromAnswer = async (answer) => {
         try {
