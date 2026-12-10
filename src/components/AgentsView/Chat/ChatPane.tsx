@@ -93,6 +93,7 @@ import {
   useThreadLayout,
   isThreadKey,
   threadTabState,
+  seenMark,
   useChatThreads,
 } from './ChatThreads';
 import {
@@ -1073,9 +1074,9 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const { update: updateThread } = threads;
   useEffect(() => {
     if (!openThread || !active) return;
-    const latest = Math.max(0, ...threadItems.map((i) => itemTime(i) ?? 0));
-    if (latest > openThread.readAt)
-      void updateThread(openThread.id, { readAt: latest }).catch(() => {});
+    const mark = seenMark(openThread, Math.max(0, ...threadItems.map((i) => itemTime(i) ?? 0)));
+    if (mark > openThread.readAt)
+      void updateThread(openThread.id, { readAt: mark }).catch(() => {});
   }, [openThread, threadItems, active, updateThread]);
   // The open thread's messages may lie before the loaded tail: load pages back to its start
   const earliest = useMemo(() => {
