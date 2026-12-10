@@ -118,10 +118,10 @@ export function useFollowLog(listRef, contentRef, mount, memory) {
     const corrected = useRef(null);
     // the newest row (key and text length) at the last look: new content changes it, a reflow does not
     const tail = useRef('');
-    const look = (el) => {
+    const look = useCallback((el) => {
         last.current = { top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight };
         tail.current = tailOf(contentRef.current);
-    };
+    }, [contentRef]);
     const record = useCallback((el) => {
         look(el);
         corrected.current = null;
@@ -148,7 +148,7 @@ export function useFollowLog(listRef, contentRef, mount, memory) {
                 return;
             }
         }
-    }, [contentRef]);
+    }, [contentRef, look]);
     /** The reader's move since it started took them out of the zone: let go of the end */
     const judge = useCallback((el) => {
         const m = moving.current;
@@ -264,7 +264,7 @@ export function useFollowLog(listRef, contentRef, mount, memory) {
                 return look(el);
         }
         record(el);
-    }, [listRef, contentRef, record, judge, shown, refind]);
+    }, [listRef, contentRef, record, judge, shown, refind, look]);
     const onScroll = useCallback(() => {
         const el = listRef.current;
         if (!el)
@@ -322,7 +322,7 @@ export function useFollowLog(listRef, contentRef, mount, memory) {
             look(el);
         else
             record(el);
-    }, [listRef, record, judge, shown, keep]);
+    }, [listRef, record, judge, shown, keep, look]);
     // the wheel comes before the scroll it starts: until it lands the log is not pinned, and only
     // leaving the zone (from where the wheel started) lets go of the end
     const onWheel = useCallback((e) => {
