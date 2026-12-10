@@ -1,8 +1,9 @@
 import { jsx as _jsx, Fragment as _Fragment, jsxs as _jsxs } from "react/jsx-runtime";
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, } from 'react';
 import { createPortal } from 'react-dom';
 import { tabSessionLabel } from '../../utils/sessionCopies';
 import { Group, Panel, Separator } from 'react-resizable-panels';
+import { readSplitSizes, writeSplitSizes } from '../../utils/splitSizes';
 import { X, Columns2, Rows2, LayoutGrid, Bot, Maximize2, SquareTerminal, ChevronDown, Eye, EyeOff, } from 'lucide-react';
 import { usePopover } from './PullRequestsPanel';
 import { registerPaneBrowser } from '../../utils/links';
@@ -22,6 +23,23 @@ const ZONE_HIGHLIGHT = {
     right: 'inset-y-0 right-0 w-1/2',
     top: 'inset-x-0 top-0 h-1/2',
     bottom: 'inset-x-0 bottom-0 h-1/2',
+};
+/**
+ * A split of panes whose sizes outlive remounts and reloads (utils/splitSizes). Only a laid-out
+ * group saves: a hidden one (another route) would report the sizes of a zero-width box.
+ */
+const SplitGroup = ({ id, panelIds, stacked, style, children }) => {
+    const ref = useRef(null);
+    const panels = panelIds.join('|');
+    // read once per group and panel set: a stored layout only seeds the mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `panels` stands for panelIds
+    const defaultLayout = useMemo(() => readSplitSizes(id, panelIds), [id, panels]);
+    const save = useCallback((layout) => {
+        const el = ref.current;
+        if (el && el.offsetWidth > 0 && el.offsetHeight > 0)
+            writeSplitSizes(id, layout);
+    }, [id]);
+    return (_jsx(Group, { id: id, elementRef: ref, orientation: stacked ? 'vertical' : 'horizontal', className: "h-full w-full", style: style, defaultLayout: defaultLayout, onLayoutChange: save, children: children }));
 };
 /** Panes narrower than this are unreadable terminals: stack them instead */
 /** Narrowest pane that shows its header, chat and composer uncut: panes side by side stack below it, the split divider stops at it */
@@ -165,7 +183,9 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
         const el = bodyRef.current;
         if (!el)
             return;
-        const observer = new ResizeObserver(() => setBodyWidth(el.clientWidth));
+        // A hidden workspace (another route, `display: none`) measures 0: it keeps its last width,
+        // else every split would stack and its panes remount with their drafts, scroll and sizes
+        const observer = new ResizeObserver(() => el.clientWidth > 0 && setBodyWidth(el.clientWidth));
         observer.observe(el);
         return () => observer.disconnect();
     }, [noTabs]);
@@ -331,10 +351,11 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
         }
         // The stored tree stays; only the rendering stacks panes that would be too narrow
         const stacked = node.dir === 'column' || width / node.children.length < MIN_PANE_PX;
-        const group = (_jsx(Group, { orientation: stacked ? 'vertical' : 'horizontal', className: "h-full w-full", 
-            // stacked panes keep their minimum height; a window too short for all scrolls
-            style: stacked ? { minHeight: node.children.length * (MIN_PANE_HEIGHT_PX + 4) } : undefined, children: node.children.map((child, index) => (_jsxs(React.Fragment, { children: [index > 0 && (_jsx(Separator, { className: `${stacked ? 'h-1 cursor-row-resize' : 'w-1 cursor-col-resize'} bg-gray-800 hover:bg-blue-500/50 transition-colors` })), _jsx(Panel, { id: `agent-pane-${resolved.tab.id}-${child.id}`, minSize: stacked ? MIN_PANE_HEIGHT_PX : MIN_PANE_PX, className: "min-h-0 min-w-0", children: renderNode(resolved, child, visible, stacked ? width : width / node.children.length) })] }, child.id))) }));
-        return stacked ? _jsx("div", { className: "h-full w-full overflow-y-auto", children: group }) : group;
+        const panelId = (child) => `agent-pane-${resolved.tab.id}-${child.id}`;
+        // One element type whether stacked or not: a different wrapper would remount every pane
+        return (_jsx("div", { className: `h-full w-full ${stacked ? 'overflow-y-auto' : ''}`, children: _jsx(SplitGroup, { id: `agent-split-${resolved.tab.id}-${node.id}-${stacked ? 'v' : 'h'}`, panelIds: node.children.map(panelId), stacked: stacked, 
+                // stacked panes keep their minimum height; a window too short for all scrolls
+                style: stacked ? { minHeight: node.children.length * (MIN_PANE_HEIGHT_PX + 4) } : undefined, children: node.children.map((child, index) => (_jsxs(React.Fragment, { children: [index > 0 && (_jsx(Separator, { className: `${stacked ? 'h-1 cursor-row-resize' : 'w-1 cursor-col-resize'} bg-gray-800 hover:bg-blue-500/50 transition-colors` })), _jsx(Panel, { id: panelId(child), minSize: stacked ? MIN_PANE_HEIGHT_PX : MIN_PANE_PX, className: "min-h-0 min-w-0", children: renderNode(resolved, child, visible, stacked ? width : width / node.children.length) })] }, child.id))) }) }));
     };
     const renderPanes = (resolved, visible) => 'pane' in resolved.root ? (renderNode(resolved, resolved.root, visible, bodyWidth)) : (_jsx("div", { className: "h-full p-1", children: renderNode(resolved, resolved.root, visible, bodyWidth) }));
     const dropOnTab = (targetId, position) => {
