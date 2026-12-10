@@ -193,7 +193,8 @@ const SplitGroup: React.FC<{
       className="h-full w-full"
       style={style}
       defaultLayout={defaultLayout}
-      onLayoutChanged={save}
+      // onLayoutChange, not onLayoutChanged: hosts resolve the peer from ^4.3.3, which lacks it
+      onLayoutChange={save}
     >
       {children}
     </Group>
