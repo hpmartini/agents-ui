@@ -54,8 +54,74 @@ export interface ChatThread {
   } | null;
   /** The host named the thread itself (the user did not): it names it again after a rename */
   autoName?: boolean;
-  /** The user made it (the composer's create): it stays in the strip before its first prompt */
-  createdBy?: 'user';
+  /**
+   * The user made it (the composer's create): it stays in the strip before its first prompt;
+   * `topic`: the host's topic layer opened it for a topic
+   */
+  createdBy?: 'user' | 'topic';
+  /** Topic id: the same string is the Postfach `--thema` and the handoff file name */
+  slug?: string;
+  /** Postfach messages sent with this topic (`--thema <slug>`), oldest first */
+  mail?: ChatThreadMail[];
+  /** Path of the topic's handoff file when it exists */
+  handoff?: string | null;
+}
+
+/** A Postfach message of a topic thread */
+export interface ChatThreadMail {
+  id: number;
+  /** ISO time */
+  ts: string;
+  from: string;
+  type: string;
+  text: string;
+}
+
+/**
+ * Where a message stands in the host's topic layer: `pending` (the model judges it), `auto`
+ * (moved without a click), `suggested`, `kept`, `unassigned` (the model failed: it stayed),
+ * `fixed` (the user's word)
+ */
+export type ChatTopicStatus = 'pending' | 'auto' | 'suggested' | 'kept' | 'unassigned' | 'fixed';
+
+/** Where a suggestion points: an existing thread or a new topic */
+export type ChatTopicTarget = { thread: string } | { newTopic: { slug: string; name: string } };
+
+export interface ChatTopicEntry {
+  status: ChatTopicStatus;
+  /** Thread id or 'main' */
+  thread: string;
+  confidence?: number;
+  suggest?: ChatTopicTarget;
+}
+
+/** A split (messages of `thread` belong elsewhere) or a merge (`thread` into `into`) */
+export type ChatTopicSuggestion =
+  | {
+      id: string;
+      kind: 'split';
+      thread: string;
+      keys: string[];
+      to: ChatTopicTarget;
+      confidence: number;
+    }
+  | { id: string; kind: 'merge'; thread: string; into: string; confidence: number };
+
+/** The host's topic layer (Orkumo: `topics` of `/api/orchestrator/threads`) */
+export interface ChatTopics {
+  /** By entry key (`entryKey`) */
+  entries: Record<string, ChatTopicEntry>;
+  suggestions: ChatTopicSuggestion[];
+  /** The last step one click takes back (after it: the step before); null: none */
+  lastOp?: ChatTopicStep | null;
+}
+
+/** A topic step the user took (assign, split, merge): what one click takes back */
+export interface ChatTopicStep {
+  id: string;
+  kind: 'assign' | 'split' | 'merge';
+  /** Thread id or 'main' */
+  to: string;
 }
 
 /** The orchestrator's tidy-up layer over the transcript (`orkumo thread move/merge`) */

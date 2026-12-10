@@ -1,7 +1,7 @@
 import React from 'react';
-import type { ChatThreadList, ChatThreadTask } from '../../../transport';
+import type { ChatThreadList, ChatThreadTask, ChatTopicResult } from '../../../transport';
 import type { ChatItem } from '../../../utils/chatEvents';
-import { type ChatThread, type ChatThreadMarker, type ThreadNeed } from '../../../utils/chatThreads';
+import { type ChatThread, type ChatThreadMarker, type ChatTopicStep, type ThreadNeed } from '../../../utils/chatThreads';
 import { type ChatQuote } from './ChatMessages';
 export type ThreadsStatus = 'loading' | 'ready' | 'error';
 /** Threads of the pane's session from the host; `orchestrator` null: no threads for it */
@@ -45,6 +45,11 @@ export declare function useChatThreads(session: string | null | undefined, activ
             };
         }) => Promise<ChatThread>;
         undoTidy?: (session: string) => Promise<ChatThreadList>;
+        assignTopic?: (session: string, key: string, to: string | {
+            name: string;
+        }) => Promise<ChatTopicResult>;
+        topicSuggestion?: (session: string, id: string, action: "apply" | "dismiss") => Promise<ChatTopicResult>;
+        undoTopicStep?: (session: string, id: string) => Promise<ChatTopicResult>;
     } | undefined>["createThread"]>[1]) => Promise<ChatThread>;
     update: (id: string, patch: Parameters<NonNullable<{
         fetchThreads: (session: string) => Promise<ChatThreadList>;
@@ -74,7 +79,22 @@ export declare function useChatThreads(session: string | null | undefined, activ
             };
         }) => Promise<ChatThread>;
         undoTidy?: (session: string) => Promise<ChatThreadList>;
+        assignTopic?: (session: string, key: string, to: string | {
+            name: string;
+        }) => Promise<ChatTopicResult>;
+        topicSuggestion?: (session: string, id: string, action: "apply" | "dismiss") => Promise<ChatTopicResult>;
+        undoTopicStep?: (session: string, id: string) => Promise<ChatTopicResult>;
     } | undefined>["updateThread"]>[2]) => Promise<void>;
+    /** The host's topic layer; undefined: no topics (no chips, no suggestions) */
+    topics: import("../../..").ChatTopics | undefined;
+    assignTopic: ((key: string, to: string | {
+        name: string;
+    }) => Promise<void>) | undefined;
+    answerSuggestion: ((id: string, action: "apply" | "dismiss") => Promise<void>) | undefined;
+    /** The host's last topic step (until undone, replaced or closed) */
+    step: ChatTopicStep | null;
+    clearStep: () => void;
+    undoStep: ((id: string) => Promise<void>) | undefined;
 };
 type ThreadNameParts = ChatThread['name'];
 /**

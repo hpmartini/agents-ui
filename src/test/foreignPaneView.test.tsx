@@ -247,3 +247,22 @@ describe('UI view of panes on another instance than the picker (#220, cluster mo
     expect(agentImageUrl).toHaveBeenCalledWith('/d/agent-images/x.png', 'chat-s2');
   });
 });
+
+// A switch to the terminal view and back must find the UI view as it was: same element (no
+// remount), its draft, and still one transcript view (no second stream)
+describe('terminal view and back keeps the UI view', () => {
+  it('keeps the UI view mounted under the terminal: draft, element and one transcript stream', async () => {
+    const open = vi.fn<(id: string) => Promise<never>>(() => new Promise(() => {}));
+    render(open);
+    const before = chatPane('s2');
+    const box = within(before).getByRole('textbox', { hidden: true });
+    fireEvent.change(box, { target: { value: 'half a thought' } });
+    fireEvent.click(within(before).getByRole('button', { name: 'Terminal view', hidden: true }));
+    await waitFor(() => expect(chatPane('s2').closest('[aria-hidden="true"]')).not.toBeNull());
+    fireEvent.click(within(pane('s2')).getByRole('button', { name: 'UI view', hidden: true }));
+    await waitFor(() => expect(chatPane('s2').closest('[aria-hidden="true"]')).toBeNull());
+    expect(within(chatPane('s2')).getByRole('textbox', { hidden: true })).toBe(box);
+    expect((box as HTMLTextAreaElement).value).toBe('half a thought');
+    expect(open.mock.calls.filter(([id]) => id === 's2')).toHaveLength(1);
+  });
+});

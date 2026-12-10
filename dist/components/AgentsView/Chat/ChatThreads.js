@@ -9,6 +9,7 @@ import { relativeTime } from '../../../utils/chatHistory';
 import { clampMenuPosition } from '../../../utils/menuPosition';
 import { isMac } from '../../../utils/platform';
 import { ChatItemView, ChatTagsContext, UserMessage } from './ChatMessages';
+import { TopicChip } from './ChatTopics';
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-blue-400';
 const smallBtn = `inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-gray-400 hover:bg-gray-800 hover:text-white ${focusRing}`;
 // Threads made elsewhere (Instruct on a status card) and report changes show up within this
@@ -94,6 +95,28 @@ export function useChatThreads(session, active = false) {
         if (current.current === session)
             keep(l);
     }, [undoApi, session, keep]);
+    // topic steps: the list after the step replaces ours; the host's last step is what "Undo"
+    // takes back (after a reload too); closing the note hides only that step
+    const [hiddenStep, setHiddenStep] = useState(null);
+    useEffect(() => setHiddenStep(null), [session]);
+    const lastOp = list?.topics?.lastOp ?? null;
+    const step = lastOp && lastOp.id !== hiddenStep ? lastOp : null;
+    const clearStep = useCallback(() => setHiddenStep(lastOp?.id ?? null), [lastOp]);
+    const assignApi = api?.assignTopic;
+    const suggestionApi = api?.topicSuggestion;
+    const undoStepApi = api?.undoTopicStep;
+    const topicStep = useCallback(async (run) => {
+        if (!session)
+            return;
+        const r = await run(session);
+        if (current.current !== session)
+            return;
+        const { op: _op, ...l } = r;
+        keep(l);
+    }, [session, keep]);
+    const assignTopic = useCallback((key, to) => topicStep((s) => assignApi(s, key, to)), [assignApi, topicStep]);
+    const answerSuggestion = useCallback((id, action) => topicStep((s) => suggestionApi(s, id, action)), [suggestionApi, topicStep]);
+    const undoStep = useCallback((id) => topicStep((s) => undoStepApi(s, id)), [undoStepApi, topicStep]);
     // only a known orchestrator chat gets the tabs: other panes never flash them while loading
     const enabled = !!list?.orchestrator;
     return {
@@ -110,6 +133,14 @@ export function useChatThreads(session, active = false) {
         reload: load,
         create,
         update,
+        /** The host's topic layer; undefined: no topics (no chips, no suggestions) */
+        topics: assignApi && list?.topics ? list.topics : undefined,
+        assignTopic: assignApi ? assignTopic : undefined,
+        answerSuggestion: suggestionApi ? answerSuggestion : undefined,
+        /** The host's last topic step (until undone, replaced or closed) */
+        step,
+        clearStep,
+        undoStep: undoStepApi ? undoStep : undefined,
     };
 }
 const threadName = (t) => threadTitle(t.name);
@@ -781,6 +812,6 @@ export const ThreadLog = ({ items, threads, byThread, onOpenThread, showSteps, h
                 }
                 return (
                 // content-visibility keeps long chats (hundreds of messages) cheap to scroll
-                _jsxs("div", { "data-chat-key": item.key, className: "[content-visibility:auto] [contain-intrinsic-size:auto_60px]", children: [item !== duplicate && (_jsx(ChatItemView, { item: item, showSteps: showSteps, live: live?.(item) ?? false, harness: harness, model: model })), noAnswerAt !== null && item.kind === 'user' && item === noAnswerItem && (_jsx(NoAnswerNote, { at: noAnswerAt }))] }, item.key));
+                _jsxs("div", { "data-chat-key": item.key, className: "[content-visibility:auto] [contain-intrinsic-size:auto_60px]", children: [item !== duplicate && (_jsx(ChatItemView, { item: item, showSteps: showSteps, live: live?.(item) ?? false, harness: harness, model: model })), item.kind === 'user' && _jsx(TopicChip, { itemKey: item.key }), noAnswerAt !== null && item.kind === 'user' && item === noAnswerItem && (_jsx(NoAnswerNote, { at: noAnswerAt }))] }, item.key));
             }), held?.map((message) => (_jsx(HeldMessage, { id: message.id, text: message.text }, message.id)))] }));
 };
