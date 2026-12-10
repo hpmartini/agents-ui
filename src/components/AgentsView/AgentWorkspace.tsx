@@ -173,15 +173,17 @@ const SplitGroup: React.FC<{
 }> = ({ id, panelIds, stacked, style, children }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const panels = panelIds.join('|');
-  // read once per group and panel set: a stored layout only seeds the mount
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `panels` stands for panelIds
-  const defaultLayout = useMemo(() => readSplitSizes(id, panelIds), [id, panels]);
+  // stored per group and panel set: a third pane split in and closed again leaves the sizes of
+  // the two-pane split as they were. Read once per key: a stored layout only seeds the mount
+  const key = `${id}:${panels}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for id and panelIds
+  const defaultLayout = useMemo(() => readSplitSizes(key, panelIds), [key]);
   const save = useCallback(
     (layout: Layout) => {
       const el = ref.current;
-      if (el && el.offsetWidth > 0 && el.offsetHeight > 0) writeSplitSizes(id, layout);
+      if (el && el.offsetWidth > 0 && el.offsetHeight > 0) writeSplitSizes(key, layout);
     },
-    [id]
+    [key]
   );
   return (
     <Group
