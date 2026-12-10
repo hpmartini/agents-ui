@@ -481,7 +481,7 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
       type="button"
       onClick={toggle}
       aria-expanded={isOpen}
-      className="flex h-8 w-full shrink-0 items-center gap-1.5 pl-2 pr-3 text-xs text-gray-300 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-400"
+      className="sticky top-0 z-10 flex h-8 w-full shrink-0 items-center gap-1.5 bg-gray-900 pl-2 pr-3 text-xs text-gray-300 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-400"
     >
       <ChevronRight
         size={13}
