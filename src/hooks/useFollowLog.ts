@@ -222,7 +222,8 @@ export function useFollowLog(
         offset: p.rowDy,
         text: at && { node: at.node, index: at.index, dy: p.dy },
       };
-      last.current = { ...last.current, top: el.scrollTop };
+      // the rows the remount rendered are no new content: measured from here on
+      last.current = { ...last.current, top: el.scrollTop, height: el.scrollHeight };
     }
     const prev = last.current;
     judge(el);
@@ -277,7 +278,8 @@ export function useFollowLog(
         }
       }
       // grown by more than what went in above the reader: new content below
-      if (el.scrollHeight - prev.height > shift + 1) setUnseen(true);
+      // (the jump back to a remounted log's place is no growth)
+      if (!p && el.scrollHeight - prev.height > shift + 1) setUnseen(true);
       // the reader's character stays the anchor: rows just scrolled in (content-visibility) have
       // no layout yet, a new measure now would anchor a row that moves at the next frame
       if (now?.row.isConnected) return look(el);
