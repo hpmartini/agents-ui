@@ -32,14 +32,16 @@ const ZONE_HIGHLIGHT = {
 const SplitGroup = ({ id, panelIds, stacked, style, children }) => {
     const ref = useRef(null);
     const panels = panelIds.join('|');
-    // read once per group and panel set: a stored layout only seeds the mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `panels` stands for panelIds
-    const defaultLayout = useMemo(() => readSplitSizes(id, panelIds), [id, panels]);
+    // stored per group and panel set: a third pane split in and closed again leaves the sizes of
+    // the two-pane split as they were. Read once per key: a stored layout only seeds the mount
+    const key = `${id}:${panels}`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for id and panelIds
+    const defaultLayout = useMemo(() => readSplitSizes(key, panelIds), [key]);
     const save = useCallback((layout) => {
         const el = ref.current;
         if (el && el.offsetWidth > 0 && el.offsetHeight > 0)
-            writeSplitSizes(id, layout);
-    }, [id]);
+            writeSplitSizes(key, layout);
+    }, [key]);
     return (_jsx(Group, { id: id, elementRef: ref, orientation: stacked ? 'vertical' : 'horizontal', className: "h-full w-full", style: style, defaultLayout: defaultLayout, onLayoutChanged: save, children: children }));
 };
 /** Panes narrower than this are unreadable terminals: stack them instead */
