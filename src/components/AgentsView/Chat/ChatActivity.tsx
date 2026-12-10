@@ -209,6 +209,11 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
     document.getElementById(focusId.current)?.focus();
     focusId.current = null;
   }, [openKey]);
+  // In the narrow side panel a card opens below its rows, often past the panel's fold
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (side && openKey) cardRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [side, openKey]);
 
   // A finished pill waits in the row until the next turn starts, then files itself away
   const finished = (p: ChatPill) => p.status === 'done' || p.status === 'failed';
@@ -339,6 +344,7 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
   const card = open && (
     <div
       key="card"
+      ref={cardRef}
       role="region"
       aria-labelledby={pillDomId(open)}
       className="max-w-[60ch] rounded-md border border-gray-700 bg-gray-900/90 p-2"

@@ -1,7 +1,7 @@
 // Plan, shells and sub-agents in the pane's side panel (Orkumo "sidepanel-plan-shells"): by default
 // beside the chat, per setting back in the conversation; a pane without room keeps them inline
 import React from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderWithAgents, testTransport } from './agents';
 import { ChatPane } from '../components/AgentsView/Chat/ChatPane';
@@ -224,5 +224,25 @@ describe('side panel: plan, shells and sub-agents', () => {
     fireEvent.click(row);
     const card = within(side()!).getByRole('region', { name: /Watch the build/ });
     expect(within(card).getByText('npm run watch')).toBeInTheDocument();
+  });
+
+  it('an opened card below the fold of the panel scrolls into view', async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    // jsdom has no layout: the stub records the call the panel makes
+    Element.prototype.scrollIntoView = scroll;
+    onTestFinished(() => {
+      Element.prototype.scrollIntoView = original;
+    });
+    await mount({ orchestrator: true });
+    const row = await waitFor(() => {
+      const el = side()?.querySelector<HTMLElement>('[data-background] [data-pill="shell"]');
+      if (!el) throw new Error('no row');
+      return el;
+    });
+    fireEvent.click(row);
+    const card = within(side()!).getByRole('region', { name: /Watch the build/ });
+    expect(scroll.mock.contexts).toContain(card);
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
   });
 });
