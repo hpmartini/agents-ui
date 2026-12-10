@@ -16,7 +16,7 @@ import { ChatTopicsContext, TopicMail, TopicStepNote, TopicSuggestions, } from '
 import { ChatIdContext, ChatItemView, ChatRepliesContext, ChatTagsContext, } from './ChatMessages';
 import { DRAFT_THREAD, QuoteChip, ThreadLog, ThreadTabs, sortThreadTabs, ThreadList, ThreadsFailed, useThreadLayout, isThreadKey, threadTabState, seenMark, useChatThreads, } from './ChatThreads';
 import { answerText, entryKey, heldByThread, noAnswerSince, threadTarget, visibleThreads, visibleThreadTabs, itemTime, parseQuote, quoteHeader, stripTag, queuedCommands, routeThreads, threadCommand, threadTitle, } from '../../../utils/chatThreads';
-import { keepPaneMemory, paneMemoryOf } from './paneMemory';
+import { keepPaneMemory, keepPanePlace, paneMemoryOf, panePlaceOf } from './paneMemory';
 import { useFollowLog } from '../../../hooks/useFollowLog';
 import { ChatActivity } from './ChatActivity';
 import { ChatStatusLine } from './ChatStatusLine';
@@ -162,7 +162,10 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     const [openError, setOpenError] = useState(null);
     const listRef = useRef(null);
     const contentRef = useRef(null);
-    const mainLog = useFollowLog(listRef, contentRef);
+    const mainLog = useFollowLog(listRef, contentRef, undefined, {
+        initial: panePlaceOf(pane.id, 'main'),
+        save: (place) => keepPanePlace(pane.id, 'main', place),
+    });
     const inputRef = useRef(null);
     const connected = usePaneConnected(pane.id);
     const harness = sessionHarness(pane);
@@ -774,7 +777,10 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     const threadListRef = useRef(null);
     const threadContentRef = useRef(null);
     // another thread, a reopened panel or back from the Status view (a new log element) starts at its end
-    const threadLog = useFollowLog(threadListRef, threadContentRef, `${openId}:${!statusView}`);
+    const threadLog = useFollowLog(threadListRef, threadContentRef, `${openId}:${!statusView}`, {
+        initial: panePlaceOf(pane.id, `thread:${openId}`),
+        save: (place) => keepPanePlace(pane.id, `thread:${openId}`, place),
+    });
     useLayoutEffect(threadLog.keep, [threadItems, showSteps, threadLog.keep]);
     useEffect(() => {
         if (quote)

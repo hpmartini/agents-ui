@@ -8,6 +8,69 @@ const WHEEL_MS = 250;
 /** A reconnect's history replays within this; the reader's place waits for it no longer */
 const REPLAY_MS = 5000;
 const SCROLL_KEYS = new Set(['PageUp', 'ArrowUp', 'Home', ' ']);
+/** The top of one character on screen, null when it has no box (empty, hidden) */
+function charTop(node, index) {
+    const range = node.ownerDocument.createRange();
+    const at = Math.min(index, Math.max(0, node.length - 1));
+    range.setStart(node, at);
+    range.setEnd(node, Math.min(at + 1, node.length));
+    const box = range.getBoundingClientRect();
+    return box.height ? box.top : null;
+}
+/** The text position under a point (Chromium / WebKit, Firefox), null when the browser has none */
+function caretAt(doc, x, y) {
+    const d = doc;
+    if (d.caretRangeFromPoint) {
+        const r = d.caretRangeFromPoint(x, y);
+        return r ? { node: r.startContainer, index: r.startOffset } : null;
+    }
+    const p = d.caretPositionFromPoint?.(x, y);
+    return p ? { node: p.offsetNode, index: p.offset } : null;
+}
+/**
+ * The character the reader sees first in `row` (the log's top at `top`): a new width rewraps a
+ * long message, so only a character, not the message's top, keeps the reader's line
+ */
+function textAnchor(row, top, bottom) {
+    const box = row.getBoundingClientRect();
+    const end = Math.min(bottom, box.bottom, top + 80);
+    for (let y = Math.max(top, box.top) + 2; y < end; y += 4)
+        for (const x of [box.left + 24, (box.left + box.right) / 2]) {
+            const hit = caretAt(row.ownerDocument, x, y);
+            if (!hit || hit.node.nodeType !== Node.TEXT_NODE || !row.contains(hit.node))
+                continue;
+            const node = hit.node;
+            const at = charTop(node, hit.index);
+            if (at !== null)
+                return { node, index: hit.index, dy: at - top };
+        }
+    return null;
+}
+const texts = (row) => row.ownerDocument.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+/** The offset of a character in the whole text of its row */
+function charOffset(row, node, index) {
+    const walk = texts(row);
+    let sum = 0;
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (n === node)
+            return sum + index;
+        sum += n.length;
+    }
+    return sum;
+}
+/** The text node and index of a row's character offset, null when the row has no text */
+function charAt(row, offset) {
+    const walk = texts(row);
+    let lastNode = null;
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const t = n;
+        if (offset < t.length)
+            return { node: t, index: offset };
+        offset -= t.length;
+        lastNode = t;
+    }
+    return lastNode && { node: lastNode, index: Math.max(0, lastNode.length - 1) };
+}
 /**
  * Scroll of a chat log (main and thread): at its end (≤ FOLLOW_PX) it follows new content;
  * scrolled up, the first visible row stays where the reader left it through new messages,
@@ -18,8 +81,9 @@ const SCROLL_KEYS = new Set(['PageUp', 'ArrowUp', 'Home', ' ']);
  * `keep` must run after every content change (layout effect); size changes are observed here.
  * `mount` changes when a new log element mounts: it starts at its end. A hidden log (another tab)
  * comes back where it was; `replay` before a reset whose history comes again keeps the place too.
+ * `memory`: a log remounted with a change of the split tree starts at the place its last element had.
  */
-export function useFollowLog(listRef, contentRef, mount) {
+export function useFollowLog(listRef, contentRef, mount, memory) {
     const follow = useRef(true);
     // geometry at the last look, and the row the reader sees first with its offset from the top
     const last = useRef({ top: 0, height: 0, client: 0 });
@@ -40,17 +104,39 @@ export function useFollowLog(listRef, contentRef, mount) {
     const replaying = useRef(false);
     const replayAt = useRef(0);
     const readerSinceReplay = () => reader.current > replayAt.current;
-    const record = useCallback((el) => {
+    // the place of the previous element, until its row has rendered here (first mount only)
+    const [initial] = useState(() => memory?.initial ?? null);
+    const pending = useRef(initial);
+    const save = useRef(memory?.save);
+    save.current = memory?.save;
+    // the scrollTop of this hook's own last correction: its scroll event is no new place
+    const corrected = useRef(null);
+    const look = (el) => {
         last.current = { top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight };
+    };
+    const record = useCallback((el) => {
+        look(el);
+        corrected.current = null;
         anchor.current = null;
-        if (follow.current)
+        if (pending.current)
             return;
-        const top = el.getBoundingClientRect().top;
+        if (follow.current)
+            return save.current?.(null);
+        const { top, bottom } = el.getBoundingClientRect();
         const rows = contentRef.current?.children ?? [];
         for (const row of rows) {
             const box = row.getBoundingClientRect();
             if (box.bottom > top) {
-                anchor.current = { row, offset: box.top - top };
+                const text = textAnchor(row, top, bottom);
+                anchor.current = { row, offset: box.top - top, text };
+                const key = row.getAttribute('data-chat-key');
+                if (key && save.current)
+                    save.current({
+                        key,
+                        char: text ? charOffset(row, text.node, text.index) : 0,
+                        dy: text ? text.dy : box.top - top,
+                        rowDy: box.top - top,
+                    });
                 return;
             }
         }
@@ -90,6 +176,22 @@ export function useFollowLog(listRef, contentRef, mount) {
             return;
         }
         shown(el);
+        const p = pending.current;
+        if (p) {
+            // a remounted log: its rows are still coming, the place waits for its row
+            const row = contentRef.current?.querySelector(`[data-chat-key="${CSS.escape(p.key)}"]`);
+            if (!row)
+                return;
+            pending.current = null;
+            follow.current = false;
+            const at = charAt(row, p.char);
+            anchor.current = {
+                row,
+                offset: p.rowDy,
+                text: at && { node: at.node, index: at.index, dy: p.dy },
+            };
+            last.current = { ...last.current, top: el.scrollTop };
+        }
         const prev = last.current;
         judge(el);
         // the reader's scroll has not landed yet: never pinned meanwhile
@@ -130,24 +232,51 @@ export function useFollowLog(listRef, contentRef, mount) {
                 record(el);
             }
             let shift = 0;
-            if (anchor.current?.row.isConnected) {
-                const a = anchor.current;
-                shift = a.row.getBoundingClientRect().top - el.getBoundingClientRect().top - a.offset;
-                if (Math.abs(shift) >= 1)
+            const now = anchor.current;
+            if (now?.row.isConnected) {
+                const top = el.getBoundingClientRect().top;
+                // the reader's character where it still is, else the top of its message
+                const t = now.text;
+                const at = t?.node.isConnected ? charTop(t.node, t.index) : null;
+                shift =
+                    at !== null ? at - top - t.dy : now.row.getBoundingClientRect().top - top - now.offset;
+                if (Math.abs(shift) >= 1) {
                     el.scrollTop += shift;
+                    corrected.current = el.scrollTop;
+                }
             }
             // grown by more than what went in above the reader: new content below
             if (el.scrollHeight - prev.height > shift + 1)
                 setUnseen(true);
+            // the reader's character stays the anchor: rows just scrolled in (content-visibility) have
+            // no layout yet, a new measure now would anchor a row that moves at the next frame
+            if (now?.row.isConnected)
+                return look(el);
         }
         record(el);
-    }, [listRef, record, judge, shown, refind]);
+    }, [listRef, contentRef, record, judge, shown, refind]);
     const onScroll = useCallback(() => {
         const el = listRef.current;
         if (!el)
             return;
         if (!el.clientHeight) {
             hidden.current = true;
+            return;
+        }
+        if (pending.current) {
+            // the browser's scrolls while the rows come are no place; the reader's own ends the wait
+            if (!byReader())
+                return;
+            pending.current = null;
+        }
+        // the log was resized or rewrapped since the last look and the reader did not scroll: this is
+        // the scroll of the last correction, arriving after a further reflow. The place is corrected
+        // first; recording it as it is would anchor the reflowed, uncorrected top
+        const l = last.current;
+        if (!byReader() &&
+            !moving.current &&
+            (el.scrollHeight !== l.height || el.clientHeight !== l.client)) {
+            keep();
             return;
         }
         shown(el);
@@ -173,8 +302,17 @@ export function useFollowLog(listRef, contentRef, mount) {
         }
         if (byReader() && (!replaying.current || readerSinceReplay()))
             replaying.current = false;
-        record(el);
-    }, [listRef, record, judge, shown]);
+        // the scroll of this hook's own correction: the anchor stays
+        // (a wheel just before the resize does not make it the reader's: they never land on its pixel)
+        const own = !follow.current &&
+            anchor.current?.row.isConnected &&
+            corrected.current !== null &&
+            Math.abs(el.scrollTop - corrected.current) <= 1;
+        if (own)
+            look(el);
+        else
+            record(el);
+    }, [listRef, record, judge, shown, keep]);
     // the wheel comes before the scroll it starts: until it lands the log is not pinned, and only
     // leaving the zone (from where the wheel started) lets go of the end
     const onWheel = useCallback((e) => {
@@ -215,7 +353,17 @@ export function useFollowLog(listRef, contentRef, mount) {
         // the last look was at the old element: its scrollTop must not read as a scroll up
         last.current = { top: 0, height: 0, client: 0 };
         hidden.current = false;
-        toEnd();
+        if (!pending.current)
+            return toEnd();
+        follow.current = false;
+        // a row that never comes (an older page) holds the place no longer than this
+        const giveUp = setTimeout(() => {
+            if (!pending.current)
+                return;
+            pending.current = null;
+            toEnd();
+        }, REPLAY_MS);
+        return () => clearTimeout(giveUp);
     }, [mount, toEnd]);
     useEffect(() => () => {
         clearTimeout(wheelEnd.current);
