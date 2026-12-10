@@ -79,4 +79,20 @@ describe('useFollowLog: "New messages" only for new content', () => {
     act(() => result.current.keep());
     expect(result.current.unseen).toBe(true);
   });
+
+  it('a held (queued) message or a hint after the log rows does not hide new content', () => {
+    const l = log(20);
+    const held = document.createElement('div');
+    held.textContent = 'queued: next question';
+    l.content.appendChild(held);
+    const { result } = mounted(l, { key: 'r10' });
+    act(() => result.current.keep());
+    expect(result.current.unseen).toBe(false);
+    // a new message goes in before the held one
+    const row = document.createElement('div');
+    row.setAttribute('data-chat-key', 'r20');
+    l.content.insertBefore(row, held);
+    act(() => result.current.keep());
+    expect(result.current.unseen).toBe(true);
+  });
 });
