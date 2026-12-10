@@ -431,6 +431,9 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   // Links in a UI view (plain anchors) open a split next to their pane, like terminal links
   const paneIds = useRef<string[]>([]);
   paneIds.current = workspace.tabs.flatMap((t) => t.panes);
+  // panes whose UI view was shown (it stays mounted under the terminal view); a closed pane's goes
+  const chatShown = useRef(new Set<string>());
+  for (const id of chatShown.current) if (!paneIds.current.includes(id)) chatShown.current.delete(id);
   useEffect(() => {
     if (!onOpenLink) return;
     return registerPaneBrowser((paneId, url) => {
@@ -569,6 +572,10 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
       UI_VIEW_HARNESSES[sessionHarness(session)] &&
       !session.ptyArgs?.includes('--cloud');
     const chatView = viewable && views[session.id] === 'chat';
+    // once shown, the UI view stays mounted under the terminal view (hidden): its draft, open
+    // thread and scroll position are there again when the pane switches back
+    if (chatView) chatShown.current.add(session.id);
+    const chatMounted = viewable && chatShown.current.has(session.id);
     const active = session.id === tab.activeSessionId;
     const focused = visible && focusZone === 'terminal' && active;
     const dragHeader = multi
@@ -632,15 +639,15 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
             />
           </div>
         )}
-        {chatView && !custom && (
-          <div className="absolute inset-0">
+        {chatMounted && !custom && (
+          <div className={`absolute inset-0 ${chatView ? '' : 'hidden'}`} aria-hidden={!chatView}>
             <ChatPane
               pane={session}
               agent={row ?? session}
               sessionId={viewSessionId}
-              active={active}
-              visible={visible}
-              focused={focused}
+              active={active && chatView}
+              visible={visible && chatView}
+              focused={focused && chatView}
               submitKey={chatSubmitKey}
               showSteps={chatShowSteps}
               threadTabs={threadTabs}
