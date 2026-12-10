@@ -242,15 +242,13 @@ export function useFollowLog(listRef, contentRef, mount, memory) {
                 // them): that is the place to keep
                 record(el);
             }
-            let shift = 0;
             const now = anchor.current;
             if (now?.row.isConnected) {
                 const top = el.getBoundingClientRect().top;
                 // the reader's character where it still is, else the top of its message
                 const t = now.text;
                 const at = t?.node.isConnected ? charTop(t.node, t.index) : null;
-                shift =
-                    at !== null ? at - top - t.dy : now.row.getBoundingClientRect().top - top - now.offset;
+                const shift = at !== null ? at - top - t.dy : now.row.getBoundingClientRect().top - top - now.offset;
                 if (Math.abs(shift) >= 1) {
                     el.scrollTop += shift;
                     corrected.current = el.scrollTop;
