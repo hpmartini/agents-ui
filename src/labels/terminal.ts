@@ -93,6 +93,9 @@ export interface TerminalLabels {
   noOutputYet: string;
   updatedAt: (time: string) => string;
   plan: string;
+  /** Side panel section of the shells, monitors and sub-agents */
+  background: string;
+  backgroundRunning: (count: number) => string;
   planDone: string;
   planInProgress: string;
   planOpen: string;
@@ -484,6 +487,8 @@ export const terminalEn: TerminalLabels = {
   noOutputYet: '(no output yet)',
   updatedAt: (time) => `updated ${time}`,
   plan: 'Plan',
+  background: 'Background',
+  backgroundRunning: (count) => `${count} running`,
   planDone: 'done',
   planInProgress: 'in progress',
   planOpen: 'open',
@@ -885,6 +890,8 @@ export const terminalDe: TerminalLabels = {
   noOutputYet: '(noch keine Ausgabe)',
   updatedAt: (time) => `aktualisiert ${time}`,
   plan: 'Plan',
+  background: 'Hintergrund',
+  backgroundRunning: (count) => (count === 1 ? '1 läuft' : `${count} laufen`),
   planDone: 'erledigt',
   planInProgress: 'in Arbeit',
   planOpen: 'offen',

@@ -116,7 +116,7 @@ import { switchCommands } from '../../../utils/modelMatrix';
 import { splitImages } from '../../../utils/chatComposer';
 import { composerMaxHeight } from './composerMax';
 import { openAskSelects } from '../../../utils/ompAskForm';
-import { chatAgentState, endedIds } from '../../../utils/chatActivity';
+import { chatAgentState, chatPills, chatPlan, endedIds } from '../../../utils/chatActivity';
 import { extractNumberedChoices, screenPrompt } from '../../../utils/agentInput';
 import { dialogKeys, parseAgentDialog, type DialogAnswer } from '../../../utils/agentDialog';
 import { harnessLabel, sessionHarness, stateGlyph } from '../../../utils/agentSessions';
@@ -272,6 +272,10 @@ interface ChatPaneProps {
   onToggleSteps: () => void;
   /** Threads also as a tab row over the chat (setting); else only the list and its controls */
   threadTabs?: boolean;
+  /** The plan in the conversation (setting); else in the side panel when the pane has the room */
+  planInChat?: boolean;
+  /** Shells, monitors and sub-agents in the conversation (setting); else in the side panel */
+  backgroundInChat?: boolean;
   onFocus: () => void;
   /** Closes the pane, exactly like closing its terminal */
   onClose: () => void;
@@ -344,6 +348,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   showSteps,
   onToggleSteps,
   threadTabs = false,
+  planInChat = false,
+  backgroundInChat = false,
   onFocus,
   onClose,
   onMaximize,
@@ -1029,6 +1035,17 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     [tabThreads, routed.byThread, questionOwner, lastThread, busy, heldByTab, tags]
   );
   const sideList = threads.enabled && threadLayout === 'side' && rowWidth >= SIDE_LIST_PANE;
+  // The side panel also holds the agent's plan and background work (all of its threads): when the
+  // pane has the room and the user has not hidden the panel; else they stay in the conversation
+  const sideRoom = rowWidth >= SIDE_LIST_PANE && (!threads.enabled || threadLayout === 'side');
+  const planSide = sideRoom && !planInChat;
+  const workSide = sideRoom && !backgroundInChat;
+  const hasPlan = useMemo(() => chatPlan(state.messages).length > 0, [state.messages]);
+  const hasWork = useMemo(
+    () => chatPills(state.messages, state.sub, state.endedTasks).length > 0,
+    [state.messages, state.sub, state.endedTasks]
+  );
+  const sideActivity = !!chatId && ((planSide && hasPlan) || (workSide && hasWork));
   // Read what the open thread shows, while the pane is on screen
   const { update: updateThread } = threads;
   useEffect(() => {
@@ -1372,44 +1389,63 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       )}
 
       <div ref={rowRef} className="flex flex-1 min-h-0">
-        {sideList && (
-          <nav
-            aria-label={t.threads}
-            data-thread-side
+        {(sideList || sideActivity) && (
+          <div
+            data-side-panel
             className="flex w-60 shrink-0 flex-col border-r border-gray-800 bg-gray-900/40"
           >
-            {!threadTabs && (
+            {sideList && (
+              <nav aria-label={t.threads} data-thread-side className="flex min-h-0 flex-1 flex-col">
+                {!threadTabs && (
+                  <div
+                    data-thread-head
+                    className="flex h-8 shrink-0 items-center gap-1 border-b border-gray-800 pl-3 pr-1 text-xs"
+                  >
+                    <span className="min-w-0 flex-1 truncate font-medium text-gray-300">
+                      {t.threads}
+                    </span>
+                    {threadBar('controls')}
+                  </div>
+                )}
+                <ThreadList
+                  tabs={tabStates}
+                  closed={closedThreads}
+                  activeId={activeTab === DRAFT_THREAD ? DRAFT_THREAD : openId}
+                  mainQuestion={questionOwner === null}
+                  onSelect={pickTab}
+                  onReopen={(id) =>
+                    threads
+                      .update(id, { closed: false })
+                      .then(() => openThreadIn(id))
+                      .catch((e: Error) => setError(e.message))
+                  }
+                  {...(!threadTabs && {
+                    onRename: (id: string, name: ChatThread['name']) =>
+                      threads.update(id, { name }).catch((e: Error) => setError(e.message)),
+                    onClose: (id: string) =>
+                      threads.update(id, { closed: true }).catch((e: Error) => setError(e.message)),
+                    onShowStatus: statusAvailable ? setStatusTask : undefined,
+                  })}
+                />
+              </nav>
+            )}
+            {sideActivity && chatId && (
               <div
-                data-thread-head
-                className="flex h-8 shrink-0 items-center gap-1 border-b border-gray-800 pl-3 pr-1 text-xs"
+                className={`flex min-h-0 flex-col ${sideList ? 'max-h-[50%] shrink-0 border-t border-gray-800' : 'flex-1'}`}
               >
-                <span className="min-w-0 flex-1 truncate font-medium text-gray-300">
-                  {t.threads}
-                </span>
-                {threadBar('controls')}
+                <ChatActivity
+                  side
+                  chatId={chatId}
+                  messages={state.messages}
+                  sub={state.sub}
+                  busy={false}
+                  endedTasks={endedTasks}
+                  showPlan={planSide}
+                  showWork={workSide}
+                />
               </div>
             )}
-            <ThreadList
-              tabs={tabStates}
-              closed={closedThreads}
-              activeId={activeTab === DRAFT_THREAD ? DRAFT_THREAD : openId}
-              mainQuestion={questionOwner === null}
-              onSelect={pickTab}
-              onReopen={(id) =>
-                threads
-                  .update(id, { closed: false })
-                  .then(() => openThreadIn(id))
-                  .catch((e: Error) => setError(e.message))
-              }
-              {...(!threadTabs && {
-                onRename: (id: string, name: ChatThread['name']) =>
-                  threads.update(id, { name }).catch((e: Error) => setError(e.message)),
-                onClose: (id: string) =>
-                  threads.update(id, { closed: true }).catch((e: Error) => setError(e.message)),
-                onShowStatus: statusAvailable ? setStatusTask : undefined,
-              })}
-            />
-          </nav>
+          </div>
         )}
         <div className="relative flex-1 min-w-0 min-h-0 flex flex-col">
           {/* the host's own view over the chat */}
@@ -1729,6 +1765,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                 sub={state.sub}
                 busy={busy}
                 endedTasks={endedTasks}
+                showPlan={!planSide}
+                showWork={!workSide}
               />
             )}
             {openError && (
