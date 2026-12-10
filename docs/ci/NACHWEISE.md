@@ -13,12 +13,13 @@ Woodpecker-Basis: `https://woodpecker-ci-tv94.srv1329780.hstgr.cloud/repos/50/pi
 | AC-5 | Dauer erster Schritt Start → letzter Schritt Ende (`woodpecker-cli pipeline ps`) | #2 143 s, #7 153 s, #8 149 s (≤ 5 min; Stretch ≤ 2 min nicht erreicht, Test-Schritt allein ~88 s) |
 | AC-6 | PR #43, Abschnitt `## Nachweise` | je AC eine Zeile |
 | AC-7 | Frischer Opus-Review (mw:reviewer, Runde 1/2), [PR-Kommentar](https://github.com/hpmartini/agents-ui/pull/43#issuecomment-7589281729) | kein Blocker, kein Major; keine Runde 2 nötig (nichts zu beheben) |
-| FLAKY | Test-Schritt in Läufen #2–#10 (ohne Probe #4) | 1 von 8 rot: [#9](https://woodpecker-ci-tv94.srv1329780.hstgr.cloud/repos/50/pipeline/9) (Doku-Commit), `handoffReset.test.tsx` › "an unreachable server or a failed cancel…" `Unable to find role="alert"`; lokal unter Last 1/30 reproduziert; Ursache offen (Poll-Phasen-Hypothese getestet, verworfen); Bestandstest, außerhalb des Vertrags, kein `retry` |
+| NACH-MERGE | Kopf 1ba2b9c (main 75e1492 gemergt, kein Force-Push) · `gh pr checks 43` · `gh pr view 43 --json mergeable` | push [#13](https://woodpecker-ci-tv94.srv1329780.hstgr.cloud/repos/50/pipeline/13) pass, PR [#14](https://woodpecker-ci-tv94.srv1329780.hstgr.cloud/repos/50/pipeline/14) pass, MERGEABLE/CLEAN |
+| FLAKY | Test-Schritt in Läufen #2–#10 (ohne Probe #4) | 1 von 10 rot (#2–#14 ohne Proben): [#9](https://woodpecker-ci-tv94.srv1329780.hstgr.cloud/repos/50/pipeline/9) (Doku-Commit), `handoffReset.test.tsx` › "an unreachable server or a failed cancel…" `Unable to find role="alert"`; lokal unter Last 1/30 reproduziert; Ursache offen (Poll-Phasen-Hypothese getestet, verworfen); Bestandstest, außerhalb des Vertrags, kein `retry` |
 
 - REVIEW-1 offen: [minor] flaky Bestandstest `handoffReset.test.tsx` (s. FLAKY), Kopf-Lauf #9 rot
 - REVIEW-2 offen: [minor] `lint` ohne `--max-warnings`, neue `exhaustive-deps`-Warnungen fallen nicht auf
 - REVIEW-3 offen: [minor] `.prettierignore` nimmt 29 Bestandsdateien ohne Enddatum aus
-- REVIEW-4 offen: [minor] #41/#42 nicht Prettier-formatiert → `lint` auf main rot nach deren Merge, bis `bunx prettier --write` auf die im PR genannten Dateien
+- REVIEW-4 behoben ohne Review (Runde-2-Grenze): main (75e1492, inkl. #41/#42) in #43 gemergt, die 6 Dateien nur mit `prettier --write` formatiert (1ba2b9c); `bun run lint` exit 0, CI #13/#14 grün
 - REVIEW-5 offen: [nit] kein Bun-Cache, bun je Schritt per npm (Stretch ≤ 2 min nicht erreicht)
 - REVIEW-6 offen: [nit] Tag-Pushes nicht eigens geprüft
 
