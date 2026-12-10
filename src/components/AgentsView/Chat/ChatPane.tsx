@@ -106,7 +106,7 @@ import {
   threadTitle,
   type ChatThread,
 } from '../../../utils/chatThreads';
-import { forgetPaneMemory, keepPaneMemory, paneMemoryOf } from './paneMemory';
+import { keepPaneMemory, paneMemoryOf } from './paneMemory';
 import { useFollowLog } from '../../../hooks/useFollowLog';
 import { ChatActivity } from './ChatActivity';
 import { ChatStatusLine } from './ChatStatusLine';
@@ -797,15 +797,12 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       ? threadTarget(activeTab, threadList, threads.overrides)
       : activeTab;
   latest.current = { activeTab, key: draftKeyOf(activeTab), text, images, quote };
-  // Unmounted (Terminal view, split change): the next UI view of this pane takes it over
+  // Kept on every change, not at unmount: a split change mounts the pane's next UI view before
+  // this one unmounts, and the next one starts from it (an empty draft clears it: a sent one never
+  // comes back). Thread drafts change only together with the tab, text or attachments.
   useEffect(() => {
-    const id = pane.id;
-    forgetPaneMemory(id);
-    return () => {
-      const { activeTab: tab, text: t, images: i, quote: q } = latest.current;
-      keepPaneMemory(id, { activeTab: tab, text: t, images: i, quote: q, drafts: drafts.current });
-    };
-  }, [pane.id]);
+    keepPaneMemory(pane.id, { activeTab, text, images, quote, drafts: new Map(drafts.current) });
+  }, [pane.id, activeTab, text, images, quote]);
   const openThread = threads.threads.find((x) => x.id === openId) ?? null;
   const openFromAnswer = async (answer: ChatAnswer) => {
     try {

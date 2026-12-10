@@ -52,23 +52,33 @@ const THREAD: ChatThread = {
   binding: null,
 };
 
+// A split change moves the pane in one update: the new ChatPane mounts before the old one unmounts
+let move: () => void = () => {};
+const Movable: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [wrapped, setWrapped] = React.useState(false);
+  move = () => setWrapped((w) => !w);
+  return wrapped ? <div data-split>{children}</div> : <>{children}</>;
+};
+
 function renderPane(p: AgentSession) {
   const list: ChatThreadList = { orchestrator: 'o1', threads: [THREAD], tasks: [] };
   return renderWithAgents(
-    <ChatPane
-      pane={p}
-      agent={p}
-      sessionId="s1"
-      active
-      focused
-      submitKey="mod+enter"
-      showSteps={false}
-      threadTabs
-      onToggleSteps={vi.fn()}
-      onFocus={vi.fn()}
-      onClose={vi.fn()}
-      onShowTerminal={vi.fn()}
-    />,
+    <Movable>
+      <ChatPane
+        pane={p}
+        agent={p}
+        sessionId="s1"
+        active
+        focused
+        submitKey="mod+enter"
+        showSteps={false}
+        threadTabs
+        onToggleSteps={vi.fn()}
+        onFocus={vi.fn()}
+        onClose={vi.fn()}
+        onShowTerminal={vi.fn()}
+      />
+    </Movable>,
     {
       transport: testTransport({
         threads: {
@@ -123,6 +133,26 @@ describe('a remounted UI view keeps what the pane held', () => {
     await waitFor(() => expect(to()).toBe('To: Shop · Checkout'));
     expect(input().value).toBe('draft in the thread');
     fireEvent.click(screen.getByRole('tab', { name: 'Main' }));
+    expect(input().value).toBe('draft in Main');
+  });
+
+  it('a split change in one update (new mount before the old unmount) keeps the drafts and the thread', async () => {
+    renderPane(pane());
+    fireEvent.change(input(), { target: { value: 'draft in Main' } });
+    act(() => {
+      void threadTab().then((t) => t.click());
+    });
+    await waitFor(() => expect(to()).toBe('To: Shop · Checkout'));
+    fireEvent.change(input(), { target: { value: 'draft in the thread' } });
+    const before = input();
+    act(() => move());
+    expect(input()).not.toBe(before);
+    await waitFor(() => expect(to()).toBe('To: Shop · Checkout'));
+    expect(input().value).toBe('draft in the thread');
+    fireEvent.click(screen.getByRole('tab', { name: 'Main' }));
+    expect(input().value).toBe('draft in Main');
+    // and again: the memory was not dropped by the mount that took it over
+    act(() => move());
     expect(input().value).toBe('draft in Main');
   });
 

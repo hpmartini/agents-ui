@@ -9,6 +9,7 @@ import React, {
 import { createPortal } from 'react-dom';
 import { tabSessionLabel } from '../../utils/sessionCopies';
 import { Group, Panel, Separator, type Layout } from 'react-resizable-panels';
+import { prunePaneMemory } from './Chat/paneMemory';
 import { readSplitSizes, writeSplitSizes } from '../../utils/splitSizes';
 import {
   X,
@@ -190,7 +191,7 @@ const SplitGroup: React.FC<{
       className="h-full w-full"
       style={style}
       defaultLayout={defaultLayout}
-      onLayoutChange={save}
+      onLayoutChanged={save}
     >
       {children}
     </Group>
@@ -434,6 +435,8 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   // panes whose UI view was shown (it stays mounted under the terminal view); a closed pane's goes
   const chatShown = useRef(new Set<string>());
   for (const id of chatShown.current) if (!paneIds.current.includes(id)) chatShown.current.delete(id);
+  const openPanes = paneIds.current.join('|');
+  useEffect(() => prunePaneMemory(openPanes.split('|')), [openPanes]);
   useEffect(() => {
     if (!onOpenLink) return;
     return registerPaneBrowser((paneId, url) => {

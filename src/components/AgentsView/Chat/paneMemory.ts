@@ -1,7 +1,7 @@
 /**
  * What a chat pane's UI view holds that is not on the server: its unsent drafts (one per target)
- * and the open thread tab. A pane's ChatPane unmounts with its UI view (Terminal view) and with
- * every change of the split tree; the next ChatPane of the same pane takes this over.
+ * and the open thread tab, written on every change. A pane's ChatPane remounts with a change of the
+ * split tree (the next one mounts before the old one unmounts); it starts from this.
  * Kept in memory for the page's lifetime only (attachments are File objects).
  */
 import type { ChatQuote } from './ChatMessages';
@@ -26,9 +26,9 @@ export function paneMemoryOf(paneId: string): PaneMemory | null {
   return memory.get(paneId) ?? null;
 }
 
-/** Taken over by the mounted pane: it holds the only copy, a stored one must not come back */
-export function forgetPaneMemory(paneId: string): void {
-  memory.delete(paneId);
+/** Closed panes: only the panes still open keep their memory */
+export function prunePaneMemory(open: readonly string[]): void {
+  for (const id of memory.keys()) if (!open.includes(id)) memory.delete(id);
 }
 
 export function keepPaneMemory(paneId: string, kept: PaneMemory): void {
