@@ -15,6 +15,7 @@ import { useLabels } from '../../labels';
 import { AGENT_TAB_MIME, browserUrl, dropZone, prunedRoot, shellCwd, insertPosition, stepIndices, hiddenTabIds, isEmptyPane, isLocalPane, paneViewKey, stripScroll, tabTitle, } from '../../utils/agentWorkspace';
 import { AgentTerminal } from './AgentTerminal';
 import { ChatPane } from './Chat/ChatPane';
+import { inModalDialog } from '../../utils/modalDialog';
 const LAYOUTS = [
     { id: 'columns', icon: _jsx(Columns2, { size: 14 }) },
     { id: 'rows', icon: _jsx(Rows2, { size: 14 }) },
@@ -223,6 +224,8 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
     useEffect(() => {
         const onKey = (e) => {
             if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)
+                return;
+            if (inModalDialog(e.target))
                 return;
             const n = /^Digit([1-9])$/.exec(e.code)?.[1];
             const id = n && order[Number(n) - 1];

@@ -72,4 +72,8 @@ export declare function isNewTaskKey(e: KeyboardEvent): boolean;
  * editable elements and terminals, where the key types.
  */
 export declare function isNextNeedsYouKey(e: KeyboardEvent): boolean;
+/**
+ * Browser counterpart of `claude agents`: session list, dispatch input, peek panel
+ * and attached sessions in tabs / tiles.
+ */
 export declare const AgentsView: React.FC<AgentsViewProps>;

@@ -140,6 +140,7 @@ import { MAIN_AGENT_EVENT, MainAgentDialog } from './MainAgentDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { SplitChoice } from './SplitPicker';
 import { registerWorkspaceCommands } from '../../utils/workspaceCommands';
+import { inModalDialog } from '../../utils/modalDialog';
 
 /** Composer prefill (Orkumo: router state of the board's "Agent starten", chat history's "Continue") */
 export interface AgentsPrefill {
@@ -303,10 +304,6 @@ async function briefSession(
  * Browser counterpart of `claude agents`: session list, dispatch input, peek panel
  * and attached sessions in tabs / tiles.
  */
-/** A key typed in a modal dialog (the host's settings and their shortcut recorder) is the dialog's */
-const inModalDialog = (target: EventTarget | null): boolean =>
-  target instanceof Element && !!target.closest('[aria-modal="true"]');
-
 export const AgentsView: React.FC<AgentsViewProps> = ({
   active = true,
   apps = NO_APPS,

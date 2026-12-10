@@ -59,6 +59,7 @@ import { ChatPane } from './Chat/ChatPane';
 import type { AgentRowAction } from './AgentList';
 import type { ChatSubmitKey } from '../../utils/chatEvents';
 import type { FocusZone } from '../../hooks/useAgentFocusZone';
+import { inModalDialog } from '../../utils/modalDialog';
 
 interface AgentWorkspaceProps {
   sessions: AgentSession[];
@@ -539,6 +540,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (inModalDialog(e.target)) return;
       const n = /^Digit([1-9])$/.exec(e.code)?.[1];
       const id = n && order[Number(n) - 1];
       if (!id) return;
