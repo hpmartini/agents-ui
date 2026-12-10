@@ -3,9 +3,11 @@ const memory = new Map();
 export function paneMemoryOf(paneId) {
     return memory.get(paneId) ?? null;
 }
-/** Taken over by the mounted pane: it holds the only copy, a stored one must not come back */
-export function forgetPaneMemory(paneId) {
-    memory.delete(paneId);
+/** Closed panes: only the panes still open keep their memory */
+export function prunePaneMemory(open) {
+    for (const id of memory.keys())
+        if (!open.includes(id))
+            memory.delete(id);
 }
 export function keepPaneMemory(paneId, kept) {
     const empty = !kept.text && !kept.images.length && !kept.quote && !kept.activeTab && !kept.drafts.size;

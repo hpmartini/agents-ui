@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { tabSessionLabel } from '../../utils/sessionCopies';
 import { Group, Panel, Separator } from 'react-resizable-panels';
+import { prunePaneMemory } from './Chat/paneMemory';
 import { readSplitSizes, writeSplitSizes } from '../../utils/splitSizes';
 import { X, Columns2, Rows2, LayoutGrid, Bot, Maximize2, SquareTerminal, ChevronDown, Eye, EyeOff, } from 'lucide-react';
 import { usePopover } from './PullRequestsPanel';
@@ -39,7 +40,7 @@ const SplitGroup = ({ id, panelIds, stacked, style, children }) => {
         if (el && el.offsetWidth > 0 && el.offsetHeight > 0)
             writeSplitSizes(id, layout);
     }, [id]);
-    return (_jsx(Group, { id: id, elementRef: ref, orientation: stacked ? 'vertical' : 'horizontal', className: "h-full w-full", style: style, defaultLayout: defaultLayout, onLayoutChange: save, children: children }));
+    return (_jsx(Group, { id: id, elementRef: ref, orientation: stacked ? 'vertical' : 'horizontal', className: "h-full w-full", style: style, defaultLayout: defaultLayout, onLayoutChanged: save, children: children }));
 };
 /** Panes narrower than this are unreadable terminals: stack them instead */
 /** Narrowest pane that shows its header, chat and composer uncut: panes side by side stack below it, the split divider stops at it */
@@ -198,6 +199,8 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
     for (const id of chatShown.current)
         if (!paneIds.current.includes(id))
             chatShown.current.delete(id);
+    const openPanes = paneIds.current.join('|');
+    useEffect(() => prunePaneMemory(openPanes.split('|')), [openPanes]);
     useEffect(() => {
         if (!onOpenLink)
             return;
