@@ -53,11 +53,29 @@ describe('markdownMarks', () => {
     ['[Text](https://x.y)', '](https://x.y)', ['link', 'marker']],
     ['```js\nlet a;\n```', 'let a;', ['codeBlock']],
     ['```js\nlet a;\n```', '```js', ['codeBlock', 'marker']],
+    ['```js\nlet a;\n```', 'js', ['codeBlock', 'marker', 'codeLang']],
+    ['~~~ python\nx\n~~~', 'python', ['codeBlock', 'codeLang']],
+    ['```\nnie geschlossen\nweiter', 'weiter', ['codeBlock']],
     ['> zitat', 'zitat', ['quote']],
     ['~~weg~~', 'weg', ['delete']],
   ])('%j marks %j as %j', (text, needle, kinds) => {
     const found = kindsAt(text, needle);
     for (const k of kinds) expect(found).toContain(k);
+  });
+
+  it('blocks: one per fence pair, an open fence runs to the end, no language no tint', () => {
+    const text = 'a\n\n```ts\nx\n```\n\nb\n\n```\ny\n```\n\n```sh\noffen\n\tbis Ende';
+    const blocks = markdownMarks(text).filter((m) => m.kind === 'codeBlock');
+    expect(blocks.map((m) => text.slice(m.start, m.end))).toEqual([
+      '```ts\nx\n```',
+      '```\ny\n```',
+      '```sh\noffen\n\tbis Ende',
+    ]);
+    expect(
+      markdownMarks(text)
+        .filter((m) => m.kind === 'codeLang')
+        .map((m) => text.slice(m.start, m.end))
+    ).toEqual(['ts', 'sh']);
   });
 
   it('pasted deep nesting stays plain instead of blocking the field', () => {
