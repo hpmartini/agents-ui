@@ -48,10 +48,13 @@ export function markdownMarks(text) {
         else if (node.type === 'code' && start !== undefined && end !== undefined) {
             add(start, end, 'codeBlock');
             const block = text.slice(start, end);
-            const fence = block.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
-            if (fence) {
+            const opening = block.match(/^( {0,3}(`{3,}|~{3,})[ \t]*)([^\s`]*)/);
+            const fence = opening?.[2];
+            if (opening && fence) {
                 const open = block.indexOf('\n');
                 add(start, open === -1 ? end : start + open, 'marker');
+                // the info string's language (```ts), tinted like the answer view's block label
+                add(start + opening[1].length, start + opening[0].length, 'codeLang');
                 const close = block.lastIndexOf('\n');
                 if (close > 0 &&
                     block

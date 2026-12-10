@@ -1,5 +1,5 @@
 /** What a stretch of the composer's text is, for its live rendering */
-export type MarkKind = 'strong' | 'emphasis' | 'delete' | 'code' | 'codeBlock' | 'heading' | 'link' | 'quote' | 'bullet' | 'marker';
+export type MarkKind = 'strong' | 'emphasis' | 'delete' | 'code' | 'codeBlock' | 'codeLang' | 'heading' | 'link' | 'quote' | 'bullet' | 'marker';
 export interface Mark {
     start: number;
     end: number;
