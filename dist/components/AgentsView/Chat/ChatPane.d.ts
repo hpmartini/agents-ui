@@ -20,6 +20,10 @@ interface ChatPaneProps {
     onToggleSteps: () => void;
     /** Threads also as a tab row over the chat (setting); else only the list and its controls */
     threadTabs?: boolean;
+    /** The plan in the conversation (setting); else in the side panel when the pane has the room */
+    planInChat?: boolean;
+    /** Shells, monitors and sub-agents in the conversation (setting); else in the side panel */
+    backgroundInChat?: boolean;
     onFocus: () => void;
     /** Closes the pane, exactly like closing its terminal */
     onClose: () => void;
