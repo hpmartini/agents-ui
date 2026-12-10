@@ -176,3 +176,19 @@ describe('a remounted UI view keeps what the pane held', () => {
     expect(input().value).toBe('');
   });
 });
+
+describe('the reader’s place in a pane’s logs', () => {
+  it('is kept per pane and log, cleared at the end and with the closed pane', async () => {
+    const { keepPanePlace, panePlaceOf, prunePaneMemory } =
+      await import('../components/AgentsView/Chat/paneMemory');
+    const place = { key: 'm5', char: 228, dy: -10, rowDy: -700 };
+    keepPanePlace('p1', 'main', place);
+    keepPanePlace('p2', 'main', { ...place, key: 'm9' });
+    expect(panePlaceOf('p1', 'main')).toEqual(place);
+    expect(panePlaceOf('p1', 'thread:t1')).toBeNull();
+    keepPanePlace('p1', 'main', null);
+    expect(panePlaceOf('p1', 'main')).toBeNull();
+    prunePaneMemory(['p1']);
+    expect(panePlaceOf('p2', 'main')).toBeNull();
+  });
+});

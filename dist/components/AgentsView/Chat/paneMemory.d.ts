@@ -5,6 +5,7 @@
  * Kept in memory for the page's lifetime only (attachments are File objects).
  */
 import type { ChatQuote } from './ChatMessages';
+import type { LogPlace } from '../../../hooks/useFollowLog';
 export interface PaneDraft {
     text: string;
     images: File[];
@@ -16,6 +17,9 @@ export interface PaneMemory extends PaneDraft {
     /** drafts of the other targets, by draft key */
     drafts: Map<string, PaneDraft>;
 }
+/** Where the reader was in a log of a pane, null at its end */
+export declare function panePlaceOf(paneId: string, log: string): LogPlace | null;
+export declare function keepPanePlace(paneId: string, log: string, place: LogPlace | null): void;
 /** The memory a pane left behind (read while its next UI view mounts) */
 export declare function paneMemoryOf(paneId: string): PaneMemory | null;
 /** Closed panes: only the panes still open keep their memory */

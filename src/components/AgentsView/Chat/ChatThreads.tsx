@@ -755,13 +755,29 @@ const WAITING_AGENT = new Set(['needs-input', 'blocked', 'failed']);
 const ACTIVE_AGENT = new Set(['working', 'busy', 'loop', 'waiting']);
 
 /**
+ * A thread the host's topic layer opened that the user has not opened yet: its read mark is still
+ * the one it was made with (opening it moves the mark past its creation, see `seenMark`)
+ */
+export const unseenTopic = (thread: ChatThread): boolean =>
+  thread.createdBy === 'topic' && thread.readAt <= thread.createdAt;
+
+/**
+ * The read mark that opening `thread` sets: its latest message, and for a new topic thread at
+ * least past its creation, so it counts as seen (host-stored, the same on every client)
+ */
+export const seenMark = (thread: ChatThread, latest: number): number =>
+  Math.max(latest, unseenTopic(thread) ? thread.createdAt + 1 : 0);
+
+/**
  * The status of a thread: a question or an agent that needs input (or is blocked) waits; a turn,
- * the queue, a missing answer or a working agent is active; the rest is done
+ * the queue, a missing answer, a working agent or a new topic thread nobody opened yet is active;
+ * the rest is done
  */
 export function threadStatus(state: ThreadTabState): ThreadStatus {
   const agent = state.thread.agentState ?? null;
   if (state.need === 'question' || (agent && WAITING_AGENT.has(agent))) return 'waiting';
   if (
+    unseenTopic(state.thread) ||
     state.need === 'working' ||
     state.need === 'queued' ||
     state.need === 'no-answer' ||

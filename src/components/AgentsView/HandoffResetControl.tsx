@@ -128,6 +128,15 @@ export function useHandoffReset(
       const prev = jobRef.current;
       if (next && prev && next.updatedAt < prev.updatedAt) return;
       if (!next && isActive(prev)) setProblem(t.handoffResetLost);
+      // the server moved on: an earlier refusal no longer describes the pane. Cleared here, in the
+      // order the events arrive, not in an effect after the render: that ran later than a failure
+      // that came in between and wiped it.
+      if (
+        next &&
+        next.phase !== 'error' &&
+        (prev?.phase !== next.phase || prev.startedAt !== next.startedAt)
+      )
+        setProblem(null);
       jobRef.current = next;
       setJob(next);
     },
@@ -162,17 +171,6 @@ export function useHandoffReset(
     return () => window.clearInterval(timer);
   }, [enabled, fetchJob, paneId, active, accept]);
 
-  // the server moved on: an earlier refusal no longer describes the pane
-  const phaseNow = job?.phase;
-  useEffect(() => {
-    if (
-      phaseNow === 'writing' ||
-      phaseNow === 'resetting' ||
-      phaseNow === 'continuing' ||
-      phaseNow === 'done'
-    )
-      setProblem(null);
-  }, [phaseNow, job?.startedAt]);
   useEffect(() => {
     if (!active) {
       failures.current = 0;

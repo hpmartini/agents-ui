@@ -93,6 +93,7 @@ import {
   useThreadLayout,
   isThreadKey,
   threadTabState,
+  seenMark,
   useChatThreads,
 } from './ChatThreads';
 import {
@@ -113,7 +114,7 @@ import {
   threadTitle,
   type ChatThread,
 } from '../../../utils/chatThreads';
-import { keepPaneMemory, paneMemoryOf } from './paneMemory';
+import { keepPaneMemory, keepPanePlace, paneMemoryOf, panePlaceOf } from './paneMemory';
 import { useFollowLog } from '../../../hooks/useFollowLog';
 import { ChatActivity } from './ChatActivity';
 import { ChatStatusLine } from './ChatStatusLine';
@@ -389,7 +390,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const [openError, setOpenError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const mainLog = useFollowLog(listRef, contentRef);
+  const mainLog = useFollowLog(listRef, contentRef, undefined, {
+    initial: panePlaceOf(pane.id, 'main'),
+    save: (place) => keepPanePlace(pane.id, 'main', place),
+  });
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const connected = usePaneConnected(pane.id);
   const harness = sessionHarness(pane);
@@ -1073,9 +1077,9 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const { update: updateThread } = threads;
   useEffect(() => {
     if (!openThread || !active) return;
-    const latest = Math.max(0, ...threadItems.map((i) => itemTime(i) ?? 0));
-    if (latest > openThread.readAt)
-      void updateThread(openThread.id, { readAt: latest }).catch(() => {});
+    const mark = seenMark(openThread, Math.max(0, ...threadItems.map((i) => itemTime(i) ?? 0)));
+    if (mark > openThread.readAt)
+      void updateThread(openThread.id, { readAt: mark }).catch(() => {});
   }, [openThread, threadItems, active, updateThread]);
   // The open thread's messages may lie before the loaded tail: load pages back to its start
   const earliest = useMemo(() => {
@@ -1105,7 +1109,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const threadListRef = useRef<HTMLDivElement>(null);
   const threadContentRef = useRef<HTMLDivElement>(null);
   // another thread, a reopened panel or back from the Status view (a new log element) starts at its end
-  const threadLog = useFollowLog(threadListRef, threadContentRef, `${openId}:${!statusView}`);
+  const threadLog = useFollowLog(threadListRef, threadContentRef, `${openId}:${!statusView}`, {
+    initial: panePlaceOf(pane.id, `thread:${openId}`),
+    save: (place) => keepPanePlace(pane.id, `thread:${openId}`, place),
+  });
   useLayoutEffect(threadLog.keep, [threadItems, showSteps, threadLog.keep]);
   useEffect(() => {
     if (quote) inputRef.current?.focus();
