@@ -95,10 +95,13 @@ export function useChatThreads(session, active = false) {
         if (current.current === session)
             keep(l);
     }, [undoApi, session, keep]);
-    // topic steps: the list after the step replaces ours; the step is what "Undo" takes back
-    const [step, setStep] = useState(null);
-    useEffect(() => setStep(null), [session]);
-    const clearStep = useCallback(() => setStep(null), []);
+    // topic steps: the list after the step replaces ours; the host's last step is what "Undo"
+    // takes back (after a reload too); closing the note hides only that step
+    const [hiddenStep, setHiddenStep] = useState(null);
+    useEffect(() => setHiddenStep(null), [session]);
+    const lastOp = list?.topics?.lastOp ?? null;
+    const step = lastOp && lastOp.id !== hiddenStep ? lastOp : null;
+    const clearStep = useCallback(() => setHiddenStep(lastOp?.id ?? null), [lastOp]);
     const assignApi = api?.assignTopic;
     const suggestionApi = api?.topicSuggestion;
     const undoStepApi = api?.undoTopicStep;
@@ -108,16 +111,12 @@ export function useChatThreads(session, active = false) {
         const r = await run(session);
         if (current.current !== session)
             return;
-        const { op, ...l } = r;
+        const { op: _op, ...l } = r;
         keep(l);
-        setStep(op ?? null);
     }, [session, keep]);
     const assignTopic = useCallback((key, to) => topicStep((s) => assignApi(s, key, to)), [assignApi, topicStep]);
     const answerSuggestion = useCallback((id, action) => topicStep((s) => suggestionApi(s, id, action)), [suggestionApi, topicStep]);
-    const undoStep = useCallback(async (id) => {
-        await topicStep((s) => undoStepApi(s, id));
-        setStep(null);
-    }, [undoStepApi, topicStep]);
+    const undoStep = useCallback((id) => topicStep((s) => undoStepApi(s, id)), [undoStepApi, topicStep]);
     // only a known orchestrator chat gets the tabs: other panes never flash them while loading
     const enabled = !!list?.orchestrator;
     return {
@@ -138,7 +137,7 @@ export function useChatThreads(session, active = false) {
         topics: assignApi && list?.topics ? list.topics : undefined,
         assignTopic: assignApi ? assignTopic : undefined,
         answerSuggestion: suggestionApi ? answerSuggestion : undefined,
-        /** The last topic step of this pane (until undone, replaced or dismissed) */
+        /** The host's last topic step (until undone, replaced or closed) */
         step,
         clearStep,
         undoStep: undoStepApi ? undoStep : undefined,

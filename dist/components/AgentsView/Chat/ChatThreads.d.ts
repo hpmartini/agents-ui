@@ -91,7 +91,7 @@ export declare function useChatThreads(session: string | null | undefined, activ
         name: string;
     }) => Promise<void>) | undefined;
     answerSuggestion: ((id: string, action: "apply" | "dismiss") => Promise<void>) | undefined;
-    /** The last topic step of this pane (until undone, replaced or dismissed) */
+    /** The host's last topic step (until undone, replaced or closed) */
     step: ChatTopicStep | null;
     clearStep: () => void;
     undoStep: ((id: string) => Promise<void>) | undefined;
