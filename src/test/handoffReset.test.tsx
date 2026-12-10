@@ -3,6 +3,11 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  HandoffResetNotice,
+  useHandoffReset,
+  type HandoffResetControl,
+} from '../components/AgentsView/HandoffResetControl';
 import { AgentsView } from '../components/AgentsView/AgentsView';
 import { AgentSettingsPanel } from '../components/AgentsView/AgentSettingsPanel';
 import { STORAGE_KEY as WORKSPACE_KEY, VIEWS_STORAGE_KEY } from '../hooks/useAgentWorkspace';
@@ -574,6 +579,40 @@ describe('Handoff + Reset: failures that were silent', () => {
       await within(terminal('s1')).findByRole('button', { name: 'Cancel Handoff + Reset' })
     );
     expect(await within(terminal('s1')).findByRole('alert')).toHaveTextContent('Pane is gone');
+  });
+
+  it('a failed cancel stays shown when the job it was fetched before arrives in the same render', async () => {
+    // The mount fetch's job and the cancel failure land in one render: the job came first, so it
+    // must not clear the error that came after it (the clear used to run as an effect, after both).
+    let control!: HandoffResetControl;
+    const Probe = () => {
+      control = useHandoffReset('s1', 'agent-s1', 0, 150_000);
+      return <HandoffResetNotice control={control} />;
+    };
+    let resolveFetch!: (j: HandoffResetJob) => void;
+    const base = orkumoTransport();
+    renderWithAgents(<Probe />, {
+      transport: {
+        ...base,
+        messaging: {
+          ...base.messaging!,
+          startHandoffReset: vi.fn(async () => job('writing')),
+          fetchHandoffReset: vi.fn(() => new Promise<HandoffResetJob>((r) => (resolveFetch = r))),
+          cancelHandoffReset: vi.fn(async () => {
+            throw new Error('Pane is gone');
+          }),
+        },
+      },
+    });
+    await act(async () => {
+      resolveFetch(job('writing'));
+      await Promise.resolve();
+      await Promise.resolve();
+      control.cancel();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Pane is gone');
   });
 
   it('says the job is lost when the server forgets a running one', async () => {
