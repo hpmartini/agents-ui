@@ -114,13 +114,14 @@ function shellSession(id) {
     };
 }
 /** Built-in browser next to the agent terminals: the host's (`renderBrowser`; Orkumo: the Coding view's preview) */
-export const BrowserPane = ({ url, autoFocusAddress, onUrlChange, active, onFocus, onClose, onMaximize, headerProps, }) => {
+export const BrowserPane = ({ url, paneId, autoFocusAddress, onUrlChange, active, onFocus, onClose, onMaximize, headerProps, }) => {
     const { renderBrowser } = useHost();
     const t = useLabels().terminal;
     if (!renderBrowser)
         return null;
     return (_jsx("div", { className: `h-full flex flex-col min-h-0 rounded border ${active ? 'border-blue-500/60' : 'border-gray-800'} bg-gray-900`, onMouseDownCapture: onFocus, children: _jsx("div", { className: "flex-1 min-h-0", children: renderBrowser({
                 url,
+                paneId,
                 onUrlChange,
                 autoFocusAddress,
                 onActivate: onFocus,
@@ -412,7 +413,7 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
                 onMaximize: multi ? () => onDetach(session.id) : undefined,
                 headerProps: dragHeader,
             });
-        return (_jsxs("div", { className: "relative h-full min-h-0", "data-pane-id": session.id, children: [custom ? (custom) : url !== null ? (_jsx(BrowserPane, { url: locations[session.id] ?? url, autoFocusAddress: !url && !locations[session.id] && visible && active, onUrlChange: onBrowserLocation && ((next) => onBrowserLocation(session.id, next)), active: active, onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onMaximize: multi ? () => onDetach(session.id) : undefined, headerProps: dragHeader })) : (
+        return (_jsxs("div", { className: "relative h-full min-h-0", "data-pane-id": session.id, children: [custom ? (custom) : url !== null ? (_jsx(BrowserPane, { url: locations[session.id] ?? url, paneId: session.id, autoFocusAddress: !url && !locations[session.id] && visible && active, onUrlChange: onBrowserLocation && ((next) => onBrowserLocation(session.id, next)), active: active, onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onMaximize: multi ? () => onDetach(session.id) : undefined, headerProps: dragHeader })) : (
                 // The terminal stays mounted under the UI view: its PTY is the agent
                 _jsx("div", { className: `h-full ${chatView ? 'invisible' : ''}`, "aria-hidden": chatView, children: _jsx(AgentTerminal, { session: session, visible: visible && !chatView, active: active && !chatView, focused: focused && !chatView, onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onPeek: onPeek && (() => onPeek(session.id)), onMaximize: multi ? () => onDetach(session.id) : undefined, solo: !multi, meta: renderPaneMeta?.(session), hostActions: hostActions, contextTokens: contextTokens, handoffResetTokens: handoffResetTokens, paneView: chatView ? null : paneView, onOpenLink: onOpenLink && ((link) => onOpenLink(session.id, link)), onShowChat: viewable && onSetView ? () => onSetView(session.id, 'chat') : undefined, headerProps: dragHeader && {
                             ...dragHeader,

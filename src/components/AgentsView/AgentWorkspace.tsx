@@ -287,6 +287,7 @@ function shellSession(id: string): AgentSession | null {
 /** Built-in browser next to the agent terminals: the host's (`renderBrowser`; Orkumo: the Coding view's preview) */
 export const BrowserPane: React.FC<{
   url: string;
+  paneId?: string;
   autoFocusAddress?: boolean;
   onUrlChange?: (url: string) => void;
   active: boolean;
@@ -296,6 +297,7 @@ export const BrowserPane: React.FC<{
   headerProps?: React.HTMLAttributes<HTMLDivElement>;
 }> = ({
   url,
+  paneId,
   autoFocusAddress,
   onUrlChange,
   active,
@@ -315,6 +317,7 @@ export const BrowserPane: React.FC<{
       <div className="flex-1 min-h-0">
         {renderBrowser({
           url,
+          paneId,
           onUrlChange,
           autoFocusAddress,
           onActivate: onFocus,
@@ -797,6 +800,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
         ) : url !== null ? (
           <BrowserPane
             url={locations[session.id] ?? url}
+            paneId={session.id}
             autoFocusAddress={!url && !locations[session.id] && visible && active}
             onUrlChange={onBrowserLocation && ((next) => onBrowserLocation(session.id, next))}
             active={active}

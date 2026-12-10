@@ -23,6 +23,7 @@ describe('one browser bar (#185)', () => {
     renderWithAgents(
       <BrowserPane
         url="https://a.test/"
+        paneId="browser:1:"
         active
         onFocus={() => {}}
         onClose={onClose}
@@ -30,8 +31,13 @@ describe('one browser bar (#185)', () => {
       />,
       { host: testHost({ renderBrowser }) }
     );
+    // the pane id survives a remount (split): the host keeps its native view by it
     expect(renderBrowser).toHaveBeenLastCalledWith(
-      expect.objectContaining({ url: 'https://a.test/', closeLabel: 'Close browser' })
+      expect.objectContaining({
+        url: 'https://a.test/',
+        paneId: 'browser:1:',
+        closeLabel: 'Close browser',
+      })
     );
     const bar = screen.getByRole('toolbar');
     expect(screen.getAllByRole('toolbar')).toHaveLength(1);

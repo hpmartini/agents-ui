@@ -41,6 +41,8 @@ export interface PaletteCommand {
 /** Built-in browser pane (Orkumo: the Coding view's preview, an Electron BrowserView) */
 export interface BrowserPaneProps {
     url: string;
+    /** The workspace pane id: the same across a remount (split, move), so a native view can keep its page */
+    paneId?: string;
     onClose: () => void;
     closeLabel: string;
     /** Spread on the browser's toolbar, which doubles as the pane's drag handle */

@@ -101,6 +101,7 @@ export interface CustomPaneProps {
 /** Built-in browser next to the agent terminals: the host's (`renderBrowser`; Orkumo: the Coding view's preview) */
 export declare const BrowserPane: React.FC<{
     url: string;
+    paneId?: string;
     autoFocusAddress?: boolean;
     onUrlChange?: (url: string) => void;
     active: boolean;
