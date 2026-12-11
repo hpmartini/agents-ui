@@ -232,28 +232,6 @@ export interface TerminalLabels {
     boundTo: (repo: string | null) => string;
     undoTidy: string;
     undoTidyTitle: string;
-    /** Topic layer: chip under a message, menu, suggestions, the step note, Postfach cards */
-    topicPending: string;
-    topicUnassigned: string;
-    topicUnassignedTitle: string;
-    topicMain: string;
-    topicChip: (name: string) => string;
-    topicSuggested: (name: string) => string;
-    topicAccept: string;
-    topicMenu: string;
-    topicNew: string;
-    topicNewField: string;
-    topicSuggestSplit: (count: number, name: string) => string;
-    topicSuggestMerge: (from: string, into: string) => string;
-    topicSplit: string;
-    topicMerge: string;
-    topicDismiss: string;
-    topicStepDone: (kind: 'assign' | 'split' | 'merge', name: string) => string;
-    topicUndo: string;
-    topicFailed: (reason: string) => string;
-    topicMailFrom: (type: string, from: string) => string;
-    topicId: (slug: string) => string;
-    topicHandoff: string;
     /** Button over a log scrolled up while new content came in */
     newMessages: string;
     loadingThreadHistory: string;

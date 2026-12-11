@@ -10,5 +10,5 @@ export { configureLinks, type LinkPlatform } from './utils/links';
 export { registerWorkspaceCommands, runWorkspaceCommand, type WorkspaceCommand, } from './utils/workspaceCommands';
 export { ResizeHandle, clampWidth, useStoredWidth, type ResizeHandleProps } from './ResizeHandle';
 export type { AgentDisplayState, AgentHarness, AgentHeldMessage, AgentQuestion, AgentSession, AgentViewSettings, } from './types';
-export type { ChatThread, ChatThreadMail, ChatThreadMarker, ChatTopicEntry, ChatTopics, ChatTopicStep, ChatTopicSuggestion, } from './utils/chatThreads';
+export type { ChatThread, ChatThreadMarker } from './utils/chatThreads';
 export { CHOICE_PILL_MAX, CHOICE_SEARCH_THRESHOLD, Choice, choiceMode, type ChoiceMode, type ChoiceOption, type ChoiceProps, } from './components/Choice';

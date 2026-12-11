@@ -1,7 +1,7 @@
 import React from 'react';
-import type { ChatThreadList, ChatThreadTask, ChatTopicResult } from '../../../transport';
+import type { ChatThreadList, ChatThreadTask } from '../../../transport';
 import type { ChatItem } from '../../../utils/chatEvents';
-import { type ChatThread, type ChatThreadMarker, type ChatTopicStep, type ThreadNeed } from '../../../utils/chatThreads';
+import { type ChatThread, type ChatThreadMarker, type ThreadNeed } from '../../../utils/chatThreads';
 import { type ChatQuote } from './ChatMessages';
 export type ThreadsStatus = 'loading' | 'ready' | 'error';
 /** Threads of the pane's session from the host; `orchestrator` null: no threads for it */
@@ -45,11 +45,6 @@ export declare function useChatThreads(session: string | null | undefined, activ
             };
         }) => Promise<ChatThread>;
         undoTidy?: (session: string) => Promise<ChatThreadList>;
-        assignTopic?: (session: string, key: string, to: string | {
-            name: string;
-        }) => Promise<ChatTopicResult>;
-        topicSuggestion?: (session: string, id: string, action: "apply" | "dismiss") => Promise<ChatTopicResult>;
-        undoTopicStep?: (session: string, id: string) => Promise<ChatTopicResult>;
     } | undefined>["createThread"]>[1]) => Promise<ChatThread>;
     update: (id: string, patch: Parameters<NonNullable<{
         fetchThreads: (session: string) => Promise<ChatThreadList>;
@@ -79,22 +74,7 @@ export declare function useChatThreads(session: string | null | undefined, activ
             };
         }) => Promise<ChatThread>;
         undoTidy?: (session: string) => Promise<ChatThreadList>;
-        assignTopic?: (session: string, key: string, to: string | {
-            name: string;
-        }) => Promise<ChatTopicResult>;
-        topicSuggestion?: (session: string, id: string, action: "apply" | "dismiss") => Promise<ChatTopicResult>;
-        undoTopicStep?: (session: string, id: string) => Promise<ChatTopicResult>;
     } | undefined>["updateThread"]>[2]) => Promise<void>;
-    /** The host's topic layer; undefined: no topics (no chips, no suggestions) */
-    topics: import("../../..").ChatTopics | undefined;
-    assignTopic: ((key: string, to: string | {
-        name: string;
-    }) => Promise<void>) | undefined;
-    answerSuggestion: ((id: string, action: "apply" | "dismiss") => Promise<void>) | undefined;
-    /** The host's last topic step (until undone, replaced or closed) */
-    step: ChatTopicStep | null;
-    clearStep: () => void;
-    undoStep: ((id: string) => Promise<void>) | undefined;
 };
 type ThreadNameParts = ChatThread['name'];
 /**
@@ -162,19 +142,8 @@ export declare const ThreadMarkerRow: React.FC<{
 /** Where a thread stands for the list: it waits for the user, it works, or it is done */
 export type ThreadStatus = 'waiting' | 'active' | 'done';
 /**
- * A thread the host's topic layer opened that the user has not opened yet: its read mark is still
- * the one it was made with (opening it moves the mark past its creation, see `seenMark`)
- */
-export declare const unseenTopic: (thread: ChatThread) => boolean;
-/**
- * The read mark that opening `thread` sets: its latest message, and for a new topic thread at
- * least past its creation, so it counts as seen (host-stored, the same on every client)
- */
-export declare const seenMark: (thread: ChatThread, latest: number) => number;
-/**
  * The status of a thread: a question or an agent that needs input (or is blocked) waits; a turn,
- * the queue, a missing answer, a working agent or a new topic thread nobody opened yet is active;
- * the rest is done
+ * the queue, a missing answer or a working agent is active; the rest is done
  */
 export declare function threadStatus(state: ThreadTabState): ThreadStatus;
 /** A thread of a started agent (its start message, or its agents alone) or a topic of the user */
