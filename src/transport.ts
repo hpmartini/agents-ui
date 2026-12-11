@@ -7,12 +7,7 @@
  * transport is those functions, grouped. Errors are thrown as `Error`, with the HTTP status as
  * `status` where there is one (`TransportError`).
  */
-import type {
-  ChatThread,
-  ChatThreadOverrides,
-  ChatTopicStep,
-  ChatTopics,
-} from './utils/chatThreads';
+import type { ChatThread, ChatThreadOverrides } from './utils/chatThreads';
 import type {
   AgentContext,
   AgentDispatchRequest,
@@ -207,12 +202,7 @@ export interface ChatThreadList {
   overrides?: ChatThreadOverrides;
   /** An undoable tidy-up action exists */
   canUndo?: boolean;
-  /** The host's topic layer; absent = the host assigns no topics */
-  topics?: ChatTopics;
 }
-
-/** The list after a topic step, with the step (null: nothing to take back) */
-export type ChatTopicResult = ChatThreadList & { op?: ChatTopicStep | null };
 
 /** A role file `<workspace>/roles/<id>.md`; briefing assigns it to a running orchestrator */
 export interface OrchestratorRole {
@@ -448,21 +438,6 @@ export interface AgentsTransport {
     ) => Promise<ChatThread>;
     /** Reverts the last tidy-up action; without it the panel has no "Undo tidy-up" */
     undoTidy?: (session: string) => Promise<ChatThreadList>;
-    /**
-     * Topic layer (without it no topic chips or suggestions): put one message into a thread,
-     * the main chat or a new topic; apply or dismiss a suggestion; take a step back
-     */
-    assignTopic?: (
-      session: string,
-      key: string,
-      to: string | { name: string }
-    ) => Promise<ChatTopicResult>;
-    topicSuggestion?: (
-      session: string,
-      id: string,
-      action: 'apply' | 'dismiss'
-    ) => Promise<ChatTopicResult>;
-    undoTopicStep?: (session: string, id: string) => Promise<ChatTopicResult>;
   };
   /** Opening a clicked file path on the agents' machine; resolves with what the server did */
   files?: {

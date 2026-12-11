@@ -215,29 +215,3 @@ describe('AC-3/AC-5 in the tab strip', () => {
     expect(onLayout).toHaveBeenCalledWith('tabs');
   });
 });
-
-describe('a new topic thread is active until the user opens it (follow-up AC-1)', () => {
-  const topic = (extra: Partial<ChatThread> = {}) =>
-    thread('n', 'Release notes', { createdBy: 'topic', readAt: now - 3 * 3600_000, ...extra });
-
-  it('the host opened it and nobody looked: active, not done', () => {
-    expect(threadStatus(stateOf(topic()))).toBe('active');
-    // an answered prompt moved in (the model's thread) is no reason for done either
-    expect(threadStatus(stateOf(topic({ origin: null }), { lastAt: now }))).toBe('active');
-  });
-
-  it('opened once (read mark after its creation): its real status; other threads unchanged', () => {
-    expect(threadStatus(stateOf(topic({ readAt: now - 3 * 3600_000 + 1 })))).toBe('done');
-    expect(threadStatus(stateOf(thread('u', 'Mine', { createdBy: 'user' })))).toBe('done');
-    expect(threadStatus(stateOf(topic(), { need: 'question' }))).toBe('waiting');
-  });
-
-  it('shows in the active group of the list', () => {
-    const { container } = list({ tabs: [stateOf(topic())] });
-    const active = container.querySelector('[data-thread-group="active"]')!;
-    expect(active.textContent).toContain('Release notes');
-    expect(container.querySelector('[data-thread-group="done"]')?.textContent ?? '').not.toContain(
-      'Release notes'
-    );
-  });
-});
