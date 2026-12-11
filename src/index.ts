@@ -46,15 +46,7 @@ export type {
   AgentSession,
   AgentViewSettings,
 } from './types';
-export type {
-  ChatThread,
-  ChatThreadMail,
-  ChatThreadMarker,
-  ChatTopicEntry,
-  ChatTopics,
-  ChatTopicStep,
-  ChatTopicSuggestion,
-} from './utils/chatThreads';
+export type { ChatThread, ChatThreadMarker } from './utils/chatThreads';
 export {
   CHOICE_PILL_MAX,
   CHOICE_SEARCH_THRESHOLD,
