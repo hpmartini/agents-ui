@@ -195,6 +195,12 @@ describe('rail search (agents, PRs and issues in one)', () => {
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
+  it('matches the physical F key on non-latin layouts', () => {
+    render(<SearchBar />);
+    fireEvent.keyDown(document.body, { key: 'А', code: 'KeyF', ctrlKey: true, shiftKey: true });
+    expect(screen.getByRole('searchbox', { name: 'Search agents' })).toBeInTheDocument();
+  });
+
   it('leaves Ctrl+K to the app-wide search and plain Ctrl+F to the page', () => {
     render(<SearchBar />);
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });

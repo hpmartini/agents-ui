@@ -313,7 +313,9 @@ export const AgentFilterBar: React.FC<AgentFilterBarProps> = ({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-      if (!mod || e.altKey || !e.shiftKey || e.key.toLowerCase() !== 'f') return;
+      // Latin layouts go by the letter; non-latin ones (no a-z key) fall back to the physical key
+      const isF = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'f' : e.code === 'KeyF';
+      if (!mod || e.altKey || !e.shiftKey || !isF) return;
       // Rail hidden (small screen on another route) or a modal on top: not ours
       const bar = barRef.current;
       if (!bar || bar.checkVisibility?.() === false) return;
