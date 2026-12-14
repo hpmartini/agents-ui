@@ -11,6 +11,9 @@ import { canHandoffReset, HandoffResetButton, HandoffResetDialog, HandoffResetNo
 import { ImageAttachments, imageDropHandlers } from '../../ImageAttachments';
 import { ChatFileContext } from './ChatMarkdown';
 import { ChatArtifactsButton, ChatArtifactsModal, artifactRefreshKey, useChatArtifacts, } from './ChatArtifacts';
+import { ChatBtwButton, useBtwEntries } from './ChatBtw';
+import { parseBtwOverlay } from '../../../utils/btwOverlay';
+import { onBtwTabRequest } from '../../../utils/btwEvents';
 import { ChatComposer } from './ChatComposer';
 import { ChatIdContext, ChatItemView, ChatRepliesContext, ChatTagsContext, } from './ChatMessages';
 import { DRAFT_THREAD, QuoteChip, ThreadLog, ThreadTabs, sortThreadTabs, ThreadList, ThreadsFailed, useThreadLayout, isThreadKey, threadTabState, useChatThreads, } from './ChatThreads';
@@ -29,7 +32,19 @@ import { chatAgentState, chatPills, chatPlan, endedIds } from '../../../utils/ch
 import { extractNumberedChoices, screenPrompt } from '../../../utils/agentInput';
 import { dialogKeys, parseAgentDialog } from '../../../utils/agentDialog';
 import { harnessLabel, sessionHarness, stateGlyph } from '../../../utils/agentSessions';
-import { paneActiveTab, paneScreen, paneSuggestion, takePaneSuggestion, pressKeys, reattachPane, typeIntoPane, usePaneConnected, } from '../AgentTerminal';
+import { paneActiveTab, paneScreen, paneViewport, paneSuggestion, takePaneSuggestion, pressKeys, reattachPane, typeIntoPane, usePaneConnected, } from '../AgentTerminal';
+/**
+ * Closes Claude Code's /btw overlay when the pane shows one: Esc, then wait until it is gone.
+ * Never sends Esc without the overlay, that would interrupt a running turn. False: not connected.
+ */
+async function closeBtwOverlay(paneId) {
+    for (let i = 0; i < 10 && parseBtwOverlay(paneViewport(paneId)); i++) {
+        if (i % 5 === 0 && !pressKeys(paneId, '\x1b'))
+            return false;
+        await new Promise((r) => setTimeout(r, 100));
+    }
+    return true;
+}
 /** Sessions whose view shows only the user's prompts (answers hidden) */
 const PROMPTS_ONLY_KEY = 'devOrbitChatPromptsOnly';
 function readPromptsOnly() {
@@ -308,6 +323,19 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     const artifactKey = useMemo(() => artifactRefreshKey(state.messages, turns), [state.messages, turns]);
     const artifacts = useChatArtifacts(chatId, artifactKey);
     const [artifactsOpen, setArtifactsOpen] = useState(false);
+    const [artifactsTab, setArtifactsTab] = useState('artifacts');
+    const openArtifacts = (tab) => {
+        setArtifactsTab(tab);
+        setArtifactsOpen(true);
+    };
+    // /btw answers are read from Claude Code's overlay on the pane screen (BtwCapture)
+    const btwSessionId = harness === 'claude' ? sessionId : null;
+    const btw = useBtwEntries(btwSessionId);
+    // shortcut and Cmd+P open the BTW tab of this pane (a request may predate the mount)
+    useEffect(() => onBtwTabRequest(pane.id, () => {
+        setArtifactsTab('btw');
+        setArtifactsOpen(true);
+    }), [pane.id]);
     const { busy, asking, mayAsk } = chatAgentState(agent);
     // Back to idle: an echoed prompt still unlogged was withdrawn in the TUI (a few s for the poll)
     useEffect(() => {
@@ -379,10 +407,17 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                 ? await Promise.all(files.map((file) => uploads.uploadAttachment(file, pane.id)))
                 : [];
             const prompt = head + promptWithAttachments(body, stored);
+            // An open /btw overlay would swallow the typed text: close it first (Esc only while it shows)
+            if (harness === 'claude' && !(await closeBtwOverlay(pane.id))) {
+                setError(notConnected);
+                return false;
+            }
             if (!typeIntoPane(pane.id, prompt)) {
                 setError(notConnected);
                 return false;
             }
+            if (btwSessionId && /^\/btw(\s|$)/.test(prompt.trimStart()))
+                openArtifacts('btw');
             // Claude logs a typed prompt at once (or as queued); others only once the agent takes it.
             // Commands never show up as a user turn.
             if (harness !== 'claude' && !prompt.trimStart().startsWith('/'))
@@ -902,7 +937,7 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                 // under the main chat and the threads panel; empty until the status loads
                 className: "hidden shrink-0 items-end gap-3 border-t border-gray-800 px-2 pb-2 has-[button]:flex has-[[data-chat-status]]:flex", children: [_jsx("div", { className: "flex-1 min-w-0", children: _jsx(ChatStatusLine, { chatId: chatId, turns: turns, visible: active, paused: streamDown, picker: (harness === 'claude' || harness === 'omp') && (_jsx(ModelEffortPicker, { harness: harness, model: "", effort: "", keepLabel: t.keepCurrent, currentModel: state.model, currentEffort: state.effort, placement: "up", disabled: busy || !connected, onPick: switchModel, title: busy
                                     ? t.switchModelBusy
-                                    : t.switchModel(harness === 'omp' ? '/switch, /effort' : '/model, /effort') })) }) }), _jsx("div", { className: "mt-2", children: _jsx(ChatArtifactsButton, { artifacts: artifacts, onOpen: () => setArtifactsOpen(true) }) })] })), chatId && artifactsOpen && (_jsx(ChatArtifactsModal, { chatId: chatId, cwd: pane.cwd, title: pane.name, artifacts: artifacts, onClose: () => setArtifactsOpen(false) }))] }));
+                                    : t.switchModel(harness === 'omp' ? '/switch, /effort' : '/model, /effort') })) }) }), _jsx("div", { className: "mt-2", children: _jsxs("div", { className: "flex items-center gap-2", children: [_jsx(ChatArtifactsButton, { artifacts: artifacts, onOpen: () => openArtifacts('artifacts') }), _jsx(ChatBtwButton, { btw: btw, onOpen: () => openArtifacts('btw') })] }) })] })), artifactsOpen && (chatId || btw) && (_jsx(ChatArtifactsModal, { chatId: chatId, cwd: pane.cwd, title: pane.name, artifacts: artifacts, btwSessionId: btwSessionId, tab: artifactsTab, onTab: setArtifactsTab, onClose: () => setArtifactsOpen(false) }))] }));
     // tool results load their images from this chat
     return (_jsx(ChatIdContext.Provider, { value: chatId, children: _jsx(ChatTagsContext.Provider, { value: tags, children: view }) }));
 };

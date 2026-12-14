@@ -54,6 +54,7 @@ import {
   type Workspace,
   type WorkspaceTab,
 } from '../../utils/agentWorkspace';
+import { BtwCapture } from './BtwCapture';
 import { AgentTerminal } from './AgentTerminal';
 import { ChatPane } from './Chat/ChatPane';
 import type { AgentRowAction } from './AgentList';
@@ -797,6 +798,10 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
       });
     return (
       <div className="relative h-full min-h-0" data-pane-id={session.id}>
+        {/* /btw answers live only on the screen of a Claude pane (BtwCapture) */}
+        {!custom && url === null && viewSessionId && sessionHarness(session) === 'claude' && (
+          <BtwCapture paneId={session.id} sessionId={viewSessionId} />
+        )}
         {custom ? (
           custom
         ) : url !== null ? (

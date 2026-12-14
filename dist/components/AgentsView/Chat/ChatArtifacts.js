@@ -2,6 +2,7 @@ import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-run
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Code2, ExternalLink, FileText, FolderOpen, Files, Globe, Loader2, X } from 'lucide-react';
+import { BtwPanel, useBtwEntries } from './ChatBtw';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
 import { useDialogA11y } from '../../CommandPalette/useDialogA11y';
@@ -140,21 +141,24 @@ const PageDetail = ({ chatId, cwd, page, files }) => {
     const t = useLabels().terminal;
     return (_jsxs(_Fragment, { children: [_jsxs("div", { className: "flex items-center gap-2 min-h-10 px-3 py-1.5 border-b border-gray-800 shrink-0", children: [_jsxs("div", { className: "min-w-0 flex-1", children: [_jsx("div", { className: "text-sm text-gray-100 truncate", children: pageName(page) }), _jsxs("div", { className: "text-[11px] text-gray-500 truncate", title: page.url, children: [t.claudeArtifact(page.type), page.version != null && t.artifactVersion(page.version)] })] }), _jsxs("a", { href: page.url, target: "_blank", rel: "noreferrer noopener", className: `${actionBtn} !text-blue-300`, children: [_jsx(ExternalLink, { size: 13, "aria-hidden": true }), " ", t.openOnClaude] }), openFile && (_jsxs("button", { type: "button", className: actionBtn, disabled: !page.file, title: page.file ?? t.noLocalSource, onClick: () => page.file && openFile(page.file, cwd, { editor: true }), children: [_jsx(Code2, { size: 13, "aria-hidden": true }), " ", t.openSource] })), _jsx(CopyButton, { text: page.url, label: t.copyUrl, className: "!text-xs !px-2 !py-1" })] }), _jsxs("div", { className: "flex-1 min-h-0 overflow-auto thin-scrollbar bg-gray-950", children: [_jsx("dl", { className: "grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 px-4 py-3 text-xs border-b border-gray-800", children: pageFacts(page, cwd, t).map(([k, v, mono]) => (_jsxs(React.Fragment, { children: [_jsx("dt", { className: "text-gray-500", children: k }), _jsx("dd", { className: `min-w-0 break-words text-gray-200 ${mono ? 'font-mono' : ''}`, children: v })] }, k))) }), source ? (_jsx(Preview, { chatId: chatId, cwd: cwd, artifact: source }, source.path)) : page.file ? (_jsx("p", { className: "px-4 py-3 text-xs text-gray-500", children: t.sourceNotWritten(!!openFile) })) : null] })] }));
 };
-/**
- * Everything the session produced, in two sections: Claude artifacts (pages hosted on
- * claude.ai) and Files (grouped Documents / Created / Edited); the selected one on the right.
- * Arrow keys move through the list, Esc closes.
- */
-export const ChatArtifactsModal = ({ chatId, cwd, title, artifacts: initial, onClose }) => {
+export const ChatArtifactsModal = ({ chatId, cwd, title, artifacts: initial, btwSessionId = null, tab: shownTab, onTab, onClose, }) => {
     const dialogRef = useRef(null);
     const listRef = useRef(null);
     const trapTab = useDialogA11y(true, dialogRef, () => listRef.current);
     const [artifacts, setArtifacts] = useState(initial);
     const api = useTransport().artifacts;
     const t = useLabels().terminal;
+    const btw = useBtwEntries(btwSessionId, shownTab === 'btw');
+    const tab = btw && shownTab === 'btw' ? 'btw' : 'artifacts';
+    const tabRefs = useRef({});
+    // the shown tab's list takes the focus, also after a switch from outside (/btw, shortcut)
+    useEffect(() => {
+        const id = requestAnimationFrame(() => listRef.current?.focus({ preventScroll: true }));
+        return () => cancelAnimationFrame(id);
+    }, [tab]);
     useEffect(() => setArtifacts(initial), [initial]);
     useEffect(() => {
-        if (!api)
+        if (!api || !chatId)
             return;
         return pollWhileVisible(() => api
             .fetchChatArtifacts(chatId)
@@ -234,7 +238,20 @@ export const ChatArtifactsModal = ({ chatId, cwd, title, artifacts: initial, onC
                     e.stopPropagation();
                     onClose();
                 }
-            }, className: "outline-none flex flex-col w-[min(1180px,96vw)] h-[86vh] rounded-lg border border-gray-700 bg-gray-900 shadow-2xl overflow-hidden", children: [_jsxs("div", { className: "flex items-center gap-2 h-10 px-3 border-b border-gray-800 shrink-0 text-sm", children: [_jsx(Files, { size: 14, "aria-hidden": true, className: "text-gray-400" }), _jsx("h2", { id: "chat-artifacts-title", className: "font-medium text-gray-100", children: t.artifacts }), _jsx("span", { className: "text-xs text-gray-500 truncate min-w-0", children: t.countsFrom(counts, title) }), _jsx("span", { className: "flex-1" }), _jsx("button", { type: "button", onClick: onClose, className: `p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-800 ${focusRing}`, "aria-label": t.close, title: t.closeEsc, children: _jsx(X, { size: 16 }) })] }), _jsxs("div", { className: "flex-1 min-h-0 grid grid-cols-[minmax(14rem,20rem)_1fr]", children: [_jsxs("div", { ref: listRef, role: "listbox", "aria-label": t.artifacts, tabIndex: 0, "aria-activedescendant": selected ? optionId(selected) : undefined, onKeyDown: (e) => {
+            }, className: "outline-none flex flex-col w-[min(1180px,96vw)] h-[86vh] rounded-lg border border-gray-700 bg-gray-900 shadow-2xl overflow-hidden", children: [_jsxs("div", { className: "flex items-center gap-2 h-10 px-3 border-b border-gray-800 shrink-0 text-sm", children: [_jsx(Files, { size: 14, "aria-hidden": true, className: "text-gray-400" }), _jsx("h2", { id: "chat-artifacts-title", className: btw ? 'sr-only' : 'font-medium text-gray-100', children: t.artifacts }), btw && (_jsx("div", { role: "tablist", "aria-label": t.artifacts, className: "flex rounded-md bg-gray-850 p-0.5", children: ['artifacts', 'btw'].map((id, i, all) => (_jsx("button", { ref: (el) => {
+                                    tabRefs.current[id] = el;
+                                }, type: "button", role: "tab", id: `chat-artifacts-tab-${id}`, "aria-selected": tab === id, "aria-controls": "chat-artifacts-panel", tabIndex: tab === id ? 0 : -1, onClick: () => onTab?.(id), onKeyDown: (e) => {
+                                    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')
+                                        return;
+                                    e.preventDefault();
+                                    const next = all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
+                                    onTab?.(next);
+                                    tabRefs.current[next]?.focus();
+                                }, className: `px-2.5 py-0.5 rounded text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400 ${tab === id
+                                    ? 'bg-blue-600 text-white font-medium'
+                                    : 'text-gray-300 hover:text-white hover:bg-gray-700'}`, children: id === 'btw' ? t.btwTab : t.artifacts }, id))) })), _jsx("span", { className: "text-xs text-gray-500 truncate min-w-0", children: tab === 'btw'
+                                ? btw?.state === 'ready' && t.countsFrom(t.btwCount(btw.entries.length), title)
+                                : t.countsFrom(counts, title) }), _jsx("span", { className: "flex-1" }), _jsx("button", { type: "button", onClick: onClose, className: `p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-800 ${focusRing}`, "aria-label": t.close, title: t.closeEsc, children: _jsx(X, { size: 16 }) })] }), tab === 'btw' && btw ? (_jsx("div", { id: "chat-artifacts-panel", role: "tabpanel", "aria-labelledby": "chat-artifacts-tab-btw", className: "flex-1 min-h-0 flex", children: _jsx(BtwPanel, { btw: btw, listRef: listRef }) })) : (_jsxs("div", { id: "chat-artifacts-panel", role: btw ? 'tabpanel' : undefined, "aria-labelledby": btw ? 'chat-artifacts-tab-artifacts' : undefined, className: "flex-1 min-h-0 grid grid-cols-[minmax(14rem,20rem)_1fr]", children: [_jsxs("div", { ref: listRef, role: "listbox", "aria-label": t.artifacts, tabIndex: 0, "aria-activedescendant": selected ? optionId(selected) : undefined, onKeyDown: (e) => {
                                 const keys = {
                                     ArrowDown: 1,
                                     ArrowUp: -1,
@@ -245,7 +262,7 @@ export const ChatArtifactsModal = ({ chatId, cwd, title, artifacts: initial, onC
                                     return;
                                 e.preventDefault();
                                 move(keys[e.key]);
-                            }, className: `min-h-0 overflow-y-auto thin-scrollbar border-r border-gray-800 py-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400`, children: [sections.length === 0 && (_jsx("p", { className: "px-3 py-4 text-xs text-gray-500", children: t.noArtifacts })), sections.map((s) => (_jsxs("div", { role: "group", "aria-label": s.label, className: "mb-2", children: [_jsxs("div", { className: "flex items-center justify-between px-3 pt-2 pb-1 text-xs font-semibold text-gray-200", children: [s.label, _jsx("span", { className: "tabular-nums font-normal text-gray-500", children: s.groups.reduce((n, g) => n + g.items.length, 0) })] }), s.groups.map((g) => (_jsxs("div", { className: "mb-1", children: [g.label && (_jsxs("div", { className: "flex items-center justify-between px-3 pt-1 pb-1 text-[11px] font-medium uppercase tracking-wide text-gray-500", children: [g.label, _jsx("span", { className: "tabular-nums normal-case tracking-normal", children: g.items.length })] })), g.items.map(row)] }, g.label || s.label)))] }, s.label)))] }), _jsx("div", { className: "min-w-0 min-h-0 flex flex-col", children: selected?.page ? (_jsx(PageDetail, { chatId: chatId, cwd: cwd, page: selected.page, files: artifacts.files })) : selected?.file ? (_jsx(FileDetail, { chatId: chatId, cwd: cwd, file: selected.file })) : (_jsx("div", { className: "flex items-center justify-center h-full text-sm text-gray-500", children: t.nothingToPreview })) })] })] }) }), 
+                            }, className: `min-h-0 overflow-y-auto thin-scrollbar border-r border-gray-800 py-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400`, children: [sections.length === 0 && (_jsx("p", { className: "px-3 py-4 text-xs text-gray-500", children: t.noArtifacts })), sections.map((s) => (_jsxs("div", { role: "group", "aria-label": s.label, className: "mb-2", children: [_jsxs("div", { className: "flex items-center justify-between px-3 pt-2 pb-1 text-xs font-semibold text-gray-200", children: [s.label, _jsx("span", { className: "tabular-nums font-normal text-gray-500", children: s.groups.reduce((n, g) => n + g.items.length, 0) })] }), s.groups.map((g) => (_jsxs("div", { className: "mb-1", children: [g.label && (_jsxs("div", { className: "flex items-center justify-between px-3 pt-1 pb-1 text-[11px] font-medium uppercase tracking-wide text-gray-500", children: [g.label, _jsx("span", { className: "tabular-nums normal-case tracking-normal", children: g.items.length })] })), g.items.map(row)] }, g.label || s.label)))] }, s.label)))] }), _jsx("div", { className: "min-w-0 min-h-0 flex flex-col", children: chatId && selected?.page ? (_jsx(PageDetail, { chatId: chatId, cwd: cwd, page: selected.page, files: artifacts.files })) : chatId && selected?.file ? (_jsx(FileDetail, { chatId: chatId, cwd: cwd, file: selected.file })) : (_jsx("div", { className: "flex items-center justify-center h-full text-sm text-gray-500", children: t.nothingToPreview })) })] }))] }) }), 
     // A pane can sit in a transformed container; fixed positioning needs the body
     document.body);
 };

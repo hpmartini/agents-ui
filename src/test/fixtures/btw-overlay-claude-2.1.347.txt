@@ -1,0 +1,36 @@
+❯ Merke dir das Wort Pinguin. Antworte nur mit OK.
+
+⏺ OK
+
+✻ Churned for 1s · done 21:05
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  /btw Welches Wort solltest du dir merken? Nenne es und zähle danach die Zahlen 1 bis 30 je in eigener Zeile auf.
+
+    Pinguin
+
+    1
+    2
+    3
+    4
+    5
+    6
+    7
+    8
+    9
+    10
+    11
+    12
+    13
+    14
+    15
+    16
+    17
+    18
+    19
+    20
+    21
+    22
+    23
+    24                                                                                                                 ↓
+
+  ↑/↓ to scroll · c to copy · f to fork · esc to close

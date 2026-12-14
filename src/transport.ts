@@ -176,6 +176,20 @@ export interface ChatArtifacts {
   pages: ClaudeArtifact[];
 }
 
+/**
+ * One `/btw` answer of a session. Claude Code shows it only as an overlay on the pane's screen
+ * (not in the transcript), so the UI reads it from there: `answer` is what was on screen,
+ * pages the user scrolled through included; `more` when part of it was never shown.
+ */
+export interface BtwEntry {
+  id: string;
+  question: string;
+  answer: string;
+  more: boolean;
+  /** first seen, ms */
+  at: number;
+}
+
 export interface OrchestratorWorkspace {
   dir: string;
   cli: string;
@@ -393,6 +407,10 @@ export interface AgentsTransport {
       id: string,
       path: string
     ) => Promise<{ path: string; content: string; size: number; mtime: number }>;
+    /** `/btw` answers of agent session `sessionId`, newest first; without it there is no BTW tab */
+    fetchBtw?: (sessionId: string) => Promise<BtwEntry[]>;
+    /** Saves or updates (by id) an answer read from the pane's screen */
+    saveBtw?: (sessionId: string, entry: BtwEntry) => Promise<unknown>;
   };
   /** Dev servers the agents run: orphans, stop, CPU/memory */
   servers?: {

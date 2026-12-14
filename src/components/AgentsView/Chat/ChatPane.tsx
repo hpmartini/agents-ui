@@ -64,7 +64,11 @@ import {
   ChatArtifactsModal,
   artifactRefreshKey,
   useChatArtifacts,
+  type ArtifactsTab,
 } from './ChatArtifacts';
+import { ChatBtwButton, useBtwEntries } from './ChatBtw';
+import { parseBtwOverlay } from '../../../utils/btwOverlay';
+import { onBtwTabRequest } from '../../../utils/btwEvents';
 import { ChatComposer } from './ChatComposer';
 import {
   ChatIdContext,
@@ -123,6 +127,7 @@ import { harnessLabel, sessionHarness, stateGlyph } from '../../../utils/agentSe
 import {
   paneActiveTab,
   paneScreen,
+  paneViewport,
   paneSuggestion,
   takePaneSuggestion,
   pressKeys,
@@ -130,6 +135,18 @@ import {
   typeIntoPane,
   usePaneConnected,
 } from '../AgentTerminal';
+
+/**
+ * Closes Claude Code's /btw overlay when the pane shows one: Esc, then wait until it is gone.
+ * Never sends Esc without the overlay, that would interrupt a running turn. False: not connected.
+ */
+async function closeBtwOverlay(paneId: string): Promise<boolean> {
+  for (let i = 0; i < 10 && parseBtwOverlay(paneViewport(paneId)); i++) {
+    if (i % 5 === 0 && !pressKeys(paneId, '\x1b')) return false;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return true;
+}
 
 /** Sessions whose view shows only the user's prompts (answers hidden) */
 const PROMPTS_ONLY_KEY = 'devOrbitChatPromptsOnly';
@@ -569,6 +586,23 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   );
   const artifacts = useChatArtifacts(chatId, artifactKey);
   const [artifactsOpen, setArtifactsOpen] = useState(false);
+  const [artifactsTab, setArtifactsTab] = useState<ArtifactsTab>('artifacts');
+  const openArtifacts = (tab: ArtifactsTab) => {
+    setArtifactsTab(tab);
+    setArtifactsOpen(true);
+  };
+  // /btw answers are read from Claude Code's overlay on the pane screen (BtwCapture)
+  const btwSessionId = harness === 'claude' ? sessionId : null;
+  const btw = useBtwEntries(btwSessionId);
+  // shortcut and Cmd+P open the BTW tab of this pane (a request may predate the mount)
+  useEffect(
+    () =>
+      onBtwTabRequest(pane.id, () => {
+        setArtifactsTab('btw');
+        setArtifactsOpen(true);
+      }),
+    [pane.id]
+  );
 
   const { busy, asking, mayAsk } = chatAgentState(agent);
   // Back to idle: an echoed prompt still unlogged was withdrawn in the TUI (a few s for the poll)
@@ -653,10 +687,16 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         ? await Promise.all(files.map((file) => uploads.uploadAttachment(file, pane.id)))
         : [];
       const prompt = head + promptWithAttachments(body, stored);
+      // An open /btw overlay would swallow the typed text: close it first (Esc only while it shows)
+      if (harness === 'claude' && !(await closeBtwOverlay(pane.id))) {
+        setError(notConnected);
+        return false;
+      }
       if (!typeIntoPane(pane.id, prompt)) {
         setError(notConnected);
         return false;
       }
+      if (btwSessionId && /^\/btw(\s|$)/.test(prompt.trimStart())) openArtifacts('btw');
       // Claude logs a typed prompt at once (or as queued); others only once the agent takes it.
       // Commands never show up as a user turn.
       if (harness !== 'claude' && !prompt.trimStart().startsWith('/'))
@@ -1882,16 +1922,25 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             />
           </div>
           <div className="mt-2">
-            <ChatArtifactsButton artifacts={artifacts} onOpen={() => setArtifactsOpen(true)} />
+            <div className="flex items-center gap-2">
+              <ChatArtifactsButton
+                artifacts={artifacts}
+                onOpen={() => openArtifacts('artifacts')}
+              />
+              <ChatBtwButton btw={btw} onOpen={() => openArtifacts('btw')} />
+            </div>
           </div>
         </div>
       )}
-      {chatId && artifactsOpen && (
+      {artifactsOpen && (chatId || btw) && (
         <ChatArtifactsModal
           chatId={chatId}
           cwd={pane.cwd}
           title={pane.name}
           artifacts={artifacts}
+          btwSessionId={btwSessionId}
+          tab={artifactsTab}
+          onTab={setArtifactsTab}
           onClose={() => setArtifactsOpen(false)}
         />
       )}

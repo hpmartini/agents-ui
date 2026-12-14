@@ -12,12 +12,17 @@ export declare const ChatArtifactsButton: React.FC<{
 /**
  * Everything the session produced, in two sections: Claude artifacts (pages hosted on
  * claude.ai) and Files (grouped Documents / Created / Edited); the selected one on the right.
- * Arrow keys move through the list, Esc closes.
+ * Arrow keys move through the list, Esc closes. With `btwSessionId` a second tab lists the
+ * session's saved `/btw` answers; `tab` picks the one shown, the tabs switch it.
  */
+export type ArtifactsTab = 'artifacts' | 'btw';
 export declare const ChatArtifactsModal: React.FC<{
-    chatId: string;
+    chatId: string | null;
     cwd: string;
     title: string;
     artifacts: ChatArtifacts;
+    btwSessionId?: string | null;
+    tab?: ArtifactsTab;
+    onTab?: (tab: ArtifactsTab) => void;
     onClose: () => void;
 }>;

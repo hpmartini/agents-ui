@@ -147,6 +147,13 @@ export interface TerminalLabels {
     countsFrom: (counts: string, title: string) => string;
     closeEsc: string;
     noArtifacts: string;
+    btwTab: string;
+    btwButtonTitle: string;
+    btwCount: (count: number) => string;
+    btwTruncated: string;
+    btwTruncatedNote: string;
+    btwEmpty: string;
+    btwLoadFailed: string;
     nothingToPreview: string;
     openInVsCode: string;
     revealInFinder: string;
