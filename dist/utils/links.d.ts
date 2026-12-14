@@ -4,8 +4,8 @@
  * A desktop host registers its system-browser opener and built-in browser at startup (`configureLinks`).
  */
 /**
- * 'builtin': split next to the agent pane the link came from (the shell's side panel elsewhere),
- * 'side': always the shell's side panel, 'system': the system browser
+ * 'builtin': split next to the agent pane the link came from (the host's shell browser elsewhere),
+ * 'side': always the host's shell browser (Orkumo: a new browser tab), 'system': the system browser
  */
 export type LinkTarget = 'builtin' | 'side' | 'system';
 /** Where each click gesture opens a link; a plain click follows the link target */

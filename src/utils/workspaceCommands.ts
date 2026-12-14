@@ -6,8 +6,10 @@
 export type WorkspaceCommand =
   /** Split the focused pane (`view`: the host shows that view outside the tabs, split it instead) */
   | { type: 'split'; zone: 'right' | 'bottom'; view?: string }
-  /** A new tab with an empty browser pane */
-  | { type: 'browser-tab' };
+  /** A new tab with a browser pane, on `url` or empty (address bar first) */
+  | { type: 'browser-tab'; url?: string }
+  /** Close the active tab (Cmd+W outside a terminal, also typed inside the native browser view) */
+  | { type: 'close-tab' };
 
 type Handler = (command: WorkspaceCommand) => void;
 

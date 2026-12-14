@@ -160,6 +160,6 @@ export declare function splitView(ws: Workspace, key: string, zone: DropZone): W
 export declare function fillEmpty(ws: Workspace, emptyId: string, paneId: string): Workspace;
 /** Id for a new, empty browser pane (address bar, no page yet) */
 export declare const newBrowserPaneId: (ws: Workspace) => string;
-/** A new tab with an empty browser pane */
-export declare function openBrowserTab(ws: Workspace): Workspace;
+/** A new tab with a browser pane on `url` (http(s) only), else an empty one */
+export declare function openBrowserTab(ws: Workspace, url?: string): Workspace;
 export {};

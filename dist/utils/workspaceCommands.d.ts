@@ -10,9 +10,14 @@ export type WorkspaceCommand =
     zone: 'right' | 'bottom';
     view?: string;
 }
-/** A new tab with an empty browser pane */
+/** A new tab with a browser pane, on `url` or empty (address bar first) */
  | {
     type: 'browser-tab';
+    url?: string;
+}
+/** Close the active tab (Cmd+W outside a terminal, also typed inside the native browser view) */
+ | {
+    type: 'close-tab';
 };
 type Handler = (command: WorkspaceCommand) => void;
 /** Called by the agents view; returns the unregister function */
