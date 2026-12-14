@@ -187,22 +187,27 @@ describe('rail search (agents, PRs and issues in one)', () => {
     expect(searchButton()).toHaveTextContent('login');
   });
 
-  it('opens with Ctrl+K (Cmd+K on macOS) and focuses the field', () => {
+  it('opens with Ctrl+Shift+F (Cmd+Shift+F on macOS) and focuses the field', () => {
     render(<SearchBar />);
-    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: 'F', ctrlKey: true, shiftKey: true });
     expect(screen.getByRole('searchbox', { name: 'Search agents' })).toHaveFocus();
-    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: 'F', ctrlKey: true, shiftKey: true });
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
-  it('leaves Ctrl+K to the terminal, there it takes Ctrl+Shift+K', () => {
+  it('leaves Ctrl+K to the app-wide search and plain Ctrl+F to the page', () => {
+    render(<SearchBar />);
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: 'f', ctrlKey: true });
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('takes the same chord inside a terminal (Ctrl+Shift+F is no readline key)', () => {
     render(<SearchBar />);
     const xterm = document.createElement('div');
     xterm.className = 'xterm';
     document.body.appendChild(xterm);
-    fireEvent.keyDown(xterm, { key: 'k', ctrlKey: true });
-    expect(screen.queryByRole('searchbox')).toBeNull();
-    fireEvent.keyDown(xterm, { key: 'K', ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(xterm, { key: 'F', ctrlKey: true, shiftKey: true });
     expect(screen.getByRole('searchbox', { name: 'Search agents' })).toBeInTheDocument();
     xterm.remove();
   });

@@ -72,13 +72,12 @@ export const AgentFilterBar = ({ sort, onSort, active, onToggle, chipCounts, sho
     const [searchOpen, setSearchOpen] = useState(false);
     const barRef = useRef(null);
     const current = SORT_OPTIONS.find((o) => o.key === sort.key) || SORT_OPTIONS[0];
-    // Cmd/Ctrl+K toggles the search; in a terminal off macOS Ctrl+K is readline's kill-line, so
-    // there it takes Ctrl+Shift+K (as the palette does with P)
+    // Cmd/Ctrl+Shift+F toggles the search: Cmd/Ctrl+K belongs to the host's app-wide search, and
+    // with Shift this chord is no readline key, so it works inside a terminal too
     useEffect(() => {
         const onKey = (e) => {
             const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-            const inTerminal = !isMac && !!e.target?.closest?.('.xterm');
-            if (!mod || e.altKey || e.key.toLowerCase() !== 'k' || e.shiftKey !== inTerminal)
+            if (!mod || e.altKey || !e.shiftKey || e.key.toLowerCase() !== 'f')
                 return;
             // Rail hidden (small screen on another route) or a modal on top: not ours
             const bar = barRef.current;
