@@ -308,13 +308,14 @@ export const AgentFilterBar: React.FC<AgentFilterBarProps> = ({
   const barRef = useRef<HTMLDivElement>(null);
   const current = SORT_OPTIONS.find((o) => o.key === sort.key) || SORT_OPTIONS[0];
 
-  // Cmd/Ctrl+K toggles the search; in a terminal off macOS Ctrl+K is readline's kill-line, so
-  // there it takes Ctrl+Shift+K (as the palette does with P)
+  // Cmd/Ctrl+Shift+F toggles the search: Cmd/Ctrl+K belongs to the host's app-wide search, and
+  // with Shift this chord is no readline key, so it works inside a terminal too
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-      const inTerminal = !isMac && !!(e.target as HTMLElement | null)?.closest?.('.xterm');
-      if (!mod || e.altKey || e.key.toLowerCase() !== 'k' || e.shiftKey !== inTerminal) return;
+      // Latin layouts go by the letter; non-latin ones (no a-z key) fall back to the physical key
+      const isF = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'f' : e.code === 'KeyF';
+      if (!mod || e.altKey || !e.shiftKey || !isF) return;
       // Rail hidden (small screen on another route) or a modal on top: not ours
       const bar = barRef.current;
       if (!bar || bar.checkVisibility?.() === false) return;
