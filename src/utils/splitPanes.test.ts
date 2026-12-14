@@ -91,6 +91,12 @@ describe('openBrowserTab / openEmptyTab', () => {
     expect(ws.tabs).toHaveLength(2);
   });
 
+  it('opens a browser tab on a page (a link without its own pane, #I-06)', () => {
+    const ws = openBrowserTab(open('a'), 'https://example.com/x?y=1');
+    expect(browserUrl(activeTab(ws).activeSessionId)).toBe('https://example.com/x?y=1');
+    expect(ws.tabs).toHaveLength(2);
+  });
+
   it('numbers browser panes apart', () => {
     const ws = openBrowserTab(openBrowserTab(EMPTY_WORKSPACE));
     expect(new Set(ws.tabs.flatMap((t) => t.panes)).size).toBe(2);

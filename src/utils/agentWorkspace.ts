@@ -588,7 +588,8 @@ export function fillEmpty(ws: Workspace, emptyId: string, paneId: string): Works
 /** Id for a new, empty browser pane (address bar, no page yet) */
 export const newBrowserPaneId = (ws: Workspace): string => freshPaneId(ws, BROWSER_PREFIX, '');
 
-/** A new tab with an empty browser pane */
-export function openBrowserTab(ws: Workspace): Workspace {
-  return openSession(ws, newBrowserPaneId(ws));
+/** A new tab with a browser pane on `url` (http(s) only), else an empty one */
+export function openBrowserTab(ws: Workspace, url = ''): Workspace {
+  const page = /^https?:\/\//i.test(url) ? url : '';
+  return openSession(ws, freshPaneId(ws, BROWSER_PREFIX, page));
 }

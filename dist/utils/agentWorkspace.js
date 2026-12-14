@@ -478,7 +478,8 @@ export function fillEmpty(ws, emptyId, paneId) {
 }
 /** Id for a new, empty browser pane (address bar, no page yet) */
 export const newBrowserPaneId = (ws) => freshPaneId(ws, BROWSER_PREFIX, '');
-/** A new tab with an empty browser pane */
-export function openBrowserTab(ws) {
-    return openSession(ws, newBrowserPaneId(ws));
+/** A new tab with a browser pane on `url` (http(s) only), else an empty one */
+export function openBrowserTab(ws, url = '') {
+    const page = /^https?:\/\//i.test(url) ? url : '';
+    return openSession(ws, freshPaneId(ws, BROWSER_PREFIX, page));
 }

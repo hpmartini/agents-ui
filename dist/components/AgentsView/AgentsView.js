@@ -858,12 +858,19 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     const railOpenIds = useMemo(() => new Set([...openIdSet, ...paneOfRow.keys()]), [openIdSet, paneOfRow]);
     // Host shortcuts (Cmd+D, Cmd+Shift+D, new browser tab): split the focused pane into an empty one
     const activePaneId = workspace.tabs.find((t) => t.id === workspace.activeTabId)?.activeSessionId ?? null;
-    const commandState = useRef({ activePaneId, active, workspaceActions, onOpenView });
-    commandState.current = { activePaneId, active, workspaceActions, onOpenView };
+    const activeTabId = workspace.activeTabId;
+    const commandState = useRef({ activePaneId, activeTabId, active, workspaceActions, onOpenView });
+    commandState.current = { activePaneId, activeTabId, active, workspaceActions, onOpenView };
     useEffect(() => registerWorkspaceCommands((command) => {
-        const { activePaneId: paneId, active: shown, workspaceActions: ws, onOpenView: open, } = commandState.current;
+        const { activePaneId: paneId, activeTabId: tabId, active: shown, workspaceActions: ws, onOpenView: open, } = commandState.current;
+        if (command.type === 'close-tab') {
+            // only the tab the user sees; on another mode Cmd+W does nothing
+            if (shown && tabId)
+                ws.closeTab(tabId);
+            return;
+        }
         if (command.type === 'browser-tab')
-            ws.openBrowserTab();
+            ws.openBrowserTab(command.url);
         else if (command.view)
             ws.splitView(command.view, command.zone);
         else

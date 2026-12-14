@@ -23,7 +23,7 @@ export declare function useAgentWorkspace(): {
     /** Cmd+D / Cmd+Shift+D on pane `id`; without it (or unknown) a tab with an empty pane */
     splitEmpty: (id: string | null, zone: "right" | "bottom") => void;
     splitView: (key: string, zone: "right" | "bottom") => void;
-    openBrowserTab: () => void;
+    openBrowserTab: (url?: string) => void;
     /** The empty split `emptyId` becomes `paneId` (moved here if open elsewhere) */
     fillEmpty: (emptyId: string, paneId: string) => void;
     fillView: (emptyId: string, key: string) => void;

@@ -105,7 +105,7 @@ export function useAgentWorkspace() {
           return next === ws ? openEmptyTab(ws) : next;
         }),
       splitView: (key: string, zone: 'right' | 'bottom') => apply((ws) => splitView(ws, key, zone)),
-      openBrowserTab: () => apply(openBrowserTab),
+      openBrowserTab: (url?: string) => apply((ws) => openBrowserTab(ws, url)),
       /** The empty split `emptyId` becomes `paneId` (moved here if open elsewhere) */
       fillEmpty: (emptyId: string, paneId: string) => apply((ws) => fillEmpty(ws, emptyId, paneId)),
       fillView: (emptyId: string, key: string) =>

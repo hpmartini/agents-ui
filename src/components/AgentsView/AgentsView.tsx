@@ -1213,18 +1213,25 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   // Host shortcuts (Cmd+D, Cmd+Shift+D, new browser tab): split the focused pane into an empty one
   const activePaneId =
     workspace.tabs.find((t) => t.id === workspace.activeTabId)?.activeSessionId ?? null;
-  const commandState = useRef({ activePaneId, active, workspaceActions, onOpenView });
-  commandState.current = { activePaneId, active, workspaceActions, onOpenView };
+  const activeTabId = workspace.activeTabId;
+  const commandState = useRef({ activePaneId, activeTabId, active, workspaceActions, onOpenView });
+  commandState.current = { activePaneId, activeTabId, active, workspaceActions, onOpenView };
   useEffect(
     () =>
       registerWorkspaceCommands((command) => {
         const {
           activePaneId: paneId,
+          activeTabId: tabId,
           active: shown,
           workspaceActions: ws,
           onOpenView: open,
         } = commandState.current;
-        if (command.type === 'browser-tab') ws.openBrowserTab();
+        if (command.type === 'close-tab') {
+          // only the tab the user sees; on another mode Cmd+W does nothing
+          if (shown && tabId) ws.closeTab(tabId);
+          return;
+        }
+        if (command.type === 'browser-tab') ws.openBrowserTab(command.url);
         else if (command.view) ws.splitView(command.view, command.zone);
         else ws.splitEmpty(paneId, command.zone);
         if (!shown) open();
