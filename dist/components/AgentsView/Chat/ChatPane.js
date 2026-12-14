@@ -43,7 +43,8 @@ async function closeBtwOverlay(paneId) {
             return false;
         await new Promise((r) => setTimeout(r, 100));
     }
-    return true;
+    // still open: typed text would hit its live keys (c copies, f forks)
+    return !parseBtwOverlay(paneViewport(paneId));
 }
 /** Sessions whose view shows only the user's prompts (answers hidden) */
 const PROMPTS_ONLY_KEY = 'devOrbitChatPromptsOnly';

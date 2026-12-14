@@ -142,6 +142,7 @@ import type { SplitChoice } from './SplitPicker';
 import { requestBtwTab } from '../../utils/btwEvents';
 import { registerWorkspaceCommands } from '../../utils/workspaceCommands';
 import { inModalDialog } from '../../utils/modalDialog';
+import { newUuid } from '../../utils/uuid';
 
 /** Composer prefill (Orkumo: router state of the board's "Agent starten", chat history's "Continue") */
 export interface AgentsPrefill {
@@ -1355,8 +1356,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     ) => {
       const id = `interactive-${Date.now()}`;
       // A known session id lets the UI view read this terminal's transcript
-      if (command === 'claude' && ptyArgs.length === 0)
-        ptyArgs = ['--session-id', crypto.randomUUID()];
+      if (command === 'claude' && ptyArgs.length === 0) ptyArgs = ['--session-id', newUuid()];
       targets.pinTarget(id, target);
       setCloudSessions((prev) => [
         ...prev,
@@ -1700,7 +1700,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             return;
           }
           if (orchestrator) {
-            const sessionId = crypto.randomUUID();
+            const sessionId = newUuid();
             await updateSettings((latest) => ({
               orchestrators: [...latest.orchestrators, sessionId],
             }));

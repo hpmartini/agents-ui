@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useTransport } from '../../host';
 import { createBtwCapture } from '../../utils/btwOverlay';
 import { notifyBtwSaved } from '../../utils/btwEvents';
+import { newUuid } from '../../utils/uuid';
 import { paneViewport } from './AgentTerminal';
 const POLL_MS = 1000;
 /**
@@ -15,13 +16,18 @@ export function BtwCapture({ paneId, sessionId }) {
         if (!save)
             return;
         const step = createBtwCapture();
+        // an answer whose save failed is sent again on the next poll (entries are upserted by id)
+        let unsaved = null;
         const timer = setInterval(() => {
-            const entry = step(paneViewport(paneId), Date.now(), crypto.randomUUID());
+            const entry = step(paneViewport(paneId), Date.now(), newUuid()) ?? unsaved;
             if (!entry)
                 return;
+            unsaved = null;
             save(sessionId, entry)
                 .then(() => notifyBtwSaved(sessionId))
-                .catch(() => { });
+                .catch(() => {
+                unsaved ??= entry;
+            });
         }, POLL_MS);
         return () => clearInterval(timer);
     }, [save, paneId, sessionId]);

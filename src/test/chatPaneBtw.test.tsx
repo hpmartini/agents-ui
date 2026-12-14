@@ -15,7 +15,7 @@ window.HTMLElement.prototype.scrollIntoView = vi.fn();
 
 const OVERLAY = readFileSync(join(__dirname, 'fixtures/btw-overlay-claude-2.1.347.txt'), 'utf8');
 
-const pty = vi.hoisted(() => ({ log: [] as string[], overlay: 0 }));
+const pty = vi.hoisted(() => ({ log: [] as string[], overlay: 0, stuck: false }));
 vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../components/AgentsView/AgentTerminal')>()),
   usePaneConnected: () => true,
@@ -24,7 +24,7 @@ vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
   paneViewport: () => (pty.overlay > 0 ? OVERLAY : '> \n'),
   pressKeys: (_id: string, keys: string) => {
     pty.log.push(`keys:${JSON.stringify(keys)}`);
-    if (keys === '\x1b') pty.overlay = 0;
+    if (keys === '\x1b' && !pty.stuck) pty.overlay = 0;
     return true;
   },
   typeIntoPane: (_id: string, text: string) => (pty.log.push(`type:${text}`), true),
@@ -34,6 +34,7 @@ afterEach(() => {
   localStorage.clear();
   pty.log.length = 0;
   pty.overlay = 0;
+  pty.stuck = false;
 });
 
 const PANE: AgentSession = {
@@ -137,6 +138,16 @@ describe('/btw in the chat view', () => {
     pty.log.length = 0;
     send(input, 'again');
     await waitFor(() => expect(pty.log).toEqual(['type:again']));
+  });
+
+  it('an overlay that stays open after Esc gets no text typed into it (c/f are live keys there)', async () => {
+    const input = mount();
+    pty.overlay = 99;
+    pty.stuck = true;
+    send(input, 'copy that');
+    await waitFor(() => expect(pty.log.length).toBeGreaterThanOrEqual(2), { timeout: 3000 });
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(pty.log.some((l) => l.startsWith('type:'))).toBe(false);
   });
 
   it('a workspace request (shortcut, Cmd+P) opens the BTW tab of its pane', async () => {

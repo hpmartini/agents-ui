@@ -43,6 +43,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { requestBtwTab } from '../../utils/btwEvents';
 import { registerWorkspaceCommands } from '../../utils/workspaceCommands';
 import { inModalDialog } from '../../utils/modalDialog';
+import { newUuid } from '../../utils/uuid';
 const noop = () => { };
 const NO_APPS = [];
 const NO_ISSUES = {
@@ -972,7 +973,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         const id = `interactive-${Date.now()}`;
         // A known session id lets the UI view read this terminal's transcript
         if (command === 'claude' && ptyArgs.length === 0)
-            ptyArgs = ['--session-id', crypto.randomUUID()];
+            ptyArgs = ['--session-id', newUuid()];
         targets.pinTarget(id, target);
         setCloudSessions((prev) => [
             ...prev,
@@ -1265,7 +1266,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                     return;
                 }
                 if (orchestrator) {
-                    const sessionId = crypto.randomUUID();
+                    const sessionId = newUuid();
                     await updateSettings((latest) => ({
                         orchestrators: [...latest.orchestrators, sessionId],
                     }));

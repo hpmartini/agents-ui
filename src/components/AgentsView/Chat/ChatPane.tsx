@@ -145,7 +145,8 @@ async function closeBtwOverlay(paneId: string): Promise<boolean> {
     if (i % 5 === 0 && !pressKeys(paneId, '\x1b')) return false;
     await new Promise((r) => setTimeout(r, 100));
   }
-  return true;
+  // still open: typed text would hit its live keys (c copies, f forks)
+  return !parseBtwOverlay(paneViewport(paneId));
 }
 
 /** Sessions whose view shows only the user's prompts (answers hidden) */
