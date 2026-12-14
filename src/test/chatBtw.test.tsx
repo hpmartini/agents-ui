@@ -13,7 +13,7 @@ window.HTMLElement.prototype.scrollIntoView = vi.fn();
 const entry = (id: string, at: number, over: Partial<BtwEntry> = {}): BtwEntry => ({
   id,
   question: `question ${id}`,
-  answer: `answer **${id}**`,
+  answer: `answer ${id}`,
   more: false,
   at,
   ...over,
@@ -82,6 +82,14 @@ describe('BTW tab', () => {
     fireEvent.keyDown(screen.getByRole('listbox', { name: 'BTW' }), { key: 'ArrowDown' });
     expect(options[1].getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tabpanel').textContent).toContain('answer old');
+  });
+
+  it('shows the answer as the screen showed it: line breaks kept, no markdown re-render', async () => {
+    renderWith(api(async () => [entry('a', 1, { answer: 'Pinguin\n\n1\n2\n**x**' })]));
+    fireEvent.click(await screen.findByRole('button', { name: /BTW/ }));
+    const answer = screen.getByTestId('btw-answer');
+    expect(answer.textContent).toBe('Pinguin\n\n1\n2\n**x**');
+    expect(answer.className).toContain('whitespace-pre-wrap');
   });
 
   it('arrow keys move between the Artifacts and BTW tabs', async () => {

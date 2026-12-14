@@ -6,7 +6,7 @@ import { useLabels } from '../../../labels';
 import { relativeTime } from '../../../utils/chatHistory';
 import { onBtwSaved } from '../../../utils/btwEvents';
 import { pollWhileVisible } from '../../../utils/visiblePoll';
-import { ChatMarkdown, CopyButton } from './ChatMarkdown';
+import { CopyButton } from './ChatMarkdown';
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-blue-400';
 
@@ -208,7 +208,13 @@ export const BtwPanel: React.FC<{
               className="flex-1 min-h-0 overflow-auto thin-scrollbar bg-gray-950"
             >
               <div className="px-5 py-4 max-w-3xl">
-                <ChatMarkdown text={selected.answer} />
+                {/* screen text Claude Code already rendered: markdown again would merge its lines */}
+                <pre
+                  data-testid="btw-answer"
+                  className="whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-gray-200"
+                >
+                  {selected.answer}
+                </pre>
                 {selected.more && (
                   <p className="mt-4 text-xs text-gray-500">{t.btwTruncatedNote}</p>
                 )}
