@@ -9,7 +9,9 @@ export type WorkspaceCommand =
   /** A new tab with a browser pane, on `url` or empty (address bar first) */
   | { type: 'browser-tab'; url?: string }
   /** Close the active tab (Cmd+W outside a terminal, also typed inside the native browser view) */
-  | { type: 'close-tab' };
+  | { type: 'close-tab' }
+  /** Open the focused Claude pane's artifacts window on its BTW tab (switches it to the UI view) */
+  | { type: 'btw' };
 
 type Handler = (command: WorkspaceCommand) => void;
 

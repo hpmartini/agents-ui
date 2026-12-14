@@ -40,8 +40,10 @@ import { composerStartCwd, railTargetCwd, issueDraftToTask, promptWithAttachment
 import { DirectoryPicker } from './DirectoryPicker';
 import { MAIN_AGENT_EVENT, MainAgentDialog } from './MainAgentDialog';
 import { ConfirmDialog } from './ConfirmDialog';
+import { requestBtwTab } from '../../utils/btwEvents';
 import { registerWorkspaceCommands } from '../../utils/workspaceCommands';
 import { inModalDialog } from '../../utils/modalDialog';
+import { newUuid } from '../../utils/uuid';
 const noop = () => { };
 const NO_APPS = [];
 const NO_ISSUES = {
@@ -859,10 +861,37 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     // Host shortcuts (Cmd+D, Cmd+Shift+D, new browser tab): split the focused pane into an empty one
     const activePaneId = workspace.tabs.find((t) => t.id === workspace.activeTabId)?.activeSessionId ?? null;
     const activeTabId = workspace.activeTabId;
-    const commandState = useRef({ activePaneId, activeTabId, active, workspaceActions, onOpenView });
-    commandState.current = { activePaneId, activeTabId, active, workspaceActions, onOpenView };
+    const commandState = useRef({
+        activePaneId,
+        activeTabId,
+        active,
+        workspaceActions,
+        onOpenView,
+        allPanes,
+        setPaneView,
+    });
+    commandState.current = {
+        activePaneId,
+        activeTabId,
+        active,
+        workspaceActions,
+        onOpenView,
+        allPanes,
+        setPaneView,
+    };
     useEffect(() => registerWorkspaceCommands((command) => {
-        const { activePaneId: paneId, activeTabId: tabId, active: shown, workspaceActions: ws, onOpenView: open, } = commandState.current;
+        const { activePaneId: paneId, activeTabId: tabId, active: shown, workspaceActions: ws, onOpenView: open, allPanes: panes, setPaneView: setView, } = commandState.current;
+        if (command.type === 'btw') {
+            // /btw answers exist only for Claude panes (captured from its overlay)
+            const pane = paneId ? panes.find((s) => s.id === paneId) : undefined;
+            if (!paneId || !pane || sessionHarness(pane) !== 'claude')
+                return;
+            setView(paneId, 'chat');
+            requestBtwTab(paneId);
+            if (!shown)
+                open();
+            return;
+        }
         if (command.type === 'close-tab') {
             // only the tab the user sees; on another mode Cmd+W does nothing
             if (shown && tabId)
@@ -944,7 +973,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         const id = `interactive-${Date.now()}`;
         // A known session id lets the UI view read this terminal's transcript
         if (command === 'claude' && ptyArgs.length === 0)
-            ptyArgs = ['--session-id', crypto.randomUUID()];
+            ptyArgs = ['--session-id', newUuid()];
         targets.pinTarget(id, target);
         setCloudSessions((prev) => [
             ...prev,
@@ -1237,7 +1266,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                     return;
                 }
                 if (orchestrator) {
-                    const sessionId = crypto.randomUUID();
+                    const sessionId = newUuid();
                     await updateSettings((latest) => ({
                         orchestrators: [...latest.orchestrators, sessionId],
                     }));

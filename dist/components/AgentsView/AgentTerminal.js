@@ -113,19 +113,25 @@ export function pressKeys(id, keys) {
     sendTo(pane, { type: 'input', data: keys });
     return true;
 }
-/** Last `maxLines` non-empty lines of pane `id`'s visible screen ('' without a terminal) */
-export function paneScreen(id, maxLines = 18) {
+/** Every line of pane `id`'s visible screen, blank ones kept ('' without a terminal) */
+export function paneViewport(id) {
     const terminal = paneTerminals.get(id)?.terminal;
     if (!terminal)
         return '';
     const buffer = terminal.buffer.active;
     const lines = [];
     for (let y = buffer.viewportY; y < buffer.viewportY + terminal.rows; y++) {
-        const line = buffer.getLine(y)?.translateToString(true) ?? '';
-        if (line.trim())
-            lines.push(line);
+        lines.push(buffer.getLine(y)?.translateToString(true) ?? '');
     }
-    return lines.slice(-maxLines).join('\n');
+    return lines.join('\n');
+}
+/** Last `maxLines` non-empty lines of pane `id`'s visible screen ('' without a terminal) */
+export function paneScreen(id, maxLines = 18) {
+    return paneViewport(id)
+        .split('\n')
+        .filter((line) => line.trim())
+        .slice(-maxLines)
+        .join('\n');
 }
 /**
  * The question tab Claude's dialog in pane `id` is on: its tab row marks it by background colour

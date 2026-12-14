@@ -49,6 +49,8 @@ export declare function typeIntoPane(id: string, text: string): boolean;
 export declare function reattachPane(id: string): boolean;
 /** Sends raw keys to pane `id`'s PTY (Esc, a choice number); false when not connected */
 export declare function pressKeys(id: string, keys: string): boolean;
+/** Every line of pane `id`'s visible screen, blank ones kept ('' without a terminal) */
+export declare function paneViewport(id: string): string;
 /** Last `maxLines` non-empty lines of pane `id`'s visible screen ('' without a terminal) */
 export declare function paneScreen(id: string, maxLines?: number): string;
 /**

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Code2, ExternalLink, FileText, FolderOpen, Files, Globe, Loader2, X } from 'lucide-react';
+import { BtwPanel, useBtwEntries } from './ChatBtw';
 import type { ChatArtifact, ChatArtifacts, ClaudeArtifact } from '../../../transport';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
@@ -282,24 +283,47 @@ const PageDetail: React.FC<{
 /**
  * Everything the session produced, in two sections: Claude artifacts (pages hosted on
  * claude.ai) and Files (grouped Documents / Created / Edited); the selected one on the right.
- * Arrow keys move through the list, Esc closes.
+ * Arrow keys move through the list, Esc closes. With `btwSessionId` a second tab lists the
+ * session's saved `/btw` answers; `tab` picks the one shown, the tabs switch it.
  */
+export type ArtifactsTab = 'artifacts' | 'btw';
+
 export const ChatArtifactsModal: React.FC<{
-  chatId: string;
+  chatId: string | null;
   cwd: string;
   title: string;
   artifacts: ChatArtifacts;
+  btwSessionId?: string | null;
+  tab?: ArtifactsTab;
+  onTab?: (tab: ArtifactsTab) => void;
   onClose: () => void;
-}> = ({ chatId, cwd, title, artifacts: initial, onClose }) => {
+}> = ({
+  chatId,
+  cwd,
+  title,
+  artifacts: initial,
+  btwSessionId = null,
+  tab: shownTab,
+  onTab,
+  onClose,
+}) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const trapTab = useDialogA11y(true, dialogRef, () => listRef.current);
   const [artifacts, setArtifacts] = useState(initial);
   const api = useTransport().artifacts;
   const t = useLabels().terminal;
+  const btw = useBtwEntries(btwSessionId, shownTab === 'btw');
+  const tab: ArtifactsTab = btw && shownTab === 'btw' ? 'btw' : 'artifacts';
+  const tabRefs = useRef<Partial<Record<ArtifactsTab, HTMLButtonElement | null>>>({});
+  // the shown tab's list takes the focus, also after a switch from outside (/btw, shortcut)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => listRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(id);
+  }, [tab]);
   useEffect(() => setArtifacts(initial), [initial]);
   useEffect(() => {
-    if (!api) return;
+    if (!api || !chatId) return;
     return pollWhileVisible(
       () =>
         api
@@ -439,11 +463,51 @@ export const ChatArtifactsModal: React.FC<{
       >
         <div className="flex items-center gap-2 h-10 px-3 border-b border-gray-800 shrink-0 text-sm">
           <Files size={14} aria-hidden className="text-gray-400" />
-          <h2 id="chat-artifacts-title" className="font-medium text-gray-100">
+          <h2 id="chat-artifacts-title" className={btw ? 'sr-only' : 'font-medium text-gray-100'}>
             {t.artifacts}
           </h2>
+          {btw && (
+            <div
+              role="tablist"
+              aria-label={t.artifacts}
+              className="flex rounded-md bg-gray-850 p-0.5"
+            >
+              {(['artifacts', 'btw'] as const).map((id, i, all) => (
+                <button
+                  key={id}
+                  ref={(el) => {
+                    tabRefs.current[id] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`chat-artifacts-tab-${id}`}
+                  aria-selected={tab === id}
+                  aria-controls="chat-artifacts-panel"
+                  tabIndex={tab === id ? 0 : -1}
+                  onClick={() => onTab?.(id)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                    e.preventDefault();
+                    const next =
+                      all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
+                    onTab?.(next);
+                    tabRefs.current[next]?.focus();
+                  }}
+                  className={`px-2.5 py-0.5 rounded text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400 ${
+                    tab === id
+                      ? 'bg-blue-600 text-white font-medium'
+                      : 'text-gray-300 hover:text-white hover:bg-gray-700'
+                  }`}
+                >
+                  {id === 'btw' ? t.btwTab : t.artifacts}
+                </button>
+              ))}
+            </div>
+          )}
           <span className="text-xs text-gray-500 truncate min-w-0">
-            {t.countsFrom(counts, title)}
+            {tab === 'btw'
+              ? btw?.state === 'ready' && t.countsFrom(t.btwCount(btw.entries.length), title)
+              : t.countsFrom(counts, title)}
           </span>
           <span className="flex-1" />
           <button
@@ -457,66 +521,87 @@ export const ChatArtifactsModal: React.FC<{
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 grid grid-cols-[minmax(14rem,20rem)_1fr]">
+        {tab === 'btw' && btw ? (
           <div
-            ref={listRef}
-            role="listbox"
-            aria-label={t.artifacts}
-            tabIndex={0}
-            aria-activedescendant={selected ? optionId(selected) : undefined}
-            onKeyDown={(e) => {
-              const keys: Record<string, number | 'first' | 'last'> = {
-                ArrowDown: 1,
-                ArrowUp: -1,
-                Home: 'first',
-                End: 'last',
-              };
-              if (!(e.key in keys)) return;
-              e.preventDefault();
-              move(keys[e.key]);
-            }}
-            className={`min-h-0 overflow-y-auto thin-scrollbar border-r border-gray-800 py-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400`}
+            id="chat-artifacts-panel"
+            role="tabpanel"
+            aria-labelledby="chat-artifacts-tab-btw"
+            className="flex-1 min-h-0 flex"
           >
-            {sections.length === 0 && (
-              <p className="px-3 py-4 text-xs text-gray-500">{t.noArtifacts}</p>
-            )}
-            {sections.map((s) => (
-              <div key={s.label} role="group" aria-label={s.label} className="mb-2">
-                <div className="flex items-center justify-between px-3 pt-2 pb-1 text-xs font-semibold text-gray-200">
-                  {s.label}
-                  <span className="tabular-nums font-normal text-gray-500">
-                    {s.groups.reduce((n, g) => n + g.items.length, 0)}
-                  </span>
-                </div>
-                {s.groups.map((g) => (
-                  <div key={g.label || s.label} className="mb-1">
-                    {g.label && (
-                      <div className="flex items-center justify-between px-3 pt-1 pb-1 text-[11px] font-medium uppercase tracking-wide text-gray-500">
-                        {g.label}
-                        <span className="tabular-nums normal-case tracking-normal">
-                          {g.items.length}
-                        </span>
-                      </div>
-                    )}
-                    {g.items.map(row)}
+            <BtwPanel btw={btw} listRef={listRef} />
+          </div>
+        ) : (
+          <div
+            id="chat-artifacts-panel"
+            role={btw ? 'tabpanel' : undefined}
+            aria-labelledby={btw ? 'chat-artifacts-tab-artifacts' : undefined}
+            className="flex-1 min-h-0 grid grid-cols-[minmax(14rem,20rem)_1fr]"
+          >
+            <div
+              ref={listRef}
+              role="listbox"
+              aria-label={t.artifacts}
+              tabIndex={0}
+              aria-activedescendant={selected ? optionId(selected) : undefined}
+              onKeyDown={(e) => {
+                const keys: Record<string, number | 'first' | 'last'> = {
+                  ArrowDown: 1,
+                  ArrowUp: -1,
+                  Home: 'first',
+                  End: 'last',
+                };
+                if (!(e.key in keys)) return;
+                e.preventDefault();
+                move(keys[e.key]);
+              }}
+              className={`min-h-0 overflow-y-auto thin-scrollbar border-r border-gray-800 py-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400`}
+            >
+              {sections.length === 0 && (
+                <p className="px-3 py-4 text-xs text-gray-500">{t.noArtifacts}</p>
+              )}
+              {sections.map((s) => (
+                <div key={s.label} role="group" aria-label={s.label} className="mb-2">
+                  <div className="flex items-center justify-between px-3 pt-2 pb-1 text-xs font-semibold text-gray-200">
+                    {s.label}
+                    <span className="tabular-nums font-normal text-gray-500">
+                      {s.groups.reduce((n, g) => n + g.items.length, 0)}
+                    </span>
                   </div>
-                ))}
-              </div>
-            ))}
-          </div>
+                  {s.groups.map((g) => (
+                    <div key={g.label || s.label} className="mb-1">
+                      {g.label && (
+                        <div className="flex items-center justify-between px-3 pt-1 pb-1 text-[11px] font-medium uppercase tracking-wide text-gray-500">
+                          {g.label}
+                          <span className="tabular-nums normal-case tracking-normal">
+                            {g.items.length}
+                          </span>
+                        </div>
+                      )}
+                      {g.items.map(row)}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
 
-          <div className="min-w-0 min-h-0 flex flex-col">
-            {selected?.page ? (
-              <PageDetail chatId={chatId} cwd={cwd} page={selected.page} files={artifacts.files} />
-            ) : selected?.file ? (
-              <FileDetail chatId={chatId} cwd={cwd} file={selected.file} />
-            ) : (
-              <div className="flex items-center justify-center h-full text-sm text-gray-500">
-                {t.nothingToPreview}
-              </div>
-            )}
+            <div className="min-w-0 min-h-0 flex flex-col">
+              {chatId && selected?.page ? (
+                <PageDetail
+                  chatId={chatId}
+                  cwd={cwd}
+                  page={selected.page}
+                  files={artifacts.files}
+                />
+              ) : chatId && selected?.file ? (
+                <FileDetail chatId={chatId} cwd={cwd} file={selected.file} />
+              ) : (
+                <div className="flex items-center justify-center h-full text-sm text-gray-500">
+                  {t.nothingToPreview}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>,
     // A pane can sit in a transformed container; fixed positioning needs the body

@@ -13,6 +13,7 @@ import { stateGlyph, transcriptId, sessionHarness, UI_VIEW_HARNESSES, } from '..
 import { useHost, useTransport } from '../../host';
 import { useLabels } from '../../labels';
 import { AGENT_TAB_MIME, browserUrl, dropZone, prunedRoot, shellCwd, insertPosition, stepIndices, hiddenTabIds, isEmptyPane, isLocalPane, paneViewKey, stripScroll, tabTitle, } from '../../utils/agentWorkspace';
+import { BtwCapture } from './BtwCapture';
 import { AgentTerminal } from './AgentTerminal';
 import { ChatPane } from './Chat/ChatPane';
 import { inModalDialog } from '../../utils/modalDialog';
@@ -416,7 +417,7 @@ export const AgentWorkspace = ({ sessions, workspace, onActivateTab, onFocusPane
                 onMaximize: multi ? () => onDetach(session.id) : undefined,
                 headerProps: dragHeader,
             });
-        return (_jsxs("div", { className: "relative h-full min-h-0", "data-pane-id": session.id, children: [custom ? (custom) : url !== null ? (_jsx(BrowserPane, { url: locations[session.id] ?? url, paneId: session.id, autoFocusAddress: !url && !locations[session.id] && visible && active, onUrlChange: onBrowserLocation && ((next) => onBrowserLocation(session.id, next)), active: active, onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onMaximize: multi ? () => onDetach(session.id) : undefined, headerProps: dragHeader })) : (
+        return (_jsxs("div", { className: "relative h-full min-h-0", "data-pane-id": session.id, children: [!custom && url === null && viewSessionId && sessionHarness(session) === 'claude' && (_jsx(BtwCapture, { paneId: session.id, sessionId: viewSessionId })), custom ? (custom) : url !== null ? (_jsx(BrowserPane, { url: locations[session.id] ?? url, paneId: session.id, autoFocusAddress: !url && !locations[session.id] && visible && active, onUrlChange: onBrowserLocation && ((next) => onBrowserLocation(session.id, next)), active: active, onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onMaximize: multi ? () => onDetach(session.id) : undefined, headerProps: dragHeader })) : (
                 // The terminal stays mounted under the UI view: its PTY is the agent
                 _jsx("div", { className: `h-full ${chatView ? 'invisible' : ''}`, "aria-hidden": chatView, children: _jsx(AgentTerminal, { session: session, visible: visible && !chatView, active: active && !chatView, focused: focused && !chatView, onFocus: () => onFocusPane(session.id), onClose: () => onClosePane(session.id), onPeek: onPeek && (() => onPeek(session.id)), onMaximize: multi ? () => onDetach(session.id) : undefined, solo: !multi, meta: renderPaneMeta?.(session), hostActions: hostActions, contextTokens: contextTokens, handoffResetTokens: handoffResetTokens, paneView: chatView ? null : paneView, onOpenLink: onOpenLink && ((link) => onOpenLink(session.id, link)), onShowChat: viewable && onSetView ? () => onSetView(session.id, 'chat') : undefined, headerProps: dragHeader && {
                             ...dragHeader,
