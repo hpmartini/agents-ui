@@ -182,7 +182,8 @@ const ToolBlock: React.FC<{ block: Extract<ChatBlock, { type: 'tool' }> }> = ({ 
   );
 };
 
-export const AssistantBlock: React.FC<{ block: ChatBlock }> = ({ block }) => {
+/** Memoized: a turn of hundreds of steps renders the step that is new, not all of them per line */
+export const AssistantBlock: React.FC<{ block: ChatBlock }> = React.memo(({ block }) => {
   const t = useLabels().terminal;
   if (!block) return null;
   if (block.type === 'text') return block.text ? <ChatMarkdown text={block.text} /> : null;
@@ -201,7 +202,8 @@ export const AssistantBlock: React.FC<{ block: ChatBlock }> = ({ block }) => {
       </Collapsible>
     );
   return <ToolBlock block={block} />;
-};
+});
+AssistantBlock.displayName = 'AssistantBlock';
 
 /** Message another agent sent with `orkumo send`: not the user's bubble, the sender links to it; `queued`: held until the agent's turn ends */
 const AgentMessage: React.FC<{

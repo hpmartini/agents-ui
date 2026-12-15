@@ -51,7 +51,8 @@ const ToolBlock = ({ block }) => {
                                 ? t.diffLines(diff.length)
                                 : '' })] }), children: [diff ? (_jsx(DiffView, { lines: diff })) : (_jsx("pre", { className: "mt-1 max-h-48 overflow-auto rounded bg-gray-950 p-2 text-xs font-mono text-gray-300", children: JSON.stringify(block.input, null, 2) })), block.result !== undefined && (_jsx("pre", { className: `mt-1.5 max-h-64 overflow-auto rounded p-2 text-xs font-mono whitespace-pre-wrap ${block.isError ? 'bg-red-950/40 text-red-200' : 'bg-gray-950 text-gray-400'}`, children: block.result || t.noOutput })), block.images && _jsx(ResultImages, { refs: block.images })] }));
 };
-export const AssistantBlock = ({ block }) => {
+/** Memoized: a turn of hundreds of steps renders the step that is new, not all of them per line */
+export const AssistantBlock = React.memo(({ block }) => {
     const t = useLabels().terminal;
     if (!block)
         return null;
@@ -60,7 +61,8 @@ export const AssistantBlock = ({ block }) => {
     if (block.type === 'thinking')
         return (_jsx(Collapsible, { summary: _jsxs(_Fragment, { children: [_jsx(Brain, { size: 12, "aria-hidden": true, className: "text-purple-300" }), " ", t.thinking] }), children: _jsx("div", { className: "text-xs text-gray-400 whitespace-pre-wrap", children: block.text || t.thinkingHidden }) }));
     return _jsx(ToolBlock, { block: block });
-};
+});
+AssistantBlock.displayName = 'AssistantBlock';
 /** Message another agent sent with `orkumo send`: not the user's bubble, the sender links to it; `queued`: held until the agent's turn ends */
 const AgentMessage = ({ id, name, body, queued }) => {
     const actions = React.useContext(ViewActionsContext);

@@ -20,6 +20,7 @@ export declare const QuoteBox: React.FC<{
 export declare const ChatTagsContext: React.Context<ReadonlySet<string>>;
 /** The chat a message list belongs to: its tool results' images load from there */
 export declare const ChatIdContext: React.Context<string | null>;
+/** Memoized: a turn of hundreds of steps renders the step that is new, not all of them per line */
 export declare const AssistantBlock: React.FC<{
     block: ChatBlock;
 }>;
