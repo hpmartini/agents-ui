@@ -13,7 +13,8 @@ import type { ScreenTerminal } from './terminalScreen';
  *
  * The footer names only the keys that work right now: scroll when the answer is longer than the
  * overlay (↓ at the right edge marks that more follows), browse and clear with more than one
- * question, copy once there is an answer. The questions are the process's whole history, also
+ * question, copy once there is an answer. A narrow pane wraps the footer, and a background job
+ * (`claude attach`) sets "← 25 agents" to its right, wrapped beside it. The questions are the process's whole history, also
  * from before a /clear.
  */
 export interface BtwOverlay {

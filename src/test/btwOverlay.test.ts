@@ -85,6 +85,18 @@ describe('the overlay forms of Claude Code 2.1.347', () => {
     });
     term.dispose();
   });
+  // A background job's pane (`claude attach`) adds "· ← N agents" to the footer, wrapped beside it
+  it.each([
+    [140, /^Green, when mixing paint or pigments\. .* roughly white instead\.$/],
+    [90, /^Green, .* blue and yellow\ngive roughly white instead\.$/],
+    [70, /^Green, .* \(additive\nmixing\), .* instead\.$/],
+    [48, /^Green, .* With\nlight .* yellow\ngive roughly white instead\.$/],
+  ])('a background job, %i columns wide', (width, answer) => {
+    const overlay = parseBtwOverlay(fixture(`btw-job-${width}-claude-2.1.347.txt`));
+    expect(overlay).toMatchObject({ count: 2, pending: false, more: false });
+    expect(overlay?.question).toMatch(/^Which colour do you get from blue an/);
+    expect(overlay?.answer).toMatch(answer);
+  });
   it('an answer that quotes /btw lines and an overlay footer stays the answer', () => {
     const quoting = fixture('btw-short-claude-2.1.347.txt').replace(
       '    Pinguin',

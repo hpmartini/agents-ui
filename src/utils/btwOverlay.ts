@@ -14,7 +14,8 @@ import type { ScreenTerminal } from './terminalScreen';
  *
  * The footer names only the keys that work right now: scroll when the answer is longer than the
  * overlay (↓ at the right edge marks that more follows), browse and clear with more than one
- * question, copy once there is an answer. The questions are the process's whole history, also
+ * question, copy once there is an answer. A narrow pane wraps the footer, and a background job
+ * (`claude attach`) sets "← 25 agents" to its right, wrapped beside it. The questions are the process's whole history, also
  * from before a /clear.
  */
 export interface BtwOverlay {
@@ -32,7 +33,11 @@ export interface BtwScreen extends BtwOverlay {
 }
 
 const RULE = /^▔{10,}/;
-const FOOTER = /^ {2}\S.*esc to close\s*$/;
+const FOOTER_KEY =
+  /^ {2}(↑\/↓ to scroll|tab to browse|c to copy|f to fork|x to clear|esc to close)/;
+const FOOTER_LINE = /^ {2}\S/;
+/** The agents hint right of the footer, or its wrapped rest */
+const RIGHT_COLUMN = /\s*←.*$|\s{3,}\S.*$/;
 const COPY_KEY = /c to copy/;
 const HEADER = /^ {2}\/btw\s+(.*)$/;
 const SCROLL_MARK = /\s{2,}([↑↓])\s*$/;
@@ -42,6 +47,21 @@ const isBlank = (line: string) => line.trim() === '';
 const lastMatch = (lines: string[], pattern: RegExp) =>
   lines.map((line) => pattern.test(line)).lastIndexOf(true);
 
+/** The key hints at the bottom of the overlay, unwrapped, and the row they start on */
+function findFooter(lines: string[]): { row: number; keys: string } | null {
+  const hint = lastMatch(lines, FOOTER_KEY);
+  if (hint < 0) return null;
+  let row = hint;
+  while (row > 0 && FOOTER_LINE.test(lines[row - 1])) row--;
+  let end = hint + 1;
+  while (end < lines.length && FOOTER_LINE.test(lines[end])) end++;
+  const keys = lines
+    .slice(row, end)
+    .map((line) => line.trim().replace(RIGHT_COLUMN, ''))
+    .join(' ');
+  return keys.includes('esc to close') ? { row, keys } : null;
+}
+
 /**
  * Reads the open /btw overlay from a pane screen (blank lines kept), or null when none is open.
  * `selectedRow`: the screen row of the question whose answer shows, see `readBtwOverlay`;
@@ -49,13 +69,14 @@ const lastMatch = (lines: string[], pattern: RegExp) =>
  */
 export function parseBtwOverlay(screen: string, selectedRow?: number | null): BtwScreen | null {
   const lines = screen.split('\n');
-  const footer = lastMatch(lines, FOOTER);
-  const rule = lastMatch(lines.slice(0, Math.max(footer, 0)), RULE);
+  const footer = findFooter(lines);
+  if (!footer) return null;
+  const rule = lastMatch(lines.slice(0, footer.row), RULE);
   if (rule < 0) return null;
 
   const questions: { row: number; text: string }[] = [];
   let i = rule + 1;
-  for (; i < footer && !isBlank(lines[i]); i++) {
+  for (; i < footer.row && !isBlank(lines[i]); i++) {
     const header = lines[i].match(HEADER);
     if (header) questions.push({ row: i, text: header[1].trim() });
     else if (questions.length) questions[questions.length - 1].text += ` ${lines[i].trim()}`;
@@ -65,7 +86,7 @@ export function parseBtwOverlay(screen: string, selectedRow?: number | null): Bt
   if (!shown?.text) return null;
 
   let more = false;
-  const body = lines.slice(i, footer).map((line) => {
+  const body = lines.slice(i, footer.row).map((line) => {
     const mark = line.match(SCROLL_MARK);
     if (mark) {
       if (mark[1] === '↓') more = true;
@@ -82,7 +103,7 @@ export function parseBtwOverlay(screen: string, selectedRow?: number | null): Bt
     question: shown.text,
     answer,
     more,
-    pending: !COPY_KEY.test(lines[footer]),
+    pending: !COPY_KEY.test(footer.keys),
     count: questions.length,
   };
 }
