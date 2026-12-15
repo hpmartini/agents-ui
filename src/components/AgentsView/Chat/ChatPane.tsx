@@ -118,6 +118,7 @@ import { ModelEffortPicker } from '../ModelEffortPicker';
 import { switchCommands } from '../../../utils/modelMatrix';
 import { splitImages } from '../../../utils/chatComposer';
 import { composerMaxHeight } from './composerMax';
+import { closeBtwOverlay, useBtwPane } from './useBtwPane';
 import { openAskSelects } from '../../../utils/ompAskForm';
 import { chatAgentState, chatPills, chatPlan, endedIds } from '../../../utils/chatActivity';
 import { extractNumberedChoices, screenPrompt } from '../../../utils/agentInput';
@@ -127,6 +128,7 @@ import {
   paneActiveTab,
   paneScreen,
   paneBtwOverlay,
+  panePromptInput,
   paneSuggestion,
   takePaneSuggestion,
   pressKeys,
@@ -134,19 +136,6 @@ import {
   typeIntoPane,
   usePaneConnected,
 } from '../AgentTerminal';
-
-/**
- * Closes Claude Code's /btw overlay when the pane shows one: Esc, then wait until it is gone.
- * Never sends Esc without the overlay, that would interrupt a running turn. False: not connected.
- */
-async function closeBtwOverlay(paneId: string): Promise<boolean> {
-  for (let i = 0; i < 10 && paneBtwOverlay(paneId); i++) {
-    if (i % 5 === 0 && !pressKeys(paneId, '\x1b')) return false;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  // still open: typed text would hit its live keys (c copies, f forks)
-  return !paneBtwOverlay(paneId);
-}
 
 /** Sessions whose view shows only the user's prompts (answers hidden) */
 const PROMPTS_ONLY_KEY = 'devOrbitChatPromptsOnly';
@@ -594,6 +583,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   // /btw answers are read from Claude Code's overlay on the pane screen (BtwCapture)
   const btwSessionId = harness === 'claude' ? sessionId : null;
   const btw = useBtwEntries(btwSessionId);
+  const btwPane = useBtwPane(pane.id, btwSessionId, btw?.state === 'ready' ? btw.entries : []);
   // shortcut and Cmd+P open the BTW tab of this pane (a request may predate the mount)
   useEffect(
     () =>
@@ -679,39 +669,57 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     [harness, dialog, state.messages]
   );
 
-  // `head`: thread tag line and reply quote, in front of what the user typed
-  const sendPrompt = async (head: string, body: string, files: File[]): Promise<boolean> => {
-    setError(null);
+  // `head`: thread tag line and reply quote, in front of what the user typed. Resolves to an
+  // error text, null when sent.
+  const typePrompt = async (head: string, body: string, files: File[]): Promise<string | null> => {
     try {
       const stored = uploads
         ? await Promise.all(files.map((file) => uploads.uploadAttachment(file, pane.id)))
         : [];
       const prompt = head + promptWithAttachments(body, stored);
+      if (btwPane.loading) return t.btwLoadBusy;
       // Esc would cut off a /btw answer still being written, and Claude keeps nothing of it
-      if (harness === 'claude' && paneBtwOverlay(pane.id)?.pending) {
-        setError(t.btwStillAnswering);
-        return false;
-      }
+      if (harness === 'claude' && paneBtwOverlay(pane.id)?.pending) return t.btwStillAnswering;
       // An open /btw overlay would swallow the typed text: close it first (Esc only while it shows)
-      if (harness === 'claude' && !(await closeBtwOverlay(pane.id))) {
-        setError(notConnected);
-        return false;
+      if (harness === 'claude' && !(await closeBtwOverlay(pane.id))) return notConnected;
+      if (!typeIntoPane(pane.id, prompt)) return notConnected;
+      const btwCommand = btwSessionId ? /^\/btw(?:\s+([\s\S]*))?$/.exec(prompt.trim()) : null;
+      if (btwCommand) {
+        if (btwCommand[1]) btwPane.sent(btwCommand[1]);
+        openArtifacts('btw');
       }
-      if (!typeIntoPane(pane.id, prompt)) {
-        setError(notConnected);
-        return false;
-      }
-      if (btwSessionId && /^\/btw(\s|$)/.test(prompt.trimStart())) openArtifacts('btw');
       // Claude logs a typed prompt at once (or as queued); others only once the agent takes it.
       // Commands never show up as a user turn.
       if (harness !== 'claude' && !prompt.trimStart().startsWith('/'))
         dispatch({ type: 'event', event: { type: 'devorbit_sent', text: prompt } });
-      return true;
+      return null;
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.sendingFailed);
-      return false;
+      return e instanceof Error ? e.message : t.sendingFailed;
     }
   };
+  const sendPrompt = async (head: string, body: string, files: File[]): Promise<boolean> => {
+    setError(null);
+    const failed = await typePrompt(head, body, files);
+    setError(failed);
+    return failed === null;
+  };
+
+  const btwAnswering = btwPane.run?.answeredAt === null && !btwPane.run.late;
+  const btwBlocked = !connected
+    ? notConnected
+    : prompting
+      ? t.btwDialogOpen
+      : btwAnswering
+        ? t.btwStillAnswering
+        : null;
+  // the BTW tab types over the pane: text left in the terminal's input would go out with it
+  const withEmptyInput = async (action: () => Promise<string | null>) =>
+    panePromptInput(pane.id) ? t.btwInputNotEmpty : action();
+  const askBtw = (question: string) => withEmptyInput(() => typePrompt('', `/btw ${question}`, []));
+  const loadBtw = () =>
+    withEmptyInput(async () =>
+      paneBtwOverlay(pane.id)?.pending ? t.btwStillAnswering : btwPane.load()
+    );
 
   // Every message leaves through here: the open tab decides whether it goes to the main chat or
   // into a thread (its tag line in front)
@@ -1944,6 +1952,17 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           title={pane.name}
           artifacts={artifacts}
           btwSessionId={btwSessionId}
+          btwPane={
+            btwSessionId
+              ? {
+                  run: btwPane.run,
+                  loading: btwPane.loading,
+                  blocked: btwBlocked,
+                  ask: askBtw,
+                  load: loadBtw,
+                }
+              : undefined
+          }
           tab={artifactsTab}
           onTab={setArtifactsTab}
           onClose={() => setArtifactsOpen(false)}

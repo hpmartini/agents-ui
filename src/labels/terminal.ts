@@ -167,6 +167,20 @@ export interface TerminalLabels {
   btwEmpty: string;
   btwLoadFailed: string;
   btwStillAnswering: string;
+  btwRunning: string;
+  btwRunLate: string;
+  btwAskLabel: string;
+  btwAskPlaceholder: string;
+  btwAsk: string;
+  btwDialogOpen: string;
+  btwInputNotEmpty: string;
+  btwLoadTerminal: string;
+  btwLoadTerminalTitle: string;
+  btwLoadProgress: (done: number, total: number) => string;
+  btwLoadBusy: string;
+  btwLoadNone: string;
+  btwMissing: string;
+  btwMissingNote: string;
   nothingToPreview: string;
   openInVsCode: string;
   revealInFinder: string;
@@ -587,6 +601,22 @@ export const terminalEn: TerminalLabels = {
     'No /btw answers yet. Ask a side question with /btw in this chat or terminal; the answer is saved here when it appears.',
   btwLoadFailed: 'Could not load /btw answers.',
   btwStillAnswering: 'Claude is still writing the /btw answer. Send again when it is done.',
+  btwRunning: 'Claude is answering…',
+  btwRunLate: 'No answer yet. Check the terminal: the question may be waiting there.',
+  btwAskLabel: 'Ask /btw',
+  btwAskPlaceholder: 'Side question, without interrupting the work',
+  btwAsk: 'Ask',
+  btwDialogOpen: 'A dialog is open in the terminal. Answer it first, then ask.',
+  btwInputNotEmpty: 'There is unsent text in the terminal input. Send or clear it there first.',
+  btwLoadTerminal: 'Load from terminal',
+  btwLoadTerminalTitle:
+    'Reads the /btw answers Claude Code still holds; opens /btw in the terminal for a moment',
+  btwLoadProgress: (done, total) => `Loading ${done} of ${total}…`,
+  btwLoadBusy: 'The /btw answers are being loaded from the terminal. Send again when that is done.',
+  btwLoadNone: 'Claude Code holds no /btw answers in this terminal.',
+  btwMissing: 'Answer not recorded',
+  btwMissingNote:
+    'This answer was never recorded. If the session is still running, “Load from terminal” can fetch it.',
   nothingToPreview: 'Nothing to preview',
   openInVsCode: 'Open in VS Code',
   revealInFinder: 'Reveal in Finder',
@@ -1017,6 +1047,23 @@ export const terminalDe: TerminalLabels = {
   btwLoadFailed: '/btw-Antworten konnten nicht geladen werden.',
   btwStillAnswering:
     'Claude schreibt noch an der /btw-Antwort. Sende erneut, sobald sie fertig ist.',
+  btwRunning: 'Claude antwortet…',
+  btwRunLate: 'Noch keine Antwort. Sieh im Terminal nach: Die Frage wartet vielleicht dort.',
+  btwAskLabel: '/btw fragen',
+  btwAskPlaceholder: 'Zwischenfrage, ohne die Arbeit zu unterbrechen',
+  btwAsk: 'Fragen',
+  btwDialogOpen: 'Im Terminal ist ein Dialog offen. Beantworte ihn zuerst, dann frage.',
+  btwInputNotEmpty:
+    'In der Terminal-Eingabe steht ungesendeter Text. Sende oder lösche ihn dort zuerst.',
+  btwLoadTerminal: 'Aus dem Terminal laden',
+  btwLoadTerminalTitle:
+    'Liest die /btw-Antworten, die Claude Code noch hält; öffnet dafür kurz /btw im Terminal',
+  btwLoadProgress: (done, total) => `Lade ${done} von ${total}…`,
+  btwLoadBusy: 'Die /btw-Antworten werden gerade aus dem Terminal geladen. Sende danach erneut.',
+  btwLoadNone: 'Claude Code hält in diesem Terminal keine /btw-Antworten.',
+  btwMissing: 'Antwort nicht erfasst',
+  btwMissingNote:
+    'Diese Antwort wurde nie erfasst. Läuft die Session noch, holt „Aus dem Terminal laden“ sie nach.',
   nothingToPreview: 'Nichts zur Vorschau',
   openInVsCode: 'In VS Code öffnen',
   revealInFinder: 'Im Finder zeigen',

@@ -277,6 +277,12 @@ export function paneSuggestion(id: string): ReturnType<typeof promptSuggestion> 
   return terminal ? promptSuggestion(terminal) : null;
 }
 
+/** What is typed in pane `id`'s input line, null when empty */
+export function panePromptInput(id: string): string | null {
+  const terminal = paneTerminals.get(id)?.terminal;
+  return terminal ? promptInput(terminal) : null;
+}
+
 /** Nerd Font first (prompt and TUI glyphs), plain monospace when none is installed */
 export const DEFAULT_TERMINAL_FONT =
   '"JetBrainsMono Nerd Font", "JetBrainsMono NF", "MesloLGS NF", "Hack Nerd Font", "FiraCode Nerd Font", "Symbols Nerd Font Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace';
