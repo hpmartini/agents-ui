@@ -196,9 +196,13 @@ describe('click gestures', () => {
     expect(linkTargetFor(ev({ altKey: true }), 'system', k)).toBe('builtin');
   });
 
-  it('terminal: Cmd/Ctrl is the click itself, Shift/Option on top pick', () => {
+  it('terminal: Cmd/Ctrl and the middle button follow their setting, Shift/Option on top win', () => {
     const k = DEFAULT_LINK_KEYS;
-    expect(linkTargetFor(ev({ metaKey: true }), 'builtin', k, true)).toBe('builtin');
+    expect(linkTargetFor(ev({ metaKey: true }), 'builtin', k, true)).toBe('system');
+    expect(linkTargetFor(ev({ ctrlKey: true }), 'builtin', { ...k, cmd: 'side' }, true)).toBe(
+      'side'
+    );
+    expect(linkTargetFor(ev({}, 1), 'builtin', k, true)).toBe('system');
     expect(linkTargetFor(ev({ metaKey: true, shiftKey: true }), 'builtin', k, true)).toBe('side');
     expect(linkTargetFor(ev({ ctrlKey: true, altKey: true }), 'side', k, true)).toBe('builtin');
   });

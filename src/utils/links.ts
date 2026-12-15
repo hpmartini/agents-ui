@@ -42,7 +42,7 @@ export function routeLink(url: string, target: LinkTarget): LinkRoute {
 
 /**
  * Target of a click gesture. Precedence: middle button, Cmd/Ctrl, Option, Shift. In a terminal
- * Cmd/Ctrl is the click itself (a plain click selects text), so only Option and Shift pick
+ * every click on a link holds Cmd/Ctrl (a plain click selects text), so Option and Shift go first
  */
 export function linkTargetFor(
   e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean },
@@ -51,7 +51,8 @@ export function linkTargetFor(
   terminal = false
 ): LinkTarget {
   if (e.button === 1) return keys.middle;
-  if (!terminal && (e.metaKey || e.ctrlKey)) return keys.cmd;
+  const picksOther = terminal && (e.altKey || e.shiftKey);
+  if ((e.metaKey || e.ctrlKey) && !picksOther) return keys.cmd;
   if (e.altKey) return keys.alt;
   if (e.shiftKey) return keys.shift;
   return click;

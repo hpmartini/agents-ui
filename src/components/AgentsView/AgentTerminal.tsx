@@ -396,11 +396,11 @@ function createPaneTerminal(
   hostOptions: ITerminalOptions | undefined,
   props: Pick<PaneTerminal, 'onClose' | 'onOpenLink' | 'cwd' | 'openFile'>
 ): PaneTerminal {
-  // Like other terminals: a plain click selects text, Cmd/Ctrl-click opens (#140); Shift and
-  // Option on top pick the target set in the settings. Shared by plain-text URLs (WebLinksAddon) and OSC 8 hyperlinks, which
+  // Like other terminals: a plain click selects text, Cmd/Ctrl-click (#140) and middle click open,
+  // Shift and Option on top of Cmd/Ctrl pick; each target is the one set in the settings. Shared by plain-text URLs (WebLinksAddon) and OSC 8 hyperlinks, which
   // xterm otherwise opens through its own confirm() + window.open, a dead end in the desktop app
   const activateLink = (event: MouseEvent, uri: string) => {
-    if (!(event.metaKey || event.ctrlKey)) return;
+    if (event.button !== 1 && !(event.metaKey || event.ctrlKey)) return;
     const open = pane.onOpenLink;
     // after xterm's own mouseup handling: opening the split remounts this pane
     const target = linkTargetFor(event, getLinkTarget(), getLinkKeys(), true);
