@@ -9,12 +9,14 @@ import type { TerminalLabels } from '../../../labels/terminal';
 import { useDialogA11y } from '../../CommandPalette/useDialogA11y';
 import { relativeTime } from '../../../utils/chatHistory';
 import { useOpenFile } from '../../../utils/openFile';
+import { useThrottled } from '../../../hooks/useThrottled';
 import { pollWhileVisible } from '../../../utils/visiblePoll';
 import { ChatFileContext, ChatMarkdown, CopyButton } from './ChatMarkdown';
 import type { ChatMessage } from '../../../utils/chatEvents';
 
 /** While the modal is open: documents appear without a tool call the client could see */
 const MODAL_POLL_MS = 4000;
+const REFRESH_MS = 15_000;
 
 /** Tools whose result changes the list: file writes (omp's arrive mapped) and claude.ai publishes */
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'edit', 'Artifact']);
@@ -34,13 +36,14 @@ const actionBtn = `flex items-center gap-1.5 px-2 py-1 rounded text-xs text-gray
 
 /**
  * Artifacts of a chat, refetched whenever `refreshKey` changes (finished file tool calls,
- * turns). Errors keep the last list: the chat itself reports a gone session.
+ * turns), at most every `REFRESH_MS`. Errors keep the last list: the chat itself reports a gone session.
  */
 const NONE: ChatArtifacts = { files: [], pages: [] };
 
 export function useChatArtifacts(chatId: string | null, refreshKey: string): ChatArtifacts {
   const [artifacts, setArtifacts] = useState<ChatArtifacts>(NONE);
   const api = useTransport().artifacts;
+  const key = useThrottled(refreshKey, REFRESH_MS);
   useEffect(() => {
     if (!chatId || !api) return setArtifacts(NONE);
     let cancelled = false;
@@ -51,7 +54,7 @@ export function useChatArtifacts(chatId: string | null, refreshKey: string): Cha
     return () => {
       cancelled = true;
     };
-  }, [api, chatId, refreshKey]);
+  }, [api, chatId, key]);
   return artifacts;
 }
 

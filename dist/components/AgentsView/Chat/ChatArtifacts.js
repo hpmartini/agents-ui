@@ -8,10 +8,12 @@ import { useLabels } from '../../../labels';
 import { useDialogA11y } from '../../CommandPalette/useDialogA11y';
 import { relativeTime } from '../../../utils/chatHistory';
 import { useOpenFile } from '../../../utils/openFile';
+import { useThrottled } from '../../../hooks/useThrottled';
 import { pollWhileVisible } from '../../../utils/visiblePoll';
 import { ChatFileContext, ChatMarkdown, CopyButton } from './ChatMarkdown';
 /** While the modal is open: documents appear without a tool call the client could see */
 const MODAL_POLL_MS = 4000;
+const REFRESH_MS = 15_000;
 /** Tools whose result changes the list: file writes (omp's arrive mapped) and claude.ai publishes */
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'edit', 'Artifact']);
 /** Changes when a file tool call finishes or a turn ends: then the list is fetched again */
@@ -28,12 +30,13 @@ const focusRing = 'focus-visible:outline-2 focus-visible:outline-blue-400';
 const actionBtn = `flex items-center gap-1.5 px-2 py-1 rounded text-xs text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-300 ${focusRing}`;
 /**
  * Artifacts of a chat, refetched whenever `refreshKey` changes (finished file tool calls,
- * turns). Errors keep the last list: the chat itself reports a gone session.
+ * turns), at most every `REFRESH_MS`. Errors keep the last list: the chat itself reports a gone session.
  */
 const NONE = { files: [], pages: [] };
 export function useChatArtifacts(chatId, refreshKey) {
     const [artifacts, setArtifacts] = useState(NONE);
     const api = useTransport().artifacts;
+    const key = useThrottled(refreshKey, REFRESH_MS);
     useEffect(() => {
         if (!chatId || !api)
             return setArtifacts(NONE);
@@ -45,7 +48,7 @@ export function useChatArtifacts(chatId, refreshKey) {
         return () => {
             cancelled = true;
         };
-    }, [api, chatId, refreshKey]);
+    }, [api, chatId, key]);
     return artifacts;
 }
 /** Pages the agent published or linked to; a page it only read is listed, not counted */

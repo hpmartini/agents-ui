@@ -7,6 +7,7 @@ import { cacheCountdown, formatTokens } from '../../../utils/agentCache';
 import { CacheBadge } from '../CacheBadge';
 import { LimitBar } from '../../UsageView/LimitBar';
 import { WEEK_TICKS, weekPace } from '../../../utils/usage';
+import { useThrottled } from '../../../hooks/useThrottled';
 import { pollWhileVisible } from '../../../utils/visiblePoll';
 const POLL_MS = 15_000;
 /**
@@ -43,6 +44,8 @@ export const ChatStatusLine = ({ chatId, turns, visible, paused = false, picker 
     }, []);
     const chat = useTransport().chat;
     const t = useLabels().terminal;
+    // short turns in many panes must not spend the server's request budget
+    const turn = useThrottled(turns, POLL_MS);
     useEffect(() => {
         const fetchStatus = chat?.fetchChatStatus;
         if (!fetchStatus || paused)
@@ -65,7 +68,7 @@ export const ChatStatusLine = ({ chatId, turns, visible, paused = false, picker 
             cancelled = true;
             stop();
         };
-    }, [chat, chatId, turns, visible, paused]);
+    }, [chat, chatId, turn, visible, paused]);
     if (!status)
         return null;
     const { git, cache, context, limits } = status;
