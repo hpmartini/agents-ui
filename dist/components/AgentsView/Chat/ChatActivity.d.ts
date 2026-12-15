@@ -18,5 +18,5 @@ interface ChatActivityProps {
  * Plan with checkmarks, the pills of the background work, the running turn: above the input, or
  * (`side`) as sections of the pane's side panel
  */
-export declare const ChatActivity: React.FC<ChatActivityProps>;
+export declare const ChatActivity: React.NamedExoticComponent<ChatActivityProps>;
 export {};

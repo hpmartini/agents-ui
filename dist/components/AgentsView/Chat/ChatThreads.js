@@ -15,6 +15,9 @@ const smallBtn = `inline-flex items-center gap-1 whitespace-nowrap rounded px-1.
 const POLL_MS = 15_000;
 // On screen: a thread opened or a tidy-up done by the orchestrator's CLI shows within this (AC-6: 3 s)
 const LIVE_POLL_MS = 2_000;
+// Without a list: the same empty ones on every render, or every chat row renders again with them
+const NO_THREADS = [];
+const NO_TASKS = [];
 /** Threads of the pane's session from the host; `orchestrator` null: no threads for it */
 export function useChatThreads(session, active = false) {
     const api = useTransport().threads;
@@ -101,8 +104,8 @@ export function useChatThreads(session, active = false) {
         /** The routing is known: the first list is in (or there is no host list to wait for) */
         settled: !api || !session || list !== null,
         status,
-        threads: list?.threads ?? [],
-        tasks: list?.tasks ?? [],
+        threads: list?.threads ?? NO_THREADS,
+        tasks: list?.tasks ?? NO_TASKS,
         overrides: list?.overrides,
         canUndo: !!list?.canUndo,
         /** undefined: the host cannot undo a tidy-up */

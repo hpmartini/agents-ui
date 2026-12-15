@@ -87,4 +87,20 @@ describe('finished background work', () => {
     expect(screen.getByText(/sync done$/)).toBeTruthy();
     expect(screen.getByText('serve 0')).toBeTruthy();
   });
+
+  it('hundreds of running pills build only what a row can show, the rest on "+N more"', () => {
+    const events: unknown[] = [];
+    for (let i = 0; i < 300; i++) {
+      events.push(tool(`sh${i}`, 'Bash', { command: `serve ${i}`, run_in_background: true }));
+      events.push(result(`sh${i}`, `Command running in background with ID: b${i}. Output …`));
+    }
+    const s = events.reduce<ChatState>(reduceChat, initialChatState);
+    const { container } = renderWithAgents(
+      <ChatActivity chatId="c1" messages={s.messages} sub={{}} busy={false} />
+    );
+    const built = container.querySelectorAll('[data-pill]').length;
+    expect(built).toBeLessThanOrEqual(40);
+    fireEvent.click(screen.getByRole('button', { name: `+${300 - built} more` }));
+    expect(container.querySelectorAll('[data-pill]')).toHaveLength(300);
+  });
 });
