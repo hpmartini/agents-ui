@@ -437,9 +437,16 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                 ? t.btwStillAnswering
                 : null;
     // the BTW tab types over the pane: text left in the terminal's input would go out with it
-    const withEmptyInput = async (action) => panePromptInput(pane.id) ? t.btwInputNotEmpty : action();
+    const withEmptyInput = async (action) => {
+        if (paneBtwOverlay(pane.id)?.pending)
+            return t.btwStillAnswering;
+        // an open overlay covers the input, so it can only be read once that is closed
+        if (!(await closeBtwOverlay(pane.id)))
+            return notConnected;
+        return panePromptInput(pane.id) ? t.btwInputNotEmpty : action();
+    };
     const askBtw = (question) => withEmptyInput(() => typePrompt('', `/btw ${question}`, []));
-    const loadBtw = () => withEmptyInput(async () => paneBtwOverlay(pane.id)?.pending ? t.btwStillAnswering : btwPane.load());
+    const loadBtw = () => withEmptyInput(btwPane.load);
     // Every message leaves through here: the open tab decides whether it goes to the main chat or
     // into a thread (its tag line in front)
     const deliverPrompt = async (body, files, quoted) => {

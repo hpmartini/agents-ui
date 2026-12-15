@@ -30,7 +30,8 @@ const pty = vi.hoisted(() => ({
 vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../components/AgentsView/AgentTerminal')>()),
   usePaneConnected: () => pty.connected,
-  panePromptInput: () => pty.input,
+  // the overlay covers the input: the lowest `❯` row is then an older message
+  panePromptInput: () => (pty.overlay > 0 ? 'an older message' : pty.input),
   paneSuggestion: () => null,
   // the overlay shows until Esc closes it
   paneBtwOverlay: () => (pty.overlay > 0 ? parseBtwOverlay(pty.pending ? PENDING : OVERLAY) : null),
@@ -246,6 +247,13 @@ describe('the BTW tab of a connected pane', () => {
     expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toMatch(
       /not connected/i
     );
+  });
+
+  it('asks past an answer still open in the terminal', async () => {
+    const input = await open();
+    pty.overlay = 1;
+    submit(input, 'what is y?');
+    await waitFor(() => expect(pty.log).toEqual(['keys:"\\u001b"', 'type:/btw what is y?']));
   });
 
   it('never appends to text waiting in the terminal input', async () => {
