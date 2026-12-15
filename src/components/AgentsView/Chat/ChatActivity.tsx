@@ -27,6 +27,9 @@ import { AssistantBlock } from './ChatMessages';
 const chip =
   'flex max-w-full items-start gap-1 px-2 py-0.5 rounded-xl border text-[11px] focus-visible:outline-2 focus-visible:outline-blue-400 transition-colors';
 const rowChip = 'shrink-0 max-w-[min(18rem,100%)]';
+// More pills than the widest pane can show: the row does not build the ones behind "+N more",
+// a long session has hundreds
+const ROW_MAX = 40;
 
 // A pill reads "Kind · Name · Status": the name gives way first, the kind and the status stay.
 const pillBase =
@@ -159,7 +162,7 @@ const pillStatusColor: Record<ChatPill['status'], string> = {
  * Plan with checkmarks, the pills of the background work, the running turn: above the input, or
  * (`side`) as sections of the pane's side panel
  */
-export const ChatActivity: React.FC<ChatActivityProps> = ({
+export const ChatActivity = React.memo(function ChatActivity({
   chatId,
   messages,
   sub,
@@ -168,7 +171,7 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
   showPlan = true,
   showWork = true,
   side = false,
-}) => {
+}: ChatActivityProps) {
   const t = useLabels().terminal;
   // Without fetchChatShell a shell pill shows no output: the transport cannot ask for it
   const canPeekShell = !!useTransport().chat?.fetchChatShell;
@@ -237,7 +240,7 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
   const rowPills = pills.filter((p) => !finished(p));
   const justFinished = pills.filter((p) => finished(p) && p.current);
   const filed = pills.filter((p) => finished(p) && !p.current);
-  const chipCount = rowPills.length + justFinished.length;
+  const chips = [...rowPills, ...justFinished];
   // the row refits when a pill is added or removed and when a label changes its width ("running"
   // → "running · 1m", a step more): the labels are part of the key
   const chipKey = pills
@@ -262,7 +265,8 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
     observer.observe(row);
     return () => observer.disconnect();
   }, [chipKey, allOpen]);
-  const hidden = Math.max(0, chipCount - fit);
+  const built = allOpen ? chips : chips.slice(0, ROW_MAX);
+  const hidden = chips.length - Math.min(fit, built.length);
 
   const hasPlan = showPlan && plan.length > 0;
   const hasWork = showWork && pills.length > 0;
@@ -578,14 +582,13 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
 
       {card}
 
-      {hasWork && (chipCount > 0 || filed.length > 0) && (
+      {hasWork && (chips.length > 0 || filed.length > 0) && (
         <div key="row" className="flex items-start gap-1.5">
           <div
             ref={rowRef}
             className={`relative flex min-w-0 flex-1 gap-1.5 ${allOpen ? 'max-h-24 flex-wrap overflow-y-auto' : 'overflow-hidden'}`}
           >
-            {rowPills.map((p, i) => pill(p, true, i >= fit))}
-            {justFinished.map((p, i) => pill(p, true, rowPills.length + i >= fit))}
+            {built.map((p, i) => pill(p, true, i >= fit))}
           </div>
           {(hidden > 0 || allOpen) && (
             <button
@@ -648,4 +651,4 @@ export const ChatActivity: React.FC<ChatActivityProps> = ({
       )}
     </div>
   );
-};
+});
