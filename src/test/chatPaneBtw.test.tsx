@@ -10,18 +10,26 @@ import { ChatPane } from '../components/AgentsView/Chat/ChatPane';
 import type { ChatHandlers } from '../transport';
 import type { AgentSession } from '../types';
 import { requestBtwTab } from '../utils/btwEvents';
+import { parseBtwOverlay } from '../utils/btwOverlay';
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
 
-const OVERLAY = readFileSync(join(__dirname, 'fixtures/btw-overlay-claude-2.1.347.txt'), 'utf8');
+const fixture = (name: string) => readFileSync(join(__dirname, 'fixtures', name), 'utf8');
+const OVERLAY = fixture('btw-overlay-claude-2.1.347.txt');
+const PENDING = fixture('btw-pending-claude-2.1.347.txt');
 
-const pty = vi.hoisted(() => ({ log: [] as string[], overlay: 0, stuck: false }));
+const pty = vi.hoisted(() => ({
+  log: [] as string[],
+  overlay: 0,
+  stuck: false,
+  pending: false,
+}));
 vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../components/AgentsView/AgentTerminal')>()),
   usePaneConnected: () => true,
   paneSuggestion: () => null,
-  // the overlay shows for `pty.overlay` more reads, Esc closes it
-  paneViewport: () => (pty.overlay > 0 ? OVERLAY : '> \n'),
+  // the overlay shows until Esc closes it
+  paneBtwOverlay: () => (pty.overlay > 0 ? parseBtwOverlay(pty.pending ? PENDING : OVERLAY) : null),
   pressKeys: (_id: string, keys: string) => {
     pty.log.push(`keys:${JSON.stringify(keys)}`);
     if (keys === '\x1b' && !pty.stuck) pty.overlay = 0;
@@ -35,6 +43,7 @@ afterEach(() => {
   pty.log.length = 0;
   pty.overlay = 0;
   pty.stuck = false;
+  pty.pending = false;
 });
 
 const PANE: AgentSession = {
@@ -148,6 +157,16 @@ describe('/btw in the chat view', () => {
     await waitFor(() => expect(pty.log.length).toBeGreaterThanOrEqual(2), { timeout: 3000 });
     await new Promise((r) => setTimeout(r, 1200));
     expect(pty.log.some((l) => l.startsWith('type:'))).toBe(false);
+  });
+
+  it('an answer still being written is not cut off by Esc: the prompt stays a draft', async () => {
+    const input = mount();
+    pty.overlay = 99;
+    pty.pending = true;
+    send(input, 'next step');
+    expect(await screen.findByText(/still writing the \/btw answer/)).toBeTruthy();
+    expect(pty.log).toEqual([]);
+    expect((input as HTMLTextAreaElement).value).toBe('next step');
   });
 
   it('a workspace request (shortcut, Cmd+P) opens the BTW tab of its pane', async () => {

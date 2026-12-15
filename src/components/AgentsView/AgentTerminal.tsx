@@ -13,6 +13,7 @@ import { ImageAddon } from '@xterm/addon-image';
 import { getLinkKeys, getLinkTarget, linkTargetFor, openLink } from '../../utils/links';
 import { createFileLinkProvider } from '../../utils/fileLinks';
 import { styleTerminalLinks } from '../../utils/terminalLinkStyle';
+import { readBtwOverlay, type BtwScreen } from '../../utils/btwOverlay';
 import { promptInput, promptSuggestion } from '../../utils/terminalScreen';
 import { useOpenFile, type OpenFile } from '../../utils/openFile';
 import '@xterm/xterm/css/xterm.css';
@@ -210,6 +211,12 @@ export function paneViewport(id: string): string {
     lines.push(buffer.getLine(y)?.translateToString(true) ?? '');
   }
   return lines.join('\n');
+}
+
+/** The /btw overlay open in pane `id`, null without one */
+export function paneBtwOverlay(id: string): BtwScreen | null {
+  const terminal = paneTerminals.get(id)?.terminal;
+  return terminal ? readBtwOverlay(terminal) : null;
 }
 
 /** Last `maxLines` non-empty lines of pane `id`'s visible screen ('' without a terminal) */

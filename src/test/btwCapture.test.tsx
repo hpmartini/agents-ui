@@ -5,13 +5,14 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from '@testing-library/react';
 import { renderWithAgents, testTransport } from './agents';
+import { parseBtwOverlay } from '../utils/btwOverlay';
 import { BtwCapture } from '../components/AgentsView/BtwCapture';
 
 const OVERLAY = readFileSync(join(__dirname, 'fixtures/btw-overlay-claude-2.1.347.txt'), 'utf8');
 
 vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../components/AgentsView/AgentTerminal')>()),
-  paneViewport: () => OVERLAY,
+  paneBtwOverlay: () => parseBtwOverlay(OVERLAY),
 }));
 
 afterEach(() => vi.useRealTimers());

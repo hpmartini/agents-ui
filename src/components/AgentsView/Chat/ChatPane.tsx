@@ -67,7 +67,6 @@ import {
   type ArtifactsTab,
 } from './ChatArtifacts';
 import { ChatBtwButton, useBtwEntries } from './ChatBtw';
-import { parseBtwOverlay } from '../../../utils/btwOverlay';
 import { onBtwTabRequest } from '../../../utils/btwEvents';
 import { ChatComposer } from './ChatComposer';
 import {
@@ -127,7 +126,7 @@ import { harnessLabel, sessionHarness, stateGlyph } from '../../../utils/agentSe
 import {
   paneActiveTab,
   paneScreen,
-  paneViewport,
+  paneBtwOverlay,
   paneSuggestion,
   takePaneSuggestion,
   pressKeys,
@@ -141,12 +140,12 @@ import {
  * Never sends Esc without the overlay, that would interrupt a running turn. False: not connected.
  */
 async function closeBtwOverlay(paneId: string): Promise<boolean> {
-  for (let i = 0; i < 10 && parseBtwOverlay(paneViewport(paneId)); i++) {
+  for (let i = 0; i < 10 && paneBtwOverlay(paneId); i++) {
     if (i % 5 === 0 && !pressKeys(paneId, '\x1b')) return false;
     await new Promise((r) => setTimeout(r, 100));
   }
   // still open: typed text would hit its live keys (c copies, f forks)
-  return !parseBtwOverlay(paneViewport(paneId));
+  return !paneBtwOverlay(paneId);
 }
 
 /** Sessions whose view shows only the user's prompts (answers hidden) */
@@ -688,6 +687,11 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         ? await Promise.all(files.map((file) => uploads.uploadAttachment(file, pane.id)))
         : [];
       const prompt = head + promptWithAttachments(body, stored);
+      // Esc would cut off a /btw answer still being written, and Claude keeps nothing of it
+      if (harness === 'claude' && paneBtwOverlay(pane.id)?.pending) {
+        setError(t.btwStillAnswering);
+        return false;
+      }
       // An open /btw overlay would swallow the typed text: close it first (Esc only while it shows)
       if (harness === 'claude' && !(await closeBtwOverlay(pane.id))) {
         setError(notConnected);

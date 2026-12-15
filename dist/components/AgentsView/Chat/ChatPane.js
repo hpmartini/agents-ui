@@ -12,7 +12,6 @@ import { ImageAttachments, imageDropHandlers } from '../../ImageAttachments';
 import { ChatFileContext } from './ChatMarkdown';
 import { ChatArtifactsButton, ChatArtifactsModal, artifactRefreshKey, useChatArtifacts, } from './ChatArtifacts';
 import { ChatBtwButton, useBtwEntries } from './ChatBtw';
-import { parseBtwOverlay } from '../../../utils/btwOverlay';
 import { onBtwTabRequest } from '../../../utils/btwEvents';
 import { ChatComposer } from './ChatComposer';
 import { ChatIdContext, ChatItemView, ChatRepliesContext, ChatTagsContext, } from './ChatMessages';
@@ -32,19 +31,19 @@ import { chatAgentState, chatPills, chatPlan, endedIds } from '../../../utils/ch
 import { extractNumberedChoices, screenPrompt } from '../../../utils/agentInput';
 import { dialogKeys, parseAgentDialog } from '../../../utils/agentDialog';
 import { harnessLabel, sessionHarness, stateGlyph } from '../../../utils/agentSessions';
-import { paneActiveTab, paneScreen, paneViewport, paneSuggestion, takePaneSuggestion, pressKeys, reattachPane, typeIntoPane, usePaneConnected, } from '../AgentTerminal';
+import { paneActiveTab, paneScreen, paneBtwOverlay, paneSuggestion, takePaneSuggestion, pressKeys, reattachPane, typeIntoPane, usePaneConnected, } from '../AgentTerminal';
 /**
  * Closes Claude Code's /btw overlay when the pane shows one: Esc, then wait until it is gone.
  * Never sends Esc without the overlay, that would interrupt a running turn. False: not connected.
  */
 async function closeBtwOverlay(paneId) {
-    for (let i = 0; i < 10 && parseBtwOverlay(paneViewport(paneId)); i++) {
+    for (let i = 0; i < 10 && paneBtwOverlay(paneId); i++) {
         if (i % 5 === 0 && !pressKeys(paneId, '\x1b'))
             return false;
         await new Promise((r) => setTimeout(r, 100));
     }
     // still open: typed text would hit its live keys (c copies, f forks)
-    return !parseBtwOverlay(paneViewport(paneId));
+    return !paneBtwOverlay(paneId);
 }
 /** Sessions whose view shows only the user's prompts (answers hidden) */
 const PROMPTS_ONLY_KEY = 'devOrbitChatPromptsOnly';
@@ -408,6 +407,11 @@ export const ChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                 ? await Promise.all(files.map((file) => uploads.uploadAttachment(file, pane.id)))
                 : [];
             const prompt = head + promptWithAttachments(body, stored);
+            // Esc would cut off a /btw answer still being written, and Claude keeps nothing of it
+            if (harness === 'claude' && paneBtwOverlay(pane.id)?.pending) {
+                setError(t.btwStillAnswering);
+                return false;
+            }
             // An open /btw overlay would swallow the typed text: close it first (Esc only while it shows)
             if (harness === 'claude' && !(await closeBtwOverlay(pane.id))) {
                 setError(notConnected);

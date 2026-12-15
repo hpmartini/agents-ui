@@ -154,6 +154,7 @@ export interface TerminalLabels {
     btwTruncatedNote: string;
     btwEmpty: string;
     btwLoadFailed: string;
+    btwStillAnswering: string;
     nothingToPreview: string;
     openInVsCode: string;
     revealInFinder: string;

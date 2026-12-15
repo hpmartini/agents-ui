@@ -1,18 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { Terminal } from '@xterm/xterm';
 import { describe, expect, it } from 'vitest';
 import {
   createBtwCapture,
   mergeBtwAnswer,
   nextBtwEntry,
   parseBtwOverlay,
+  readBtwOverlay,
 } from '../utils/btwOverlay';
 
-// Real screen of Claude Code 2.1.347 with a /btw answer open (tmux capture of a --session-id pane)
-const screen = fs.readFileSync(
-  path.join(__dirname, 'fixtures', 'btw-overlay-claude-2.1.347.txt'),
-  'utf8'
-);
+// Real screens of Claude Code 2.1.347 with a /btw overlay open (tmux captures)
+const fixture = (name: string) =>
+  fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8').trimEnd();
+const screen = fixture('btw-overlay-claude-2.1.347.txt');
 const numbers = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
 
@@ -38,6 +39,61 @@ describe('parseBtwOverlay', () => {
     expect(parseBtwOverlay(wrapped)?.question).toBe(
       'Welches Wort solltest du dir merken? Nenne es und zähle danach die Zahlen 1 bis 30 je in eigener Zeile auf.'
     );
+  });
+});
+
+// Every footer but the scrollable one without history went unread: no answer was ever saved
+describe('the overlay forms of Claude Code 2.1.347', () => {
+  const gamma =
+    'Antworte nur mit Gamma und wiederhole danach diese Frage woertlich, sie ist absichtlich laenger als eine Zei…';
+  it('a short answer (no scroll key)', () => {
+    expect(parseBtwOverlay(fixture('btw-short-claude-2.1.347.txt'))).toEqual({
+      question: 'Welches Wort solltest du dir merken?',
+      answer: 'Pinguin',
+      more: false,
+      pending: false,
+      count: 1,
+    });
+  });
+  it('with history: each question is its own, the newest one shows', () => {
+    const overlay = parseBtwOverlay(fixture('btw-history-claude-2.1.347.txt'));
+    expect(overlay).toMatchObject({ question: gamma, count: 3, pending: false, more: false });
+    expect(overlay?.answer).toMatch(/^Gamma/);
+  });
+  it('with history and a long answer', () => {
+    expect(parseBtwOverlay(fixture('btw-history-long-claude-2.1.347.txt'))).toMatchObject({
+      question: 'Zaehle von 1 bis 60, jede Zahl in eigener Zeile.',
+      count: 2,
+      more: true,
+    });
+  });
+  it('an answer still being written is pending', () => {
+    expect(parseBtwOverlay(fixture('btw-pending-claude-2.1.347.txt'))).toMatchObject({
+      question: 'Zaehle von 1 bis 40, jede Zahl in eigener Zeile.',
+      count: 4,
+      pending: true,
+    });
+  });
+  it('an older question browsed to: the bold one, not the newest', async () => {
+    const term = new Terminal({ cols: 120, rows: 12, allowProposedApi: true });
+    const raw = fixture('btw-history-older-claude-2.1.347.ansi').replaceAll('\n', '\r\n');
+    await new Promise<void>((done) => term.write(raw, done));
+    expect(readBtwOverlay(term)).toMatchObject({
+      question: 'Antworte nur mit Beta.',
+      answer: 'Beta',
+      count: 3,
+    });
+    term.dispose();
+  });
+  it('an answer that quotes /btw lines and an overlay footer stays the answer', () => {
+    const quoting = fixture('btw-short-claude-2.1.347.txt').replace(
+      '    Pinguin',
+      '    /btw so fragst du\n    esc to close'
+    );
+    expect(parseBtwOverlay(quoting)).toMatchObject({
+      question: 'Welches Wort solltest du dir merken?',
+      answer: '/btw so fragst du\nesc to close',
+    });
   });
 });
 
@@ -88,21 +144,37 @@ describe('nextBtwEntry', () => {
 });
 
 describe('createBtwCapture', () => {
+  const overlay = parseBtwOverlay(screen);
   it('saves only after the overlay read the same twice, once per change', () => {
     const step = createBtwCapture();
-    expect(step(screen, 1, 'a')).toBeNull();
-    const saved = step(screen, 2, 'b');
+    expect(step(overlay, 1, 'a')).toBeNull();
+    const saved = step(overlay, 2, 'b');
     expect(saved?.question).toMatch(/^Welches Wort/);
     expect(saved?.id).toBe('b');
-    expect(step(screen, 3, 'c')).toBeNull();
+    expect(step(overlay, 3, 'c')).toBeNull();
   });
   it('ignores screens without the overlay and starts a new entry after it closed', () => {
     const step = createBtwCapture();
-    expect(step('❯ prompt', 1, 'a')).toBeNull();
-    step(screen, 2, 'b');
-    expect(step(screen, 3, 'c')?.id).toBe('c');
-    step('❯ prompt', 4, 'd');
-    step(screen, 5, 'e');
-    expect(step(screen, 6, 'f')?.id).toBe('f');
+    expect(step(null, 1, 'a')).toBeNull();
+    step(overlay, 2, 'b');
+    expect(step(overlay, 3, 'c')?.id).toBe('c');
+    step(null, 4, 'd');
+    step(overlay, 5, 'e');
+    expect(step(overlay, 6, 'f')?.id).toBe('f');
+  });
+  it('waits for the complete answer', () => {
+    const step = createBtwCapture();
+    const pending = parseBtwOverlay(fixture('btw-pending-claude-2.1.347.txt'));
+    step(pending, 1, 'a');
+    expect(step(pending, 2, 'b')).toBeNull();
+    const done = pending && { ...pending, pending: false, answer: '1' };
+    step(done, 3, 'c');
+    expect(step(done, 4, 'd')).toEqual({
+      id: 'd',
+      at: 4,
+      question: 'Zaehle von 1 bis 40, jede Zahl in eigener Zeile.',
+      answer: '1',
+      more: false,
+    });
   });
 });

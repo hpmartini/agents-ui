@@ -166,6 +166,7 @@ export interface TerminalLabels {
   btwTruncatedNote: string;
   btwEmpty: string;
   btwLoadFailed: string;
+  btwStillAnswering: string;
   nothingToPreview: string;
   openInVsCode: string;
   revealInFinder: string;
@@ -585,6 +586,7 @@ export const terminalEn: TerminalLabels = {
   btwEmpty:
     'No /btw answers yet. Ask a side question with /btw in this chat or terminal; the answer is saved here when it appears.',
   btwLoadFailed: 'Could not load /btw answers.',
+  btwStillAnswering: 'Claude is still writing the /btw answer. Send again when it is done.',
   nothingToPreview: 'Nothing to preview',
   openInVsCode: 'Open in VS Code',
   revealInFinder: 'Reveal in Finder',
@@ -1013,6 +1015,8 @@ export const terminalDe: TerminalLabels = {
   btwEmpty:
     'Noch keine /btw-Antworten. Stelle mit /btw eine Zwischenfrage in diesem Chat oder Terminal; die Antwort wird hier gespeichert, sobald sie erscheint.',
   btwLoadFailed: '/btw-Antworten konnten nicht geladen werden.',
+  btwStillAnswering:
+    'Claude schreibt noch an der /btw-Antwort. Sende erneut, sobald sie fertig ist.',
   nothingToPreview: 'Nichts zur Vorschau',
   openInVsCode: 'In VS Code öffnen',
   revealInFinder: 'Im Finder zeigen',
