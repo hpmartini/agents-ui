@@ -188,6 +188,8 @@ export interface BtwEntry {
   more: boolean;
   /** first seen, ms */
   at: number;
+  /** Asked, but its answer was never captured */
+  missing?: true;
 }
 
 export interface OrchestratorWorkspace {

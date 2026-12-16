@@ -1,4 +1,5 @@
 import React from 'react';
+import { type BtwScreen } from '../../utils/btwOverlay';
 import { promptSuggestion } from '../../utils/terminalScreen';
 import '@xterm/xterm/css/xterm.css';
 import { type AgentSession } from '../../types';
@@ -51,6 +52,8 @@ export declare function reattachPane(id: string): boolean;
 export declare function pressKeys(id: string, keys: string): boolean;
 /** Every line of pane `id`'s visible screen, blank ones kept ('' without a terminal) */
 export declare function paneViewport(id: string): string;
+/** The /btw overlay open in pane `id`, null without one */
+export declare function paneBtwOverlay(id: string): BtwScreen | null;
 /** Last `maxLines` non-empty lines of pane `id`'s visible screen ('' without a terminal) */
 export declare function paneScreen(id: string, maxLines?: number): string;
 /**
@@ -66,6 +69,8 @@ export declare function paneActiveTab(id: string): string | null;
 export declare function takePaneSuggestion(id: string): Promise<string | null>;
 /** Claude Code's prompt suggestion (ghost text) in pane `id`'s input line, see `promptSuggestion` */
 export declare function paneSuggestion(id: string): ReturnType<typeof promptSuggestion>;
+/** What is typed in pane `id`'s input line, null when empty */
+export declare function panePromptInput(id: string): string | null;
 /** Nerd Font first (prompt and TUI glyphs), plain monospace when none is installed */
 export declare const DEFAULT_TERMINAL_FONT = "\"JetBrainsMono Nerd Font\", \"JetBrainsMono NF\", \"MesloLGS NF\", \"Hack Nerd Font\", \"FiraCode Nerd Font\", \"Symbols Nerd Font Mono\", \"JetBrains Mono\", Menlo, Monaco, Consolas, monospace";
 /**

@@ -10,24 +10,41 @@ import { ChatPane } from '../components/AgentsView/Chat/ChatPane';
 import type { ChatHandlers } from '../transport';
 import type { AgentSession } from '../types';
 import { requestBtwTab } from '../utils/btwEvents';
+import { parseBtwOverlay } from '../utils/btwOverlay';
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
 
-const OVERLAY = readFileSync(join(__dirname, 'fixtures/btw-overlay-claude-2.1.347.txt'), 'utf8');
+const fixture = (name: string) => readFileSync(join(__dirname, 'fixtures', name), 'utf8');
+const OVERLAY = fixture('btw-overlay-claude-2.1.347.txt');
+const PENDING = fixture('btw-pending-claude-2.1.347.txt');
 
-const pty = vi.hoisted(() => ({ log: [] as string[], overlay: 0, stuck: false }));
+const pty = vi.hoisted(() => ({
+  log: [] as string[],
+  overlay: 0,
+  stuck: false,
+  pending: false,
+  connected: true,
+  input: null as string | null,
+  opens: false,
+}));
 vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../components/AgentsView/AgentTerminal')>()),
-  usePaneConnected: () => true,
+  usePaneConnected: () => pty.connected,
+  // the overlay covers the input: the lowest `❯` row is then an older message
+  panePromptInput: () => (pty.overlay > 0 ? 'an older message' : pty.input),
   paneSuggestion: () => null,
-  // the overlay shows for `pty.overlay` more reads, Esc closes it
-  paneViewport: () => (pty.overlay > 0 ? OVERLAY : '> \n'),
+  // the overlay shows until Esc closes it
+  paneBtwOverlay: () => (pty.overlay > 0 ? parseBtwOverlay(pty.pending ? PENDING : OVERLAY) : null),
   pressKeys: (_id: string, keys: string) => {
     pty.log.push(`keys:${JSON.stringify(keys)}`);
     if (keys === '\x1b' && !pty.stuck) pty.overlay = 0;
     return true;
   },
-  typeIntoPane: (_id: string, text: string) => (pty.log.push(`type:${text}`), true),
+  typeIntoPane: (_id: string, text: string) => {
+    pty.log.push(`type:${text}`);
+    if (pty.opens && text === '/btw') pty.overlay = 1;
+    return true;
+  },
 }));
 
 afterEach(() => {
@@ -35,6 +52,10 @@ afterEach(() => {
   pty.log.length = 0;
   pty.overlay = 0;
   pty.stuck = false;
+  pty.pending = false;
+  pty.connected = true;
+  pty.input = null;
+  pty.opens = false;
 });
 
 const PANE: AgentSession = {
@@ -50,6 +71,8 @@ const PANE: AgentSession = {
   links: [],
   displayState: 'idle',
 };
+
+const saveBtw = vi.fn(async () => {});
 
 function mount() {
   const fetchBtw = vi.fn(async () => [
@@ -81,7 +104,7 @@ function mount() {
           fetchChatArtifacts: vi.fn(async () => ({ pages: [], files: [] })),
           fetchChatArtifactContent: vi.fn(),
           fetchBtw,
-          saveBtw: vi.fn(async () => {}),
+          saveBtw,
         },
         chat: {
           openTranscriptView: vi.fn(async () => ({
@@ -150,6 +173,16 @@ describe('/btw in the chat view', () => {
     expect(pty.log.some((l) => l.startsWith('type:'))).toBe(false);
   });
 
+  it('an answer still being written is not cut off by Esc: the prompt stays a draft', async () => {
+    const input = mount();
+    pty.overlay = 99;
+    pty.pending = true;
+    send(input, 'next step');
+    expect(await screen.findByText(/still writing the \/btw answer/)).toBeTruthy();
+    expect(pty.log).toEqual([]);
+    expect((input as HTMLTextAreaElement).value).toBe('next step');
+  });
+
   it('a workspace request (shortcut, Cmd+P) opens the BTW tab of its pane', async () => {
     mount();
     await screen.findByRole('button', { name: /^BTW/ });
@@ -158,4 +191,95 @@ describe('/btw in the chat view', () => {
     act(() => requestBtwTab('p1'));
     expect(screen.getByRole('tab', { name: 'BTW' }).getAttribute('aria-selected')).toBe('true');
   });
+});
+
+describe('the BTW tab of a connected pane', () => {
+  const open = async () => {
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /^BTW/ }));
+    return screen.getByRole('textbox', { name: 'Ask /btw' }) as HTMLInputElement;
+  };
+  const submit = (input: HTMLElement, text: string) => {
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.submit(input.closest('form')!);
+  };
+  const running = () => document.querySelector('[data-btw-run]')?.textContent ?? '';
+
+  it('shows a question sent from the composer as running', async () => {
+    const input = mount();
+    send(input, '/btw how long is it?');
+    await waitFor(() => expect(running()).toContain('how long is it?'));
+    expect(running()).toContain('Claude is answering…');
+  });
+
+  it('shows a question typed in the terminal as running while its answer is written', async () => {
+    pty.overlay = 1;
+    pty.pending = true;
+    await open();
+    await waitFor(() => expect(running()).toContain('Claude is answering…'));
+  });
+
+  it('its input sends the question as /btw and empties itself', async () => {
+    const input = await open();
+    submit(input, 'what is y?');
+    await waitFor(() => expect(pty.log).toEqual(['type:/btw what is y?']));
+    await waitFor(() => expect(input.value).toBe(''));
+    expect(running()).toContain('what is y?');
+  });
+
+  it('says why it cannot send while an answer is being written', async () => {
+    const input = await open();
+    submit(input, 'what is y?');
+    await waitFor(() => expect(input.value).toBe(''));
+    submit(input, 'and z?');
+    expect(await screen.findByText(/still writing the \/btw answer/)).toBeTruthy();
+    expect(pty.log).toEqual(['type:/btw what is y?']);
+    expect(input.value).toBe('and z?');
+  });
+
+  it('says so when the terminal is not connected', async () => {
+    pty.connected = false;
+    const input = await open();
+    submit(input, 'what is y?');
+    expect(pty.log).toEqual([]);
+    const ask = screen.getByRole('button', { name: 'Ask' }) as HTMLButtonElement;
+    expect(ask.disabled).toBe(true);
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toMatch(
+      /not connected/i
+    );
+  });
+
+  it('asks past an answer still open in the terminal', async () => {
+    const input = await open();
+    pty.overlay = 1;
+    submit(input, 'what is y?');
+    await waitFor(() => expect(pty.log).toEqual(['keys:"\\u001b"', 'type:/btw what is y?']));
+  });
+
+  it('never appends to text waiting in the terminal input', async () => {
+    const input = await open();
+    pty.input = 'half a prompt';
+    submit(input, 'what is y?');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/unsent text/);
+    expect(pty.log).toEqual([]);
+    expect(input.value).toBe('what is y?');
+  });
+
+  it('loads what Claude Code still holds', async () => {
+    saveBtw.mockClear();
+    pty.opens = true;
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Load from terminal' }));
+    await waitFor(() => expect(saveBtw).toHaveBeenCalled(), { timeout: 4000 });
+    expect(pty.log[0]).toBe('type:/btw');
+    await waitFor(() => expect(pty.overlay).toBe(0), { timeout: 4000 });
+  });
+
+  it('says so when Claude Code holds none', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Load from terminal' }));
+    expect((await screen.findByRole('alert', {}, { timeout: 8000 })).textContent).toMatch(
+      /holds no \/btw answers/
+    );
+  }, 10_000);
 });

@@ -155,4 +155,19 @@ describe('btw tab requests', () => {
     off();
     offOther();
   });
+
+  it('without a pane there is no input: nothing could send it', async () => {
+    renderWith(api(async () => [entry('a', 1000)]));
+    fireEvent.click(await screen.findByRole('button', { name: /BTW/ }));
+    expect(screen.queryByRole('textbox', { name: 'Ask /btw' })).toBeNull();
+  });
+
+  it('a question whose answer was never captured says so and has nothing to copy', async () => {
+    renderWith(api(async () => [entry('a', 1000, { answer: '', missing: true })]));
+    fireEvent.click(await screen.findByRole('button', { name: /BTW/ }));
+    expect((await screen.findByRole('option')).textContent).toContain('Answer not recorded');
+    expect(screen.getByText(/was never recorded/)).toBeTruthy();
+    expect(screen.queryByTestId('btw-answer')).toBeNull();
+    expect(screen.queryByRole('button', { name: /copy/i })).toBeNull();
+  });
 });

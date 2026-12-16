@@ -1,4 +1,5 @@
 import React from 'react';
+import type { BtwPane } from './useBtwPane';
 import type { ChatArtifacts } from '../../../transport';
 import type { ChatMessage } from '../../../utils/chatEvents';
 /** Changes when a file tool call finishes or a turn ends: then the list is fetched again */
@@ -14,6 +15,7 @@ export declare const ChatArtifactsButton: React.FC<{
  * claude.ai) and Files (grouped Documents / Created / Edited); the selected one on the right.
  * Arrow keys move through the list, Esc closes. With `btwSessionId` a second tab lists the
  * session's saved `/btw` answers; `tab` picks the one shown, the tabs switch it.
+ * `btwPane` adds asking and loading through the session's terminal.
  */
 export type ArtifactsTab = 'artifacts' | 'btw';
 export declare const ChatArtifactsModal: React.FC<{
@@ -22,6 +24,7 @@ export declare const ChatArtifactsModal: React.FC<{
     title: string;
     artifacts: ChatArtifacts;
     btwSessionId?: string | null;
+    btwPane?: BtwPane;
     tab?: ArtifactsTab;
     onTab?: (tab: ArtifactsTab) => void;
     onClose: () => void;

@@ -4,8 +4,8 @@ import { Terminal } from '@xterm/xterm';
  * through a terminal emulator and returns the final screen as plain text lines.
  */
 export declare function renderTerminalScreen(raw: string): Promise<string>;
-/** Minimal xterm view `promptSuggestion` reads (the pane's live terminal) */
-type ScreenTerminal = Pick<Terminal, 'rows' | 'cols'> & {
+/** Minimal xterm view the screen readers need (the pane's live terminal) */
+export type ScreenTerminal = Pick<Terminal, 'rows' | 'cols'> & {
     buffer: {
         active: Pick<Terminal['buffer']['active'], 'viewportY' | 'getLine'>;
     };
@@ -24,4 +24,3 @@ export declare function promptSuggestion(terminal: ScreenTerminal): {
  * row). null for an empty input or one that shows a suggestion.
  */
 export declare function promptInput(terminal: ScreenTerminal): string | null;
-export {};

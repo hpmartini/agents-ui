@@ -4,7 +4,7 @@ import type { BtwEntry } from '../../transport';
 import { createBtwCapture } from '../../utils/btwOverlay';
 import { notifyBtwSaved } from '../../utils/btwEvents';
 import { newUuid } from '../../utils/uuid';
-import { paneViewport } from './AgentTerminal';
+import { paneBtwOverlay } from './AgentTerminal';
 
 const POLL_MS = 1000;
 
@@ -21,7 +21,7 @@ export function BtwCapture({ paneId, sessionId }: { paneId: string; sessionId: s
     // an answer whose save failed is sent again on the next poll (entries are upserted by id)
     let unsaved: BtwEntry | null = null;
     const timer = setInterval(() => {
-      const entry = step(paneViewport(paneId), Date.now(), newUuid()) ?? unsaved;
+      const entry = step(paneBtwOverlay(paneId), Date.now(), newUuid()) ?? unsaved;
       if (!entry) return;
       unsaved = null;
       save(sessionId, entry)

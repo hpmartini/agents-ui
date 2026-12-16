@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Code2, ExternalLink, FileText, FolderOpen, Files, Globe, Loader2, X } from 'lucide-react';
 import { BtwPanel, useBtwEntries } from './ChatBtw';
+import type { BtwPane } from './useBtwPane';
 import type { ChatArtifact, ChatArtifacts, ClaudeArtifact } from '../../../transport';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
@@ -288,6 +289,7 @@ const PageDetail: React.FC<{
  * claude.ai) and Files (grouped Documents / Created / Edited); the selected one on the right.
  * Arrow keys move through the list, Esc closes. With `btwSessionId` a second tab lists the
  * session's saved `/btw` answers; `tab` picks the one shown, the tabs switch it.
+ * `btwPane` adds asking and loading through the session's terminal.
  */
 export type ArtifactsTab = 'artifacts' | 'btw';
 
@@ -297,6 +299,7 @@ export const ChatArtifactsModal: React.FC<{
   title: string;
   artifacts: ChatArtifacts;
   btwSessionId?: string | null;
+  btwPane?: BtwPane;
   tab?: ArtifactsTab;
   onTab?: (tab: ArtifactsTab) => void;
   onClose: () => void;
@@ -306,6 +309,7 @@ export const ChatArtifactsModal: React.FC<{
   title,
   artifacts: initial,
   btwSessionId = null,
+  btwPane,
   tab: shownTab,
   onTab,
   onClose,
@@ -531,7 +535,7 @@ export const ChatArtifactsModal: React.FC<{
             aria-labelledby="chat-artifacts-tab-btw"
             className="flex-1 min-h-0 flex"
           >
-            <BtwPanel btw={btw} listRef={listRef} />
+            <BtwPanel btw={btw} listRef={listRef} pane={btwPane} />
           </div>
         ) : (
           <div

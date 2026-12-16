@@ -3,7 +3,7 @@ import { useTransport } from '../../host';
 import { createBtwCapture } from '../../utils/btwOverlay';
 import { notifyBtwSaved } from '../../utils/btwEvents';
 import { newUuid } from '../../utils/uuid';
-import { paneViewport } from './AgentTerminal';
+import { paneBtwOverlay } from './AgentTerminal';
 const POLL_MS = 1000;
 /**
  * Keeps the `/btw` answers of a Claude pane: Claude Code shows them only as an overlay on the
@@ -19,7 +19,7 @@ export function BtwCapture({ paneId, sessionId }) {
         // an answer whose save failed is sent again on the next poll (entries are upserted by id)
         let unsaved = null;
         const timer = setInterval(() => {
-            const entry = step(paneViewport(paneId), Date.now(), newUuid()) ?? unsaved;
+            const entry = step(paneBtwOverlay(paneId), Date.now(), newUuid()) ?? unsaved;
             if (!entry)
                 return;
             unsaved = null;

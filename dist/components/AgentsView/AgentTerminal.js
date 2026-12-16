@@ -7,6 +7,7 @@ import { ImageAddon } from '@xterm/addon-image';
 import { getLinkKeys, getLinkTarget, linkTargetFor, openLink } from '../../utils/links';
 import { createFileLinkProvider } from '../../utils/fileLinks';
 import { styleTerminalLinks } from '../../utils/terminalLinkStyle';
+import { readBtwOverlay } from '../../utils/btwOverlay';
 import { promptInput, promptSuggestion } from '../../utils/terminalScreen';
 import { useOpenFile } from '../../utils/openFile';
 import '@xterm/xterm/css/xterm.css';
@@ -125,6 +126,11 @@ export function paneViewport(id) {
     }
     return lines.join('\n');
 }
+/** The /btw overlay open in pane `id`, null without one */
+export function paneBtwOverlay(id) {
+    const terminal = paneTerminals.get(id)?.terminal;
+    return terminal ? readBtwOverlay(terminal) : null;
+}
 /** Last `maxLines` non-empty lines of pane `id`'s visible screen ('' without a terminal) */
 export function paneScreen(id, maxLines = 18) {
     return paneViewport(id)
@@ -184,6 +190,11 @@ export async function takePaneSuggestion(id) {
 export function paneSuggestion(id) {
     const terminal = paneTerminals.get(id)?.terminal;
     return terminal ? promptSuggestion(terminal) : null;
+}
+/** What is typed in pane `id`'s input line, null when empty */
+export function panePromptInput(id) {
+    const terminal = paneTerminals.get(id)?.terminal;
+    return terminal ? promptInput(terminal) : null;
 }
 /** Nerd Font first (prompt and TUI glyphs), plain monospace when none is installed */
 export const DEFAULT_TERMINAL_FONT = '"JetBrainsMono Nerd Font", "JetBrainsMono NF", "MesloLGS NF", "Hack Nerd Font", "FiraCode Nerd Font", "Symbols Nerd Font Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace';
@@ -292,11 +303,11 @@ const CSS_TERMINAL_BG = 'var(--agents-term-bg, var(--agents-bg, #0b1220))';
  * the --agents-* variables and follow theme switches.
  */
 function createPaneTerminal(container, hostOptions, props) {
-    // Like other terminals: a plain click selects text, Cmd/Ctrl-click opens (#140); Shift and
-    // Option on top pick the target set in the settings. Shared by plain-text URLs (WebLinksAddon) and OSC 8 hyperlinks, which
+    // Like other terminals: a plain click selects text, Cmd/Ctrl-click (#140) and middle click open,
+    // Shift and Option on top of Cmd/Ctrl pick; each target is the one set in the settings. Shared by plain-text URLs (WebLinksAddon) and OSC 8 hyperlinks, which
     // xterm otherwise opens through its own confirm() + window.open, a dead end in the desktop app
     const activateLink = (event, uri) => {
-        if (!(event.metaKey || event.ctrlKey))
+        if (event.button !== 1 && !(event.metaKey || event.ctrlKey))
             return;
         const open = pane.onOpenLink;
         // after xterm's own mouseup handling: opening the split remounts this pane

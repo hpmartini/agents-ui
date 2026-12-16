@@ -6,6 +6,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { AgentSession } from '../types';
 import type { AgentsTransport, PtySocket } from '../transport';
 import { renderWithAgents, testHost, testTransport } from './agents';
+import { registerShellBrowser } from '../utils/links';
 import { AgentTerminal, typeIntoPane } from '../components/AgentsView/AgentTerminal';
 
 // xterm needs a canvas and real layout: a stand-in that records what reaches it
@@ -41,7 +42,15 @@ vi.mock('@xterm/addon-fit', () => ({
     fit() {}
   },
 }));
-vi.mock('@xterm/addon-web-links', () => ({ WebLinksAddon: class {} }));
+vi.mock('@xterm/addon-web-links', () => ({
+  WebLinksAddon: class {
+    constructor(activate: (event: MouseEvent, uri: string) => void) {
+      links.activate = activate;
+    }
+  },
+}));
+// the handler a click on a plain-text URL reaches
+const links = vi.hoisted(() => ({ activate: (_event: MouseEvent, _uri: string) => {} }));
 vi.mock('@xterm/addon-image', () => ({ ImageAddon: class {} }));
 vi.mock('../utils/terminalLinkStyle', () => ({ styleTerminalLinks: () => ({ dispose() {} }) }));
 vi.mock('../utils/terminalKeys', () => ({ attachTerminalKeys: () => {} }));
@@ -121,6 +130,27 @@ describe('AgentTerminal', () => {
     );
     expect(terminals.at(-1)!.options.fontFamily).toBe('Host Mono');
   });
+
+  it.each([
+    ['Cmd-click', { metaKey: true }, true],
+    ['Ctrl-click', { ctrlKey: true }, true],
+    ['middle click', { button: 1 }, true],
+    ['plain click', {}, false],
+  ])(
+    'a %s on a URL in the terminal goes to the system browser or nowhere',
+    async (_name, init, opens) => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      const builtin = vi.fn();
+      const offShell = registerShellBrowser(builtin);
+      setup(`t-link-${_name}`);
+      links.activate(new MouseEvent('mouseup', init), 'https://example.com/a');
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(open.mock.calls.map(([url]) => url)).toEqual(opens ? ['https://example.com/a'] : []);
+      expect(builtin).not.toHaveBeenCalled();
+      offShell();
+      open.mockRestore();
+    }
+  );
 
   it('with ghostty: opens a local Claude session there; failures toast', async () => {
     const openInGhostty = vi.fn().mockRejectedValueOnce(new Error('not installed'));

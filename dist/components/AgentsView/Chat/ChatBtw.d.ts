@@ -1,5 +1,6 @@
 import React from 'react';
 import type { BtwEntry } from '../../../transport';
+import type { BtwPane } from './useBtwPane';
 export type BtwState = {
     state: 'loading';
 } | {
@@ -18,8 +19,10 @@ export declare const ChatBtwButton: React.FC<{
     btw: BtwState | null;
     onOpen: () => void;
 }>;
-/** List of the saved answers on the left, the selected one on the right; arrows move */
+/** List of the saved answers on the left, the selected one on the right; arrows move.
+ * With `pane` it also shows the question being answered, asks new ones and loads older answers. */
 export declare const BtwPanel: React.FC<{
     btw: BtwState;
     listRef: React.RefObject<HTMLDivElement | null>;
+    pane?: BtwPane;
 }>;

@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.347
+▝▜██████▀  Opus 5.5 · Claude Ultra
+ ▝▝   ▝▝   /Users/Shared/orkumo-demo/btw-probe
+
+
+❯ Reply with exactly the word ready and nothing else.
+
+⏺ ready
+
+✻ Brewed for 1s · done 19:53
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  /btw Which number is three plus four? Explain in two sentences.
+  /btw Which colour do you get from blue and yellow?
+
+    Green, when mixing paint or pigments. With light (additive mixing), blue and yellow
+    give roughly white instead.
+
+  tab to browse · c to copy · f to fork · x to clear history · esc to close ·← 25 agents
+
