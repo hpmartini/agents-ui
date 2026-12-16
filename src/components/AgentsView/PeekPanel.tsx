@@ -14,8 +14,10 @@ import { pollWhileVisible } from '../../utils/visiblePoll';
 interface PeekPanelProps {
   session: AgentSession;
   onClose: () => void;
-  onAttach: () => void;
+  onAttach?: () => void;
   onReply: (text: string) => Promise<void>;
+  /** Only the General Director popover sends to harness sessions through an existing pane */
+  paneReply?: boolean;
 }
 
 /**
@@ -26,7 +28,13 @@ interface PeekPanelProps {
  * Without the transport's `logs` group there is no output; without `messaging` no reply input
  * and no choice buttons (read-only peek).
  */
-export const PeekPanel: React.FC<PeekPanelProps> = ({ session, onClose, onAttach, onReply }) => {
+export const PeekPanel: React.FC<PeekPanelProps> = ({
+  session,
+  onClose,
+  onAttach,
+  onReply,
+  paneReply = false,
+}) => {
   const [logs, setLogs] = useState<AgentLogs | null>(null);
   const [loading, setLoading] = useState(true);
   const [reply, setReply] = useState('');
@@ -48,6 +56,7 @@ export const PeekPanel: React.FC<PeekPanelProps> = ({ session, onClose, onAttach
   // A harness session the server lists (#195, omp) has a transcript; one only started here not yet
   const harness = sessionHarness(session) !== 'claude';
   const harnessTranscript = harness && !!session.sessionId;
+  const replyInTerminal = harness && !paneReply;
   const load = useCallback(async () => {
     if (session.kind === 'interactive' && !harnessTranscript) {
       setLogs({
@@ -208,7 +217,7 @@ export const PeekPanel: React.FC<PeekPanelProps> = ({ session, onClose, onAttach
           >
             <ExternalLink size={12} /> claude.ai
           </button>
-        ) : (
+        ) : onAttach ? (
           <button
             onClick={onAttach}
             className="flex items-center gap-1 px-2 py-1 rounded text-xs bg-blue-600/20 text-blue-300 hover:bg-blue-600/40"
@@ -216,7 +225,7 @@ export const PeekPanel: React.FC<PeekPanelProps> = ({ session, onClose, onAttach
           >
             <ArrowRight size={12} /> {harness ? t.open : t.peekAttach}
           </button>
-        )}
+        ) : null}
         <button
           onClick={onClose}
           className="p-1 rounded text-gray-500 hover:text-white hover:bg-gray-800"
@@ -346,11 +355,11 @@ export const PeekPanel: React.FC<PeekPanelProps> = ({ session, onClose, onAttach
               value={reply}
               onChange={(e) => setReply(e.target.value)}
               onKeyDown={handleKeyDown}
-              disabled={sending || !!session.app || harness}
+              disabled={sending || !!session.app || replyInTerminal}
               placeholder={
                 session.app
                   ? t.peekReplyInApp
-                  : harness
+                  : replyInTerminal
                     ? t.peekReplyHarness
                     : session.kind === 'interactive'
                       ? t.peekReplyInteractive

@@ -300,7 +300,7 @@ export interface AgentViewSettings {
   /** View an opened agent pane starts in; both views show the same process */
   agentOpenView: 'chat' | 'terminal';
   /** Main agent (#252): name of the session behind the "Main Agent" dialog; keepAlive respawns it when stopped */
-  mainAgent: { name: string; keepAlive: boolean };
+  generalDirector: string;
   /** Orchestrator sessions (row id, transcript uuid or pane id): own rail group and badge */
   orchestrators: string[];
   /** Orchestrator session key -> role id (`<workspace>/roles/<id>.md`) */
@@ -439,7 +439,7 @@ export const DEFAULT_AGENT_VIEW_SETTINGS: AgentViewSettings = {
   planInChat: false,
   backgroundInChat: false,
   agentOpenView: 'chat',
-  mainAgent: { name: 'main-orchestrator', keepAlive: true },
+  generalDirector: 'General-Director',
   orchestrators: [],
   orchestratorRoles: {},
   handoffResetTokens: 150_000,

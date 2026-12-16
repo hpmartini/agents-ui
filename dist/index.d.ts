@@ -1,5 +1,5 @@
 export { AgentsView, isNewTaskKey, type AgentsPrefill, type AgentsViewProps, } from './components/AgentsView/AgentsView';
-export { MAIN_AGENT_EVENT } from './components/AgentsView/MainAgentDialog';
+export { GENERAL_DIRECTOR_EVENT } from './components/AgentsView/GeneralDirectorDialog';
 export { AgentsProvider, useHost, useTransport, type AgentIssues, type AgentsHost, type BrowserPaneProps, type HostView, type IssueCreateProps, type IssueDraft, type Notifier, type PaletteCommand, type PaletteScope, type ToastOptions, } from './host';
 export type * from './transport';
 export { createLocalSettings } from './settings';

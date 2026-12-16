@@ -136,7 +136,7 @@ import {
   type StoredAttachment,
 } from '../../utils/composer';
 import { DirectoryPicker } from './DirectoryPicker';
-import { MAIN_AGENT_EVENT, MainAgentDialog } from './MainAgentDialog';
+import { GENERAL_DIRECTOR_EVENT, GeneralDirectorDialog } from './GeneralDirectorDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { SplitChoice } from './SplitPicker';
 import { requestBtwTab } from '../../utils/btwEvents';
@@ -457,8 +457,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   useEffect(() => {
     if (!peekAvailable) return;
     const open = () => setMainAgentOpen(true);
-    window.addEventListener(MAIN_AGENT_EVENT, open);
-    return () => window.removeEventListener(MAIN_AGENT_EVENT, open);
+    window.addEventListener(GENERAL_DIRECTOR_EVENT, open);
+    return () => window.removeEventListener(GENERAL_DIRECTOR_EVENT, open);
   }, [peekAvailable]);
   /** Directory picker for a new fixed project (#253) */
   const [pickFixedOpen, setPickFixedOpen] = useState(false);
@@ -2749,8 +2749,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     const mainAgent: PaletteCommand[] = peekAvailable
       ? [
           {
-            id: 'agents.main-agent',
-            title: t.mainAgent,
+            id: 'agents.general-director',
+            title: t.generalDirector,
             group: t.paletteGroups.agents,
             scope: 'command',
             keywords: 'orchestrator main chef hauptagent',
@@ -3493,23 +3493,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       )}
 
       {mainAgentOpen && (
-        <MainAgentDialog
-          session={sessions.find(
-            (s) =>
-              s.kind === 'background' &&
-              s.name === settings.mainAgent.name &&
-              !sessions.some(
-                (o) => o.kind === 'background' && o.name === s.name && o.startedAt > s.startedAt
-              )
-          )}
-          config={settings.mainAgent}
-          onConfig={(mainAgent) => updateSettings({ mainAgent })}
+        <GeneralDirectorDialog
+          sessions={sessions}
+          target={settings.generalDirector}
           onClose={() => setMainAgentOpen(false)}
-          onAttach={(session) => {
-            setMainAgentOpen(false);
-            onOpenView();
-            openSession(session);
-          }}
           onReply={handleReply}
         />
       )}
