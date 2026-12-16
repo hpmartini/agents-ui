@@ -38,7 +38,7 @@ import { ShortcutsHelp } from './ShortcutsHelp';
 import { AgentSettingsPanel } from './AgentSettingsPanel';
 import { composerStartCwd, railTargetCwd, issueDraftToTask, promptWithAttachments, taskToIssueDraft, } from '../../utils/composer';
 import { DirectoryPicker } from './DirectoryPicker';
-import { MAIN_AGENT_EVENT, MainAgentDialog } from './MainAgentDialog';
+import { GENERAL_DIRECTOR_EVENT, GeneralDirectorDialog } from './GeneralDirectorDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { requestBtwTab } from '../../utils/btwEvents';
 import { registerWorkspaceCommands } from '../../utils/workspaceCommands';
@@ -216,8 +216,8 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         if (!peekAvailable)
             return;
         const open = () => setMainAgentOpen(true);
-        window.addEventListener(MAIN_AGENT_EVENT, open);
-        return () => window.removeEventListener(MAIN_AGENT_EVENT, open);
+        window.addEventListener(GENERAL_DIRECTOR_EVENT, open);
+        return () => window.removeEventListener(GENERAL_DIRECTOR_EVENT, open);
     }, [peekAvailable]);
     /** Directory picker for a new fixed project (#253) */
     const [pickFixedOpen, setPickFixedOpen] = useState(false);
@@ -2236,8 +2236,8 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         const mainAgent = peekAvailable
             ? [
                 {
-                    id: 'agents.main-agent',
-                    title: t.mainAgent,
+                    id: 'agents.general-director',
+                    title: t.generalDirector,
                     group: t.paletteGroups.agents,
                     scope: 'command',
                     keywords: 'orchestrator main chef hauptagent',
@@ -2457,13 +2457,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                                                     return (_jsx(SessionLinks, { session: withBranchPullRequests(x, contexts[x.id]), ctx: contexts[x.id], servers: (servers.get(x.id) || []).filter((srv) => srv.running), issueKeys: issuesByAgent?.get(x.id) || [], onOpenIssue: renderIssueModal ? setIssueModalKey : undefined, onOpenPr: setPrModal }));
                                                 }, renderPaneActions: host.renderPaneActions &&
                                                     ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact })), reveal: reveal, closePaneView: host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane))), renderPaneView: host.renderPaneView &&
-                                                    ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status })) }) }) }), peekSession && (_jsx("div", { className: "w-[400px] xl:w-[460px] shrink-0 min-h-0", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) }))] })] })] }), peekSession && (_jsx("div", { className: "md:hidden fixed inset-0 z-40 bg-gray-950", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) })), mainAgentOpen && (_jsx(MainAgentDialog, { session: sessions.find((s) => s.kind === 'background' &&
-                    s.name === settings.mainAgent.name &&
-                    !sessions.some((o) => o.kind === 'background' && o.name === s.name && o.startedAt > s.startedAt)), config: settings.mainAgent, onConfig: (mainAgent) => updateSettings({ mainAgent }), onClose: () => setMainAgentOpen(false), onAttach: (session) => {
-                    setMainAgentOpen(false);
-                    onOpenView();
-                    openSession(session);
-                }, onReply: handleReply })), _jsx(ShortcutsHelp, { open: showHelp, onClose: () => setShowHelp(false) }), issueModalKey &&
+                                                    ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status })) }) }) }), peekSession && (_jsx("div", { className: "w-[400px] xl:w-[460px] shrink-0 min-h-0", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) }))] })] })] }), peekSession && (_jsx("div", { className: "md:hidden fixed inset-0 z-40 bg-gray-950", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) })), mainAgentOpen && (_jsx(GeneralDirectorDialog, { sessions: sessions, target: settings.generalDirector, onClose: () => setMainAgentOpen(false), onReply: handleReply })), _jsx(ShortcutsHelp, { open: showHelp, onClose: () => setShowHelp(false) }), issueModalKey &&
                 renderIssueModal?.({
                     issueKey: issueModalKey,
                     sessions,

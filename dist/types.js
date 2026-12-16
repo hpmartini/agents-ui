@@ -47,7 +47,7 @@ export const DEFAULT_AGENT_VIEW_SETTINGS = {
     planInChat: false,
     backgroundInChat: false,
     agentOpenView: 'chat',
-    mainAgent: { name: 'main-orchestrator', keepAlive: true },
+    generalDirector: 'General-Director',
     orchestrators: [],
     orchestratorRoles: {},
     handoffResetTokens: 150_000,

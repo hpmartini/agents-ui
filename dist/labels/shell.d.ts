@@ -123,13 +123,8 @@ export interface ShellLabels {
     closeEsc: string;
     pullRequestNoun: string;
     cancel: string;
-    mainAgent: string;
-    keepAliveTitle: string;
-    keepAlive: string;
-    /** Text before and after the session name */
-    noMainSession: [string, string];
-    /** Text before and after the start command */
-    startMainSession: [string, string];
+    generalDirector: string;
+    noGeneralDirector: (target: string) => string;
     newMenu: Record<'task' | 'agent' | 'chat' | 'issue' | 'orchestrator', string>;
     newMenuHints: Record<'task' | 'agent' | 'chat' | 'issue' | 'orchestrator', string>;
     roleGeneral: string;

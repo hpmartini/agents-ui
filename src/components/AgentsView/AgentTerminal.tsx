@@ -239,7 +239,7 @@ export function paneActiveTab(id: string): string | null {
   const cell = buffer.getNullCell();
   for (let y = buffer.viewportY + terminal.rows - 1; y >= buffer.viewportY; y--) {
     const line = buffer.getLine(y);
-    if (!line || !/^\s*←\s+[☐☒]/.test(line.translateToString(true))) continue;
+    if (!line || !/^\s*(?:←\s+[☐☒]|Ask {2,}\S)/.test(line.translateToString(true))) continue;
     let marked = '';
     for (let x = 0; x < line.length; x++) {
       line.getCell(x, cell);

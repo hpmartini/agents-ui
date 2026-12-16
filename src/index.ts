@@ -6,7 +6,7 @@ export {
   type AgentsPrefill,
   type AgentsViewProps,
 } from './components/AgentsView/AgentsView';
-export { MAIN_AGENT_EVENT } from './components/AgentsView/MainAgentDialog';
+export { GENERAL_DIRECTOR_EVENT } from './components/AgentsView/GeneralDirectorDialog';
 export {
   AgentsProvider,
   useHost,

@@ -210,15 +210,8 @@ export const shellEn = {
     pullRequestNoun: 'pull request',
     // ConfirmDialog
     cancel: 'Cancel',
-    // MainAgentDialog
-    mainAgent: 'Main agent',
-    keepAliveTitle: 'Restart this session when it is stopped (claude respawn)',
-    keepAlive: 'Keep alive',
-    noMainSession: ['No background session named ', '.'],
-    startMainSession: [
-        'Start it with ',
-        ' (or a new task with that name); it shows up here once it runs.',
-    ],
+    generalDirector: 'General Director',
+    noGeneralDirector: (target) => `No General Director session found for “${target}”.`,
     // NewTaskButton, TaskComposerModal
     newMenu: {
         task: 'New task',
@@ -703,15 +696,8 @@ export const shellDe = {
     pullRequestNoun: 'Pull Request',
     // ConfirmDialog
     cancel: 'Abbrechen',
-    // MainAgentDialog
-    mainAgent: 'Haupt-Agent',
-    keepAliveTitle: 'Diese Session neu starten, wenn sie gestoppt ist (claude respawn)',
-    keepAlive: 'Am Leben halten',
-    noMainSession: ['Keine Hintergrund-Session namens ', '.'],
-    startMainSession: [
-        'Starte sie mit ',
-        ' (oder als neue Aufgabe mit diesem Namen); sie erscheint hier, sobald sie läuft.',
-    ],
+    generalDirector: 'General Director',
+    noGeneralDirector: (target) => `Keine General-Director-Session für „${target}“ gefunden.`,
     // NewTaskButton, TaskComposerModal
     newMenu: {
         task: 'Neue Aufgabe',

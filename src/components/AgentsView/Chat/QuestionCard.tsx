@@ -29,13 +29,22 @@ function TextAnswer({
   button,
   disabled,
   onSend,
+  reveal,
 }: {
   label: string;
   button: string;
   disabled: boolean;
   onSend: (text: string) => boolean | void;
+  reveal?: string;
 }) {
   const [text, setText] = useState('');
+  const [open, setOpen] = useState(false);
+  if (reveal && !open)
+    return (
+      <button type="button" className={optionBtn} disabled={disabled} onClick={() => setOpen(true)}>
+        {reveal}
+      </button>
+    );
   const send = () => {
     if (!text.trim() || disabled) return;
     // a rejected answer stays: the user retries or edits it
@@ -46,6 +55,7 @@ function TextAnswer({
       <input
         aria-label={label}
         placeholder={label}
+        autoFocus={!!reveal}
         value={text}
         disabled={disabled}
         onChange={(e) => setText(e.target.value)}
@@ -208,6 +218,8 @@ export function QuestionCard({
                   <div className="mb-1 text-gray-400">{t.typed(other.option.description)}</div>
                 )}
                 <TextAnswer
+                  key={`${dialog.tab}:${question}`}
+                  reveal={dialog.harness === 'claude' ? other.option.label : undefined}
                   label={t.otherAnswer}
                   button={t.send}
                   disabled={off}
