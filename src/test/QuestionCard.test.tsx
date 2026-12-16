@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QuestionCard } from '../components/AgentsView/Chat/QuestionCard';
-import { parseAgentDialog, type AgentDialog } from '../utils/agentDialog';
+import { dialogKeys, parseAgentDialog, type AgentDialog } from '../utils/agentDialog';
 
 const dialog = (name: string, activeTab?: string): AgentDialog => {
   const text = fs.readFileSync(
@@ -36,9 +36,36 @@ describe('QuestionCard', () => {
 
   it('free text instead of an option', () => {
     const onAnswer = card('claude-question-single');
+    fireEvent.click(screen.getByRole('button', { name: 'Type something.' }));
     fireEvent.change(screen.getByLabelText('Other answer'), { target: { value: 'eu-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(onAnswer).toHaveBeenCalledWith({ type: 'text', row: 2, text: 'eu-1' });
+  });
+
+  it('Claude 2.1.348: opens a focused editor without sending the option number', () => {
+    const d = parseAgentDialog(`────────────────────
+  Ask · Ziel
+
+  Wohin deployen?
+  ❯ 1. Staging
+       Testumgebung
+    2. Prod
+       Live
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel
+────────────────────`)!;
+    const onAnswer = vi.fn((answer: Parameters<typeof dialogKeys>[1]) => dialogKeys(d, answer));
+    render(<QuestionCard dialog={d} onAnswer={(answer) => { void onAnswer(answer); }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Type something else' }));
+    expect(onAnswer).not.toHaveBeenCalled();
+    const field = screen.getByRole('textbox', { name: 'Other answer' });
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: 'Version 2 auf eu-1' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(onAnswer.mock.results.map((result) => result.value)).toEqual([
+      ['\x1b[B\x1b[B', 'Version 2 auf eu-1', '\r'],
+    ]);
   });
 
   it('multi select: checkboxes and a submit button', () => {
