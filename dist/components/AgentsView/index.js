@@ -1,5 +1,5 @@
 export { AgentsView } from './AgentsView';
-export { MAIN_AGENT_EVENT } from './MainAgentDialog';
+export { GENERAL_DIRECTOR_EVENT } from './GeneralDirectorDialog';
 export { RailOutletContext } from './railOutlet';
 export { ConnectedPullRequestsPage } from './PullRequestsPage';
 export { AgentWorkspace } from './AgentWorkspace';

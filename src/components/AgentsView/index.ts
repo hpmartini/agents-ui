@@ -1,7 +1,7 @@
 export { AgentsView, type AgentsViewProps, type AgentsPrefill } from './AgentsView';
 export type { RailMode, RailNavProps } from './ProjectsRail';
 export type { AgentConfigLike } from './types';
-export { MAIN_AGENT_EVENT } from './MainAgentDialog';
+export { GENERAL_DIRECTOR_EVENT } from './GeneralDirectorDialog';
 export { RailOutletContext } from './railOutlet';
 export { ConnectedPullRequestsPage, type PullRequestsQueryProps } from './PullRequestsPage';
 export { AgentWorkspace } from './AgentWorkspace';

@@ -3,8 +3,10 @@ import type { AgentSession } from '../../types';
 interface PeekPanelProps {
     session: AgentSession;
     onClose: () => void;
-    onAttach: () => void;
+    onAttach?: () => void;
     onReply: (text: string) => Promise<void>;
+    /** Only the General Director popover sends to harness sessions through an existing pane */
+    paneReply?: boolean;
 }
 /**
  * Peek panel: recent output / blocking question of a session plus a reply input.
