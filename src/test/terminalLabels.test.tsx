@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderWithAgents } from './agents';
 import { QuestionCard } from '../components/AgentsView/Chat/QuestionCard';
 import { ImageAttachments } from '../components/ImageAttachments';
@@ -30,13 +30,15 @@ describe('terminal labels', () => {
   it('renders the question card and attachments in German', () => {
     renderWithAgents(
       <>
+        <QuestionCard dialog={dialog} onAnswer={vi.fn()} />
         <QuestionCard dialog={dialog} onAnswer={vi.fn()} sent />
         <ImageAttachments images={[]} onChange={vi.fn()} />
       </>,
       { locale: 'de' }
     );
-    expect(screen.getByText('Der Agent fragt')).toBeTruthy();
+    expect(screen.getAllByText('Der Agent fragt')).toHaveLength(2);
     expect(screen.getByText('Antwort gesendet')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Other' })[0]);
     expect(screen.getByLabelText('Andere Antwort')).toBeTruthy();
     expect(screen.getByText('Bild hinzufügen')).toBeTruthy();
   });
