@@ -15,12 +15,18 @@ function findDirector(sessions, target) {
         if (matching.length)
             return matching.length === 1 ? matching[0] : undefined;
     }
-    let newest;
+    // By name: a running session first (it can take a reply at once), else the newest one
+    let best;
     for (const row of sessions) {
-        if (row.name === target && (!newest || row.startedAt > newest.startedAt))
-            newest = row;
+        if (row.name !== target)
+            continue;
+        const runs = row.pid != null;
+        const bestRuns = best?.pid != null;
+        if (!best || (runs && !bestRuns) || (runs === bestRuns && row.startedAt > best.startedAt)) {
+            best = row;
+        }
     }
-    return newest;
+    return best;
 }
 export function GeneralDirectorDialog({ sessions, target, onClose, onReply, }) {
     const t = useLabels().shell;
@@ -35,7 +41,7 @@ export function GeneralDirectorDialog({ sessions, target, onClose, onReply, }) {
                 }
                 else
                     trapTab(event);
-            }, className: "flex h-[min(70vh,680px)] w-full max-w-[650px] flex-col overflow-hidden rounded-lg border border-gray-600 bg-gray-900 shadow-2xl", children: [_jsx("h2", { className: "shrink-0 border-b border-gray-700 px-3 py-2 text-sm font-semibold text-gray-100", children: t.generalDirector }), _jsx("div", { className: "flex-1 min-h-0", children: session ? (_jsx(PeekPanel, { session: session, onClose: onClose, paneReply: !!session.paneId && !!messaging, onReply: async (text) => {
+            }, className: "flex h-[min(70vh,680px)] w-full max-w-[650px] flex-col overflow-hidden rounded-lg border border-gray-600 bg-gray-900 shadow-2xl", children: [_jsxs("h2", { className: "shrink-0 border-b border-gray-700 px-3 py-2 text-sm font-semibold text-gray-100", children: [t.generalDirector, session && (_jsx("span", { className: "ml-2 font-mono text-xs font-normal text-gray-400", children: session.id.slice(0, 12) }))] }), _jsx("div", { className: "flex-1 min-h-0", children: session ? (_jsx(PeekPanel, { session: session, onClose: onClose, paneReply: !!session.paneId && !!messaging, onReply: async (text) => {
                             if (session.paneId && messaging)
                                 await messaging.sendToPane(session.paneId, text);
                             else

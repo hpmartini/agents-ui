@@ -19,11 +19,17 @@ function findDirector(sessions: AgentSession[], target: string) {
     );
     if (matching.length) return matching.length === 1 ? matching[0] : undefined;
   }
-  let newest: AgentSession | undefined;
+  // By name: a running session first (it can take a reply at once), else the newest one
+  let best: AgentSession | undefined;
   for (const row of sessions) {
-    if (row.name === target && (!newest || row.startedAt > newest.startedAt)) newest = row;
+    if (row.name !== target) continue;
+    const runs = row.pid != null;
+    const bestRuns = best?.pid != null;
+    if (!best || (runs && !bestRuns) || (runs === bestRuns && row.startedAt > best.startedAt)) {
+      best = row;
+    }
   }
-  return newest;
+  return best;
 }
 
 export function GeneralDirectorDialog({
@@ -66,6 +72,11 @@ export function GeneralDirectorDialog({
       >
         <h2 className="shrink-0 border-b border-gray-700 px-3 py-2 text-sm font-semibold text-gray-100">
           {t.generalDirector}
+          {session && (
+            <span className="ml-2 font-mono text-xs font-normal text-gray-400">
+              {session.id.slice(0, 12)}
+            </span>
+          )}
         </h2>
         <div className="flex-1 min-h-0">
           {session ? (
