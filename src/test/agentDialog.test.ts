@@ -86,6 +86,32 @@ describe('parseAgentDialog: Claude AskUserQuestion', () => {
   });
 });
 
+it('Claude 2.1.348: the checked custom answer keeps its row and Next still advances', () => {
+  const d = parseAgentDialog(
+    `────────────────────
+  Ask  Farbe ✔   Extras ✔   Submit
+
+  Welche Extras?
+    1. [✔] Kaese
+           Mit Kaese
+    2. [ ] Salat
+           Mit Salat
+    3. [✔] Oliven
+  ❯    Next
+
+  ↑/↓ to navigate · enter to confirm · esc to cancel
+────────────────────`,
+    'Extras'
+  )!;
+  expect(d.tab).toBe(1);
+  expect(d.tabs).toEqual([
+    { label: 'Farbe', done: true },
+    { label: 'Extras', done: true },
+  ]);
+  expect(labels(d)).toEqual(['option:Kaese', 'option:Salat', 'other:Oliven', 'submit:Next']);
+  expect(keys(d, { type: 'pick', row: 3 })).toBe('\r');
+});
+
 describe('Claude question tabs: back to an answered question, multi select moving on', () => {
   const LEFT = '\x1b[D';
   const RIGHT = '\x1b[C';

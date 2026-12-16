@@ -7,8 +7,11 @@ const optionBtn = 'w-full rounded border border-amber-400/30 bg-gray-900 px-2 py
 const field = 'min-w-0 flex-1 rounded border border-gray-600 bg-gray-900 px-2 py-1 text-xs text-gray-100 placeholder-gray-500 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50';
 const sendBtn = 'shrink-0 rounded border border-amber-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-amber-500/20 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50';
 /** One free-text line (free answer, reason for a denial), sent with Enter or its button */
-function TextAnswer({ label, button, disabled, onSend, }) {
+function TextAnswer({ label, button, disabled, onSend, reveal, }) {
     const [text, setText] = useState('');
+    const [open, setOpen] = useState(false);
+    if (reveal && !open)
+        return (_jsx("button", { type: "button", className: optionBtn, disabled: disabled, onClick: () => setOpen(true), children: reveal }));
     const send = () => {
         if (!text.trim() || disabled)
             return;
@@ -16,7 +19,7 @@ function TextAnswer({ label, button, disabled, onSend, }) {
         if (onSend(text) !== false)
             setText('');
     };
-    return (_jsxs("div", { className: "flex gap-1.5", children: [_jsx("input", { "aria-label": label, placeholder: label, value: text, disabled: disabled, onChange: (e) => setText(e.target.value), onKeyDown: (e) => {
+    return (_jsxs("div", { className: "flex gap-1.5", children: [_jsx("input", { "aria-label": label, placeholder: label, autoFocus: !!reveal, value: text, disabled: disabled, onChange: (e) => setText(e.target.value), onKeyDown: (e) => {
                     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                         e.preventDefault();
                         send();
@@ -72,7 +75,7 @@ export function QuestionCard({ dialog, onAnswer, dropdownOptions = [], sent = fa
                 const other = section.find(({ option }) => option.role === 'other');
                 const text = section.find(({ option }) => option.role === 'text');
                 const dropdown = section.find(({ option }) => option.role === 'dropdown');
-                return (_jsxs("div", { className: s > 0 ? 'mt-3' : undefined, children: [question && _jsx("div", { className: "mt-1.5 text-sm text-gray-100", children: question }), _jsx("div", { className: "mt-2 flex flex-col gap-1", children: choices.map(({ option, row }) => option.checked !== undefined ? (_jsxs("button", { type: "button", role: "checkbox", "aria-checked": option.checked, disabled: off, onClick: () => pick(row), className: `${optionBtn} flex items-start gap-2`, children: [_jsx("span", { "aria-hidden": true, className: `mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${option.checked ? 'border-amber-300 bg-amber-400/30' : 'border-gray-500'}`, children: option.checked && _jsx(Check, { className: "h-3 w-3 text-amber-100" }) }), _jsx(OptionText, { label: option.label, description: option.description })] }, row)) : (_jsx("button", { type: "button", "aria-pressed": option.selected || undefined, disabled: off, onClick: () => pick(row), className: `${optionBtn} ${option.selected ? 'border-amber-300 bg-amber-500/20' : ''}`, children: _jsx(OptionText, { label: option.label, description: option.description }) }, row))) }), other && (_jsxs("div", { className: "mt-1.5", children: [other.option.description && (_jsx("div", { className: "mb-1 text-gray-400", children: t.typed(other.option.description) })), _jsx(TextAnswer, { label: t.otherAnswer, button: t.send, disabled: off, onSend: (text) => onAnswer({ type: 'text', row: other.row, text }) })] })), dropdown?.option.dropdown && (() => {
+                return (_jsxs("div", { className: s > 0 ? 'mt-3' : undefined, children: [question && _jsx("div", { className: "mt-1.5 text-sm text-gray-100", children: question }), _jsx("div", { className: "mt-2 flex flex-col gap-1", children: choices.map(({ option, row }) => option.checked !== undefined ? (_jsxs("button", { type: "button", role: "checkbox", "aria-checked": option.checked, disabled: off, onClick: () => pick(row), className: `${optionBtn} flex items-start gap-2`, children: [_jsx("span", { "aria-hidden": true, className: `mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${option.checked ? 'border-amber-300 bg-amber-400/30' : 'border-gray-500'}`, children: option.checked && _jsx(Check, { className: "h-3 w-3 text-amber-100" }) }), _jsx(OptionText, { label: option.label, description: option.description })] }, row)) : (_jsx("button", { type: "button", "aria-pressed": option.selected || undefined, disabled: off, onClick: () => pick(row), className: `${optionBtn} ${option.selected ? 'border-amber-300 bg-amber-500/20' : ''}`, children: _jsx(OptionText, { label: option.label, description: option.description }) }, row))) }), other && (_jsxs("div", { className: "mt-1.5", children: [other.option.description && (_jsx("div", { className: "mb-1 text-gray-400", children: t.typed(other.option.description) })), _jsx(TextAnswer, { reveal: dialog.harness === 'claude' ? other.option.label : undefined, label: t.otherAnswer, button: t.send, disabled: off, onSend: (text) => onAnswer({ type: 'text', row: other.row, text }) }, `${dialog.tab}:${question}`)] })), dropdown?.option.dropdown && (() => {
                             const { at, of, value } = dropdown.option.dropdown;
                             // the form of the ask call lists every option; it must be the one on the screen
                             const known = (dropdownOptions.find((x) => x.label === dropdown.option.label) ??

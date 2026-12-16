@@ -18,6 +18,8 @@ const OPTION_RE = /^\s*(❯\s*)?(\d+)\.\s(.*)$/;
 const RULE_RE = /^\s*─{10,}/;
 const TAB_LINE_RE = /^\s*(←\s*)?[☐☒]\s/;
 const TAB_RE = /([☐☒✔])\s+(.+?)(?=\s{2,}|\s*[☐☒✔→]|$)/g;
+const ASK_HEADER_RE = /^Ask(?: · (\S.*)| {2,}(\S.*))$/;
+const SUBMIT_RE = /^(❯\s*)?(Submit|Next)$/;
 /**
  * The dialog an agent's screen waits on, or null (no dialog, or one this parser does not know).
  * `activeTab`: the tab label the TUI highlights (colour only, not in the text), see `paneActiveTab`.
@@ -41,7 +43,9 @@ function parseClaude(lines, activeTab) {
     if (anchor < 0)
         return null;
     const raw = [];
-    let more = [];
+    // Newer Claude screens omit the numbered "Chat about this" row after Next.
+    const next = lines.slice(anchor + 1, range.end).find((line) => SUBMIT_RE.test(line.trim()));
+    let more = next ? [next.trim()] : [];
     let top = anchor;
     for (; top >= 0; top--) {
         const line = lines[top];
@@ -61,8 +65,12 @@ function parseClaude(lines, activeTab) {
     for (let i = top - 1; i >= 0 && header.length < 15 && !RULE_RE.test(lines[i]); i--)
         header.unshift(lines[i].replace(/^\s*│\s?/, '').trim());
     const items = raw.filter((o) => o.text !== 'Chat about this');
-    const isReview = header.some((l) => /^Review your answers/.test(l));
-    const isQuestion = !isReview && header.some((l) => TAB_LINE_RE.test(l));
+    // Claude 2.1.348 replaced the checkbox tab strip with "Ask · Heading" or "Ask  A   B   Submit".
+    const askHeader = header.find((line) => ASK_HEADER_RE.test(line));
+    const ask = askHeader?.match(ASK_HEADER_RE);
+    const isReview = header.some((l) => /^Review your answers/.test(l)) ||
+        (!!ask?.[2] && items.length === 2 && items[0].text === 'Submit answers' && items[1].text === 'Cancel');
+    const isQuestion = !isReview && (!!ask || header.some((l) => TAB_LINE_RE.test(l)));
     const options = [];
     let cursor = 0;
     items.forEach((o, i) => {
@@ -72,7 +80,7 @@ function parseClaude(lines, activeTab) {
         const picked = isQuestion && !box && /\s✔$/.test(boxed);
         const label = picked ? boxed.replace(/\s*✔$/, '') : boxed;
         // the multi select's own row, "Next" on a tab before the last, "Submit" on the last
-        const submitAt = o.more.findIndex((l) => /^(❯\s*)?(Submit|Next)$/.test(l));
+        const submitAt = o.more.findIndex((l) => SUBMIT_RE.test(l));
         const extra = (submitAt < 0 ? o.more : o.more.slice(0, submitAt)).join(' ').trim();
         if (o.cursor)
             cursor = options.length;
@@ -97,8 +105,19 @@ function parseClaude(lines, activeTab) {
         }
     });
     const tabs = [];
+    if (ask?.[1])
+        tabs.push({ label: ask[1], done: false });
+    if (ask?.[2]) {
+        for (const entry of ask[2].split(/ {2,}/)) {
+            const label = entry.replace(/\s+✔$/, '');
+            if (label !== 'Submit')
+                tabs.push({ label, done: label !== entry });
+        }
+    }
     const text = [];
     for (const line of header) {
+        if (line === askHeader)
+            continue;
         if (!TAB_LINE_RE.test(line)) {
             if (line && !/^Tip:/.test(line) && !/^╌+$/.test(line))
                 text.push(line);
