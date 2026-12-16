@@ -22,7 +22,7 @@ function findDirector(sessions, target) {
     }
     return newest;
 }
-export function GeneralDirectorDialog({ sessions, target, onClose, onReply }) {
+export function GeneralDirectorDialog({ sessions, target, onClose, onReply, }) {
     const t = useLabels().shell;
     const messaging = useTransport().messaging;
     const session = findDirector(sessions, target);

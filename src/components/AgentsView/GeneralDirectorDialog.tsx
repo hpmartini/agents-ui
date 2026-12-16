@@ -9,10 +9,14 @@ import { PeekPanel } from './PeekPanel';
 export const GENERAL_DIRECTOR_EVENT = 'orkumo:general-director';
 
 function findDirector(sessions: AgentSession[], target: string) {
-  const exact = sessions.find((row) => row.id === target || row.sessionId === target || row.paneId === target);
+  const exact = sessions.find(
+    (row) => row.id === target || row.sessionId === target || row.paneId === target
+  );
   if (exact) return exact;
   if (/^[\da-f]{8,}$/i.test(target)) {
-    const matching = sessions.filter((row) => row.sessionId?.startsWith(target) || row.id.startsWith(target));
+    const matching = sessions.filter(
+      (row) => row.sessionId?.startsWith(target) || row.id.startsWith(target)
+    );
     if (matching.length) return matching.length === 1 ? matching[0] : undefined;
   }
   let newest: AgentSession | undefined;
@@ -22,7 +26,12 @@ function findDirector(sessions: AgentSession[], target: string) {
   return newest;
 }
 
-export function GeneralDirectorDialog({ sessions, target, onClose, onReply }: {
+export function GeneralDirectorDialog({
+  sessions,
+  target,
+  onClose,
+  onReply,
+}: {
   sessions: AgentSession[];
   target: string;
   onClose: () => void;
@@ -32,9 +41,14 @@ export function GeneralDirectorDialog({ sessions, target, onClose, onReply }: {
   const messaging = useTransport().messaging;
   const session = findDirector(sessions, target);
   const ref = useRef<HTMLElement>(null);
-  const trapTab = useDialogA11y(true, ref, () => ref.current?.querySelector('input:not(:disabled),button'));
+  const trapTab = useDialogA11y(true, ref, () =>
+    ref.current?.querySelector('input:not(:disabled),button')
+  );
   return createPortal(
-    <div className="agents-ui fixed inset-0 z-[80] flex items-start justify-end p-2 pt-12" onMouseDown={onClose}>
+    <div
+      className="agents-ui fixed inset-0 z-[80] flex items-start justify-end p-2 pt-12"
+      onMouseDown={onClose}
+    >
       <section
         ref={ref}
         role="dialog"
@@ -50,7 +64,9 @@ export function GeneralDirectorDialog({ sessions, target, onClose, onReply }: {
         }}
         className="flex h-[min(70vh,680px)] w-full max-w-[650px] flex-col overflow-hidden rounded-lg border border-gray-600 bg-gray-900 shadow-2xl"
       >
-        <h2 className="shrink-0 border-b border-gray-700 px-3 py-2 text-sm font-semibold text-gray-100">{t.generalDirector}</h2>
+        <h2 className="shrink-0 border-b border-gray-700 px-3 py-2 text-sm font-semibold text-gray-100">
+          {t.generalDirector}
+        </h2>
         <div className="flex-1 min-h-0">
           {session ? (
             <PeekPanel
@@ -66,7 +82,13 @@ export function GeneralDirectorDialog({ sessions, target, onClose, onReply }: {
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-gray-300">
               <p>{t.noGeneralDirector(target)}</p>
-              <button type="button" className="rounded bg-gray-700 px-3 py-1.5 hover:bg-gray-600" onClick={onClose}>{t.close}</button>
+              <button
+                type="button"
+                className="rounded bg-gray-700 px-3 py-1.5 hover:bg-gray-600"
+                onClick={onClose}
+              >
+                {t.close}
+              </button>
             </div>
           )}
         </div>

@@ -28,7 +28,13 @@ interface PeekPanelProps {
  * Without the transport's `logs` group there is no output; without `messaging` no reply input
  * and no choice buttons (read-only peek).
  */
-export const PeekPanel: React.FC<PeekPanelProps> = ({ session, onClose, onAttach, onReply, paneReply = false }) => {
+export const PeekPanel: React.FC<PeekPanelProps> = ({
+  session,
+  onClose,
+  onAttach,
+  onReply,
+  paneReply = false,
+}) => {
   const [logs, setLogs] = useState<AgentLogs | null>(null);
   const [loading, setLoading] = useState(true);
   const [reply, setReply] = useState('');
