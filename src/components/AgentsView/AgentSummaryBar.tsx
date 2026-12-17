@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -8,6 +8,7 @@ import {
   GitPullRequest,
   ListFilter,
   Search,
+  Server,
   X,
 } from 'lucide-react';
 import type { AgentDaemonStatus } from '../../types';
@@ -21,6 +22,7 @@ import {
 } from '../../utils/agentSessions';
 import { useLabels } from '../../labels';
 import { Choice } from '../Choice';
+import { PaneMenu, type PaneMenuItem } from './PaneMenu';
 import { usePopover } from './PullRequestsPanel';
 import { SEARCH_SHORTCUT, isMac } from '../../utils/platform';
 
@@ -49,7 +51,9 @@ interface AgentSummaryBarProps {
 }
 
 /**
- * Inline status strip for the header: state counts double as filter toggles.
+ * Inline status strip for the header: state counts double as filter toggles. Always one line.
+ * When the counters do not all fit, only what needs the user stays (waiting for you, failed) and
+ * the others move into a menu. Fits its parent, so it needs a flex row to grow in.
  */
 export const AgentSummaryBar: React.FC<AgentSummaryBarProps> = ({
   counts,
@@ -64,12 +68,32 @@ export const AgentSummaryBar: React.FC<AgentSummaryBarProps> = ({
   panel,
 }) => {
   const t = useLabels().shell;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const fixedRef = useRef<HTMLDivElement>(null);
+  const restRef = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  // The rest stays in the DOM with no width while it is in the menu, so its scrollWidth always
+  // tells what the full row needs, also after a count changed
+  const measure = () => {
+    const root = rootRef.current;
+    if (!root?.clientWidth || !fixedRef.current || !restRef.current) return;
+    const need = fixedRef.current.offsetWidth + restRef.current.scrollWidth;
+    setCompact(need > root.clientWidth);
+  };
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const observer = new ResizeObserver(measure);
+    for (const ref of [rootRef, fixedRef]) if (ref.current) observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+
   const toggle = (key: AgentQuickFilter, count: number, label: string, tone: string) => (
     <button
+      key={key}
       onClick={() => onToggle(key)}
       aria-pressed={active.has(key)}
       title={t.filterToggleTitle(active.has(key), label)}
-      className={`px-1.5 py-0.5 rounded tabular-nums hover:bg-gray-800 ${
+      className={`shrink-0 px-1.5 py-0.5 rounded tabular-nums hover:bg-gray-800 ${
         active.has(key) ? 'bg-gray-800 ring-1 ring-inset ring-gray-600' : ''
       } ${count > 0 ? tone : 'text-gray-500'}`}
     >
@@ -77,72 +101,136 @@ export const AgentSummaryBar: React.FC<AgentSummaryBarProps> = ({
     </button>
   );
 
+  // Counters without a number stay away (#rd-rail); the filter chips keep a filter reachable
+  const rest = (
+    [
+      ['working', counts.working, t.workingCount, 'text-sky-300', 'bg-sky-300'],
+      ['waiting', counts.waiting, t.waitingCount, 'text-sky-300', 'bg-sky-300'],
+      ['completed', counts.completed, t.completedCount, 'text-emerald-300', 'bg-emerald-300'],
+      [
+        'cache-expiring',
+        counts.cacheExpiring,
+        t.cacheExpiringCount,
+        'text-amber-300',
+        'bg-amber-300',
+      ],
+    ] satisfies [AgentQuickFilter, number, string, string, string][]
+  ).filter(([, count]) => count > 0);
+  const hiddenFilters = rest.filter(([key]) => active.has(key)).length;
+  const dot = (tone: string) => (
+    <span className={`w-1.5 h-1.5 mx-[3px] rounded-full shrink-0 ${tone}`} aria-hidden />
+  );
+  const menu: PaneMenuItem[] = [
+    ...rest.map(([key, count, label, , tone]) => ({
+      label: `${count} ${label}`,
+      title: t.filterToggleTitle(active.has(key), label),
+      icon: dot(tone),
+      checked: active.has(key),
+      run: () => onToggle(key),
+    })),
+    ...(onOpenPrs && onOpenServers
+      ? [
+          {
+            label: t.openPrsCount(openPrs),
+            title: t.openPrsTitle,
+            icon: <GitPullRequest size={12} aria-hidden />,
+            disabled: openPrs === null,
+            run: onOpenPrs,
+          },
+          {
+            label: t.serversRunning(runningServers),
+            title: t.serversTitle,
+            icon: <Server size={12} aria-hidden />,
+            disabled: runningServers === null,
+            run: onOpenServers,
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <div className="flex items-center gap-0.5 text-xs text-gray-400 min-w-0 flex-wrap whitespace-nowrap">
-      <span
-        className={`w-1.5 h-1.5 rounded-full mr-1.5 shrink-0 ${daemon?.running ? 'bg-emerald-500' : 'bg-gray-600'}`}
-        title={`${t.supervisor(!!daemon?.running)}${daemon?.raw ? `\n${daemon.raw}` : ''}`}
-        role="img"
-        aria-label={t.supervisor(!!daemon?.running)}
-      />
-      {daemon?.versionMismatch && (
-        <AlertTriangle
-          size={11}
-          className="text-yellow-400 mr-1"
-          aria-label={t.supervisorMismatch}
+    <div
+      ref={rootRef}
+      className="flex-1 flex items-center text-xs text-gray-400 min-w-0 whitespace-nowrap"
+    >
+      <div ref={fixedRef} className="flex shrink-0 items-center gap-0.5 pr-0.5">
+        <span
+          className={`w-1.5 h-1.5 rounded-full mr-1.5 shrink-0 ${daemon?.running ? 'bg-emerald-500' : 'bg-gray-600'}`}
+          title={`${t.supervisor(!!daemon?.running)}${daemon?.raw ? `\n${daemon.raw}` : ''}`}
+          role="img"
+          aria-label={t.supervisor(!!daemon?.running)}
         />
-      )}
-      {/* Counters without a number stay away (#rd-rail); the filter chips keep a filter reachable */}
-      {counts.awaitingInput > 0 && (
-        <button
-          onClick={() => onToggle('needs-input')}
-          aria-pressed={active.has('needs-input')}
-          title={t.awaitingInputFilterTitle}
-          className={`px-1.5 py-0.5 rounded font-semibold tabular-nums bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 ${
-            active.has('needs-input') ? 'ring-1 ring-inset ring-amber-500/60' : ''
+        {daemon?.versionMismatch && (
+          <AlertTriangle
+            size={11}
+            className="text-yellow-400 mr-1"
+            aria-label={t.supervisorMismatch}
+          />
+        )}
+        {counts.awaitingInput > 0 && (
+          <button
+            onClick={() => onToggle('needs-input')}
+            aria-pressed={active.has('needs-input')}
+            title={t.awaitingInputFilterTitle}
+            className={`px-1.5 py-0.5 rounded font-semibold tabular-nums bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 ${
+              active.has('needs-input') ? 'ring-1 ring-inset ring-amber-500/60' : ''
+            }`}
+          >
+            {counts.awaitingInput} {t.awaitingInput}
+          </button>
+        )}
+        {counts.failed > 0 && toggle('failed', counts.failed, t.failedCount, 'text-red-300')}
+      </div>
+      <div
+        ref={restRef}
+        data-summary-rest
+        className={`flex items-center gap-0.5 ${compact ? 'w-0 h-0 overflow-hidden' : 'shrink-0'}`}
+        style={compact ? { visibility: 'hidden' } : undefined}
+      >
+        {rest.map(([key, count, label, tone]) => toggle(key, count, label, tone))}
+        {onOpenPrs && onOpenServers && (
+          <>
+            <span className="text-gray-500 px-1" aria-hidden="true">
+              |
+            </span>
+            <button
+              onClick={onOpenPrs}
+              disabled={openPrs === null}
+              data-popover-trigger={compact ? undefined : true}
+              aria-haspopup="dialog"
+              aria-expanded={panel === 'prs'}
+              title={t.openPrsTitle}
+              className="shrink-0 px-1.5 py-0.5 rounded tabular-nums hover:bg-gray-800 disabled:opacity-50 disabled:hover:bg-transparent"
+            >
+              {t.openPrsCount(openPrs)}
+            </button>
+            <button
+              onClick={onOpenServers}
+              disabled={runningServers === null}
+              data-popover-trigger={compact ? undefined : true}
+              aria-haspopup="dialog"
+              aria-expanded={panel === 'servers'}
+              title={t.serversTitle}
+              className="shrink-0 px-1.5 py-0.5 rounded tabular-nums hover:bg-gray-800 disabled:opacity-50 disabled:hover:bg-transparent"
+            >
+              {t.serversRunning(runningServers)}
+            </button>
+          </>
+        )}
+        {/* a glance for a few seconds; the menu's "done" counts the same agents */}
+        {justCompleted > 0 && (
+          <span className="shrink-0 text-emerald-400 px-1.5">{t.justDone(justCompleted)}</span>
+        )}
+      </div>
+      {compact && menu.length > 0 && (
+        <PaneMenu
+          label={t.moreCounts(hiddenFilters)}
+          align="left"
+          items={menu}
+          buttonClassName={`p-1 rounded hover:text-white hover:bg-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cursor ${
+            hiddenFilters > 0 ? 'bg-gray-800 ring-1 ring-inset ring-gray-600 text-blue-300' : ''
           }`}
-        >
-          {counts.awaitingInput} {t.awaitingInput}
-        </button>
-      )}
-      {counts.working > 0 && toggle('working', counts.working, t.workingCount, 'text-sky-300')}
-      {counts.waiting > 0 && toggle('waiting', counts.waiting, t.waitingCount, 'text-sky-300')}
-      {counts.completed > 0 &&
-        toggle('completed', counts.completed, t.completedCount, 'text-emerald-300')}
-      {counts.cacheExpiring > 0 &&
-        toggle('cache-expiring', counts.cacheExpiring, t.cacheExpiringCount, 'text-amber-300')}
-      {counts.failed > 0 && toggle('failed', counts.failed, t.failedCount, 'text-red-300')}
-      {onOpenPrs && onOpenServers && (
-        <>
-          <span className="text-gray-500 px-1" aria-hidden="true">
-            |
-          </span>
-          <button
-            onClick={onOpenPrs}
-            disabled={openPrs === null}
-            data-popover-trigger
-            aria-haspopup="dialog"
-            aria-expanded={panel === 'prs'}
-            title={t.openPrsTitle}
-            className="px-1.5 py-0.5 rounded tabular-nums hover:bg-gray-800 disabled:opacity-50 disabled:hover:bg-transparent"
-          >
-            {t.openPrsCount(openPrs)}
-          </button>
-          <button
-            onClick={onOpenServers}
-            disabled={runningServers === null}
-            data-popover-trigger
-            aria-haspopup="dialog"
-            aria-expanded={panel === 'servers'}
-            title={t.serversTitle}
-            className="px-1.5 py-0.5 rounded tabular-nums hover:bg-gray-800 disabled:opacity-50 disabled:hover:bg-transparent"
-          >
-            {t.serversRunning(runningServers)}
-          </button>
-        </>
-      )}
-      {justCompleted > 0 && (
-        <span className="text-emerald-400 px-1.5">{t.justDone(justCompleted)}</span>
+        />
       )}
     </div>
   );

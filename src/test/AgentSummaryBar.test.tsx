@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import React, { StrictMode, useState } from 'react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import {
   AgentFilterBar,
   AgentSummaryBar,
   CHIPS_OPEN_KEY,
 } from '../components/AgentsView/AgentSummaryBar';
+import { usePopover } from '../components/AgentsView/PullRequestsPanel';
 import { QUICK_FILTERS, type AgentQuickFilter } from '../utils/agentSessions';
 
 const counts = {
@@ -216,5 +217,114 @@ describe('rail search (agents, PRs and issues in one)', () => {
     fireEvent.keyDown(xterm, { key: 'F', ctrlKey: true, shiftKey: true });
     expect(screen.getByRole('searchbox', { name: 'Search agents' })).toBeInTheDocument();
     xterm.remove();
+  });
+});
+
+describe('narrow header', () => {
+  const size = (prop: 'clientWidth' | 'scrollWidth' | 'offsetWidth', value: number) =>
+    vi.spyOn(HTMLElement.prototype, prop, 'get').mockReturnValue(value);
+  const full = {
+    awaitingInput: 3,
+    working: 2,
+    waiting: 4,
+    completed: 1,
+    failed: 5,
+    cacheExpiring: 6,
+  };
+  const bar = (over: Partial<React.ComponentProps<typeof AgentSummaryBar>> = {}) => (
+    <AgentSummaryBar
+      counts={full}
+      openPrs={7}
+      runningServers={8}
+      daemon={null}
+      justCompleted={0}
+      active={new Set()}
+      onToggle={() => {}}
+      onOpenPrs={() => {}}
+      onOpenServers={() => {}}
+      panel={null}
+      {...over}
+    />
+  );
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shows every counter in the row while they fit', () => {
+    size('clientWidth', 900);
+    size('offsetWidth', 200);
+    size('scrollWidth', 500);
+    render(bar());
+    expect(screen.getByRole('button', { name: '2 working' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'More status counts' })).toBeNull();
+  });
+
+  it('keeps only waiting and failed in the row and moves the rest into a menu', () => {
+    size('clientWidth', 400);
+    size('offsetWidth', 200);
+    size('scrollWidth', 500);
+    const onToggle = vi.fn();
+    const onOpenPrs = vi.fn();
+    render(bar({ onToggle, onOpenPrs }));
+    const row = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(row).toEqual(['3 waiting for you', '5 failed', '']);
+    fireEvent.click(screen.getByRole('button', { name: 'More status counts' }));
+    const entries = [
+      ...screen.getAllByRole('menuitemcheckbox'),
+      ...screen.getAllByRole('menuitem'),
+    ].map((b) => b.textContent?.trim());
+    expect(entries).toEqual([
+      '2 working',
+      '4 waiting on tasks',
+      '1 done',
+      '6 cache expiring',
+      '7 open PRs',
+      '8 servers running',
+    ]);
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '2 working' }));
+    expect(onToggle).toHaveBeenCalledWith('working');
+    fireEvent.click(screen.getByRole('button', { name: 'More status counts' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '7 open PRs' }));
+    expect(onOpenPrs).toHaveBeenCalled();
+  });
+
+  it('shows on the menu button that a filter inside it is on', () => {
+    size('clientWidth', 400);
+    size('offsetWidth', 200);
+    size('scrollWidth', 500);
+    render(bar({ active: new Set<AgentQuickFilter>(['working', 'failed']) }));
+    const more = screen.getByRole('button', { name: 'More status counts, 1 filter on' });
+    fireEvent.click(more);
+    expect(screen.getByRole('menuitemcheckbox', { name: '2 working' })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+  });
+
+  it('gives focus back to the menu button when a panel opened from the menu closes', () => {
+    size('clientWidth', 400);
+    size('offsetWidth', 200);
+    size('scrollWidth', 500);
+    const Panel = ({ onClose }: { onClose: () => void }) => (
+      <div ref={usePopover(onClose)} tabIndex={-1} role="dialog" />
+    );
+    const Host = () => {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          {bar({ onOpenPrs: () => setOpen(true), panel: open ? 'prs' : null })}
+          {open && <Panel onClose={() => setOpen(false)} />}
+        </>
+      );
+    };
+    render(
+      <StrictMode>
+        <Host />
+      </StrictMode>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More status counts' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '7 open PRs' }));
+    expect(screen.getByRole('dialog')).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'More status counts' })).toHaveFocus();
   });
 });
