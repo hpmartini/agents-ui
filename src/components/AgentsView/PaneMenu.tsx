@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MoreHorizontal } from 'lucide-react';
+import { Check, MoreHorizontal } from 'lucide-react';
 import { useLabels } from '../../labels';
 
 export interface PaneMenuItem {
@@ -8,7 +8,11 @@ export interface PaneMenuItem {
   icon: React.ReactNode;
   run: () => void;
   disabled?: boolean;
+  /** Set for an entry that switches something on and off */
+  checked?: boolean;
 }
+
+const ENTRIES = '[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)';
 
 const itemFocus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400';
 
@@ -26,7 +30,9 @@ export const PaneMenu: React.FC<{
   iconSize?: number;
   /** Name of the button and the menu; the pane's by default */
   label?: string;
-}> = ({ items, buttonClassName, onButtonMouseDown, iconSize = 14, label }) => {
+  /** Edge of the button the menu lines up with */
+  align?: 'left' | 'right';
+}> = ({ items, buttonClassName, onButtonMouseDown, iconSize = 14, label, align = 'right' }) => {
   const t = useLabels().terminal;
   const name = label ?? t.paneActions;
   const [open, setOpen] = useState(false);
@@ -38,8 +44,7 @@ export const PaneMenu: React.FC<{
     const root = rootRef.current;
     // every entry disabled: the menu itself takes focus, so Escape still reaches it
     (
-      root?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)') ??
-      root?.querySelector<HTMLElement>('[role="menu"]')
+      root?.querySelector<HTMLElement>(ENTRIES) ?? root?.querySelector<HTMLElement>('[role="menu"]')
     )?.focus();
   }, [open]);
   useEffect(() => {
@@ -56,9 +61,7 @@ export const PaneMenu: React.FC<{
     if (refocus) buttonRef.current?.focus();
   };
   const move = (e: React.KeyboardEvent, step: 1 | -1) => {
-    const entries = [
-      ...(rootRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []),
-    ];
+    const entries = [...(rootRef.current?.querySelectorAll<HTMLElement>(ENTRIES) ?? [])];
     if (entries.length === 0) return;
     e.preventDefault();
     const at = entries.indexOf(document.activeElement as HTMLElement);
@@ -95,7 +98,7 @@ export const PaneMenu: React.FC<{
           aria-label={name}
           tabIndex={-1}
           // above the threads drawer (z-30) and a host view (z-40) of the UI view
-          className="absolute right-0 top-full mt-1 z-50 min-w-40 outline-none py-1 rounded-md border border-gray-700 bg-gray-900 shadow-lg"
+          className={`absolute ${align === 'left' ? 'left-0 w-max' : 'right-0'} top-full mt-1 z-50 min-w-40 outline-none py-1 rounded-md border border-gray-700 bg-gray-900 shadow-lg`}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.stopPropagation();
@@ -107,11 +110,13 @@ export const PaneMenu: React.FC<{
             if (!rootRef.current?.contains(e.relatedTarget)) setOpen(false);
           }}
         >
-          {items.map((item) => (
+          {items.map((item, index) => (
             <button
-              key={item.label}
+              // not the label: a count in it may change while the entry has focus
+              key={index}
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              aria-checked={item.checked}
               disabled={item.disabled}
               title={item.title}
               onClick={() => {
@@ -119,9 +124,10 @@ export const PaneMenu: React.FC<{
                 close(true);
                 item.run();
               }}
-              className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs text-gray-200 hover:bg-gray-800 disabled:opacity-40 disabled:hover:bg-transparent ${itemFocus}`}
+              className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs text-gray-200 tabular-nums hover:bg-gray-800 disabled:opacity-40 disabled:hover:bg-transparent ${itemFocus}`}
             >
               {item.icon} {item.label}
+              {item.checked && <Check size={12} className="ml-auto text-blue-300" aria-hidden />}
             </button>
           ))}
         </div>

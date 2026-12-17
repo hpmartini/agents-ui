@@ -27,6 +27,7 @@ export interface ShellLabels {
   serversTitle: string;
   serversRunning: (count: number | null) => string;
   justDone: (count: number) => string;
+  moreCounts: (activeFilters: number) => string;
   searchPanel: string;
   searchAgents: string;
   linksHeading: string;
@@ -404,6 +405,8 @@ export const shellEn: ShellLabels = {
   serversTitle: 'List servers listening in agent directories',
   serversRunning: (n) => `${n ?? '-'} ${n === 1 ? 'server' : 'servers'} running`,
   justDone: (n) => `+${n} done`,
+  moreCounts: (n) =>
+    `More status counts${n > 0 ? `, ${n} ${n === 1 ? 'filter' : 'filters'} on` : ''}`,
   searchPanel: 'Search agents, PRs and issues',
   searchAgents: 'Search agents',
   linksHeading: 'Pull requests and issues',
@@ -897,6 +900,7 @@ export const shellDe: ShellLabels = {
   serversTitle: 'Server anzeigen, die in Agent-Verzeichnissen lauschen',
   serversRunning: (n) => `${n ?? '-'} Server aktiv`,
   justDone: (n) => `+${n} fertig`,
+  moreCounts: (n) => `Weitere Statuszahlen${n > 0 ? `, ${n} Filter aktiv` : ''}`,
   searchPanel: 'Agents, PRs und Issues durchsuchen',
   searchAgents: 'Agents durchsuchen',
   linksHeading: 'Pull Requests und Issues',

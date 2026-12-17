@@ -5,6 +5,8 @@ export interface PaneMenuItem {
     icon: React.ReactNode;
     run: () => void;
     disabled?: boolean;
+    /** Set for an entry that switches something on and off */
+    checked?: boolean;
 }
 /**
  * The ⋯ menu of an agent pane header: actions that are rarely needed, or that a narrow pane has
@@ -20,4 +22,6 @@ export declare const PaneMenu: React.FC<{
     iconSize?: number;
     /** Name of the button and the menu; the pane's by default */
     label?: string;
+    /** Edge of the button the menu lines up with */
+    align?: 'left' | 'right';
 }>;

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Settings,
   Settings2,
@@ -544,6 +544,20 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   // Side panel (agents rail or a route's outlet) hidden from md up, like VS Code's sidebar
   const [railCollapsed, toggleRail] = useStoredToggle('orkumo.railCollapsed');
   const viewRef = useRef<HTMLDivElement>(null);
+  // The wide rail needs a wide column, not a wide window: a host's side panel takes its share too
+  const [main, setMain] = useState<HTMLDivElement | null>(null);
+  const [wideRail, setWideRail] = useState(() => window.innerWidth >= 1280);
+  useLayoutEffect(() => {
+    if (!main) return;
+    const measure = () => {
+      if (main.clientWidth > 0) setWideRail(main.clientWidth >= 1200);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(main);
+    return () => observer.disconnect();
+  }, [main]);
+  const railWidth = wideRail ? 'md:w-[440px]' : 'md:w-[340px]';
   // Cmd+B on macOS, Ctrl+B elsewhere outside a terminal (Ctrl+B belongs to the shell there).
   // A host without an app shell (activity bar) keeps Cmd+B for itself outside this view.
   const appShell = !!host.renderActivityBar;
@@ -3031,7 +3045,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           )}
         </nav>
       )}
-      <div className="flex-1 min-w-0 flex flex-col min-h-0">
+      <div ref={setMain} className="flex-1 min-w-0 flex flex-col min-h-0">
         {/* Header; small screens show it on /agents only, other routes have the app header */}
         <div
           className={`relative ${active ? 'flex' : 'hidden md:flex'} flex-nowrap items-center gap-x-3 px-4 h-10 border-b border-gray-800 shrink-0`}
@@ -3066,8 +3080,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             onOpenMenu={loadOrchestratorRoles}
             hidden={hiddenKinds}
           />
-          {host.headerSlot}
-          <div className="min-w-0 flex items-center gap-x-3">
+          {host.headerSlot && (
+            <div className="shrink-0 flex items-center whitespace-nowrap">{host.headerSlot}</div>
+          )}
+          <div className="flex-1 min-w-0 flex items-center">
             <AgentSummaryBar
               counts={{
                 ...counts,
@@ -3114,7 +3130,6 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           {panel === 'servers' && (
             <ServersPanel rows={serverRows} onSelectAgent={attach} onClose={() => setPanel(null)} />
           )}
-          <div className="flex-1" />
           {/* The focus zone shows as the ring around rail or pane; its words only where room is plenty,
               below that screen readers still hear them */}
           <div
@@ -3210,8 +3225,9 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           {outletShown && (
             <div
               ref={setOutlet}
+              data-rail-outlet
               data-collapsed={railCollapsed || undefined}
-              className={`hidden ${railCollapsed ? '' : 'md:flex'} md:w-[340px] xl:w-[440px] shrink-0 flex-col min-h-0 border-r border-gray-800 bg-gray-950/40`}
+              className={`hidden ${railCollapsed ? '' : 'md:flex'} ${railWidth} shrink-0 flex-col min-h-0 border-r border-gray-800 bg-gray-950/40`}
             />
           )}
           {/* Session list + dispatch input; hidden, not unmounted, while a route uses the outlet */}
@@ -3222,7 +3238,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             data-rail-focused={railFocused}
             // On small screens the rail is the agents page; other routes show their main area instead
             data-collapsed={railCollapsed || undefined}
-            className={`${outletShown ? 'hidden' : active && !narrowWorkspace ? `flex ${railCollapsed ? 'md:hidden' : ''}` : `hidden ${railCollapsed ? '' : 'md:flex'}`} w-full md:w-[340px] xl:w-[440px] shrink-0 flex-col min-h-0 border-r border-gray-800 bg-gray-950/40 outline-none relative`}
+            className={`${outletShown ? 'hidden' : active && !narrowWorkspace ? `flex ${railCollapsed ? 'md:hidden' : ''}` : `hidden ${railCollapsed ? '' : 'md:flex'}`} w-full ${railWidth} shrink-0 flex-col min-h-0 border-r border-gray-800 bg-gray-950/40 outline-none relative`}
           >
             {/* Overlay, not a ring: the cards inside would paint over an inset shadow */}
             {railFocused && (

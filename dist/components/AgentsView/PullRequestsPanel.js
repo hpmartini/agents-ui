@@ -11,9 +11,15 @@ import { useLabels } from '../../labels';
  */
 export function usePopover(onClose, exclusive = false) {
     const ref = useRef(null);
+    // Kept from the first run: StrictMode runs the effect twice, the second time with focus in here
+    const triggerRef = useRef(null);
     useEffect(() => {
         // activeElement is body in Safari/Firefox after a click, so find the trigger by its state
-        const trigger = document.querySelector('[data-popover-trigger][aria-expanded="true"]');
+        // Opened from a menu entry there is none: the menu has put focus back on its own button.
+        const focused = document.activeElement;
+        const trigger = (triggerRef.current ??=
+            document.querySelector('[data-popover-trigger][aria-expanded="true"]') ??
+                (focused !== document.body ? focused : null));
         ref.current?.focus();
         const onKey = (e) => {
             if (e.key !== 'Escape')

@@ -18,6 +18,7 @@ export interface ShellLabels {
     serversTitle: string;
     serversRunning: (count: number | null) => string;
     justDone: (count: number) => string;
+    moreCounts: (activeFilters: number) => string;
     searchPanel: string;
     searchAgents: string;
     linksHeading: string;

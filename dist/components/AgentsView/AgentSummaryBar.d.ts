@@ -25,7 +25,9 @@ interface AgentSummaryBarProps {
     panel: 'prs' | 'servers' | null;
 }
 /**
- * Inline status strip for the header: state counts double as filter toggles.
+ * Inline status strip for the header: state counts double as filter toggles. Always one line.
+ * When the counters do not all fit, only what needs the user stays (waiting for you, failed) and
+ * the others move into a menu. Fits its parent, so it needs a flex row to grow in.
  */
 export declare const AgentSummaryBar: React.FC<AgentSummaryBarProps>;
 interface AgentFilterBarProps {
