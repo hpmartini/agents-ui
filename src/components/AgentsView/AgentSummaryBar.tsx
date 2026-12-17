@@ -71,15 +71,32 @@ export const AgentSummaryBar: React.FC<AgentSummaryBarProps> = ({
   const rootRef = useRef<HTMLDivElement>(null);
   const fixedRef = useRef<HTMLDivElement>(null);
   const restRef = useRef<HTMLDivElement>(null);
+  const moveFocus = useRef(false);
   const [compact, setCompact] = useState(false);
   // The rest stays in the DOM with no width while it is in the menu, so its scrollWidth always
   // tells what the full row needs, also after a count changed
   const measure = () => {
     const root = rootRef.current;
     if (!root?.clientWidth || !fixedRef.current || !restRef.current) return;
-    const need = fixedRef.current.offsetWidth + restRef.current.scrollWidth;
-    setCompact(need > root.clientWidth);
+    const next = fixedRef.current.offsetWidth + restRef.current.scrollWidth > root.clientWidth;
+    const focused = document.activeElement;
+    // focus sits on what the switch takes away: a counter of the row, or the menu
+    moveFocus.current =
+      root.contains(focused) &&
+      !fixedRef.current.contains(focused) &&
+      restRef.current.contains(focused) === next;
+    setCompact(next);
   };
+  // before the next measure, which sets moveFocus anew
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    (compact ? rootRef : restRef).current
+      ?.querySelector<HTMLElement>(
+        compact ? ':scope > :last-child button' : 'button:not(:disabled)'
+      )
+      ?.focus();
+  }, [compact]);
   useLayoutEffect(measure);
   useEffect(() => {
     const observer = new ResizeObserver(measure);
@@ -143,6 +160,17 @@ export const AgentSummaryBar: React.FC<AgentSummaryBarProps> = ({
             icon: <Server size={12} aria-hidden />,
             disabled: runningServers === null,
             run: onOpenServers,
+          },
+        ]
+      : []),
+    // last: it goes after a few seconds and must not shift the entries above
+    ...(justCompleted > 0
+      ? [
+          {
+            label: t.justDone(justCompleted),
+            icon: dot('bg-emerald-400'),
+            disabled: true,
+            run: () => {},
           },
         ]
       : []),
@@ -217,7 +245,6 @@ export const AgentSummaryBar: React.FC<AgentSummaryBarProps> = ({
             </button>
           </>
         )}
-        {/* a glance for a few seconds; the menu's "done" counts the same agents */}
         {justCompleted > 0 && (
           <span className="shrink-0 text-emerald-400 px-1.5">{t.justDone(justCompleted)}</span>
         )}

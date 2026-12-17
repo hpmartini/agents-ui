@@ -299,6 +299,29 @@ describe('narrow header', () => {
     );
   });
 
+  it('lists the agents that just finished in the menu too', () => {
+    size('clientWidth', 400);
+    size('offsetWidth', 200);
+    size('scrollWidth', 500);
+    render(bar({ justCompleted: 2 }));
+    fireEvent.click(screen.getByRole('button', { name: 'More status counts' }));
+    expect(screen.getByRole('menuitem', { name: '+2 done' })).toBeInTheDocument();
+  });
+
+  it('keeps focus in the bar when the row turns into the menu and back', () => {
+    const width = size('clientWidth', 900);
+    size('offsetWidth', 200);
+    size('scrollWidth', 500);
+    const { rerender } = render(bar());
+    screen.getByRole('button', { name: '1 done' }).focus();
+    width.mockReturnValue(400);
+    rerender(bar());
+    expect(screen.getByRole('button', { name: 'More status counts' })).toHaveFocus();
+    width.mockReturnValue(900);
+    rerender(bar());
+    expect(screen.getByRole('button', { name: '2 working' })).toHaveFocus();
+  });
+
   it('gives focus back to the menu button when a panel opened from the menu closes', () => {
     size('clientWidth', 400);
     size('offsetWidth', 200);
