@@ -1,7 +1,7 @@
 # A-148 · Orkumo-Eingaben
 
 Worktree `/Users/hape/REPOS/wt/agents-ui-eingabe`, Branch `fix/eingabe-nicht-verlieren`.
-Zwischenstand `0819d40`, geprüfter Code einschließlich Paket-Build `e0ca175`.
+Geprüfter Code der Nacharbeit einschließlich Paket-Build `321fd10`.
 
 ## Nachweise
 
@@ -28,7 +28,7 @@ Der Push aktualisiert den bestehenden PR [#57](https://github.com/hpmartini/agen
 
 Review-Runde 2 blockiert: vom Auto-Modus oder einer Berechtigung abgelehnt. Codex konnte sein Laufverzeichnis nicht anlegen, Claude Opus konnte sein Sitzungsprotokoll nicht schreiben. Das Cockpit-Update scheiterte an der Berechtigung für `cockpit.md.lock`.
 
-### Erstlieferung auf `f53b662`
+## Erstlieferung auf `f53b662`
 
 | ID | Befehl oder Artefakt | Ergebnis |
 | --- | --- | --- |
@@ -54,14 +54,6 @@ In einer zweiten Shell. `PLAYWRIGHT_MODULE` und `CHROMIUM_EXECUTABLE` können au
 cd /Users/hape/REPOS/wt/agents-ui-eingabe
 curl -fsS -o /dev/null -w '%{http_code}\n' 'http://100.107.167.100:4187/?drafts=1'
 DRAFT_SCREENSHOT=docs/draft-recovery.png node scripts/check-composer-drafts.mjs
-```
-
-Push und PR für den Orchestrator:
-
-```sh
-cd /Users/hape/REPOS/wt/agents-ui-eingabe
-git push -u origin fix/eingabe-nicht-verlieren
-gh pr create --repo hpmartini/agents-ui --base main --head fix/eingabe-nicht-verlieren --draft --fill
 ```
 
 Orkumo pinnt `@hpmartini/agents-ui` in `package.json` und `bun.lock` aktuell auf `67b1cbb`. Nach Hapes Freigabe den Pin auf den veröffentlichten A-148-Stand aktualisieren. Der eingecheckte `dist/`-Build ist Bestandteil des Pakets.
