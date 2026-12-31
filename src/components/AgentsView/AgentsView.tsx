@@ -408,20 +408,35 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const inputEdited = useRef(false);
   const inputEdit = useRef<PromptEditTracker>({});
   const [dispatchStorageFailed, setDispatchStorageFailed] = useState(false);
-  const setInput = useCallback((next: string, edit: PromptEdit | 'sent' = {}) => {
-    inputEdited.current = true;
-    const previous = currentInput.current;
-    if (edit === 'sent') inputEdit.current = {};
-    else if (!trackPromptEdit(inputEdit.current, DISPATCH_DRAFT_SCOPE, previous, next, edit))
-      setDispatchStorageFailed(true);
-    currentInput.current = next;
-    if (typeof indexedDB !== 'undefined' && previous !== next) {
-      void saveDraftText(DISPATCH_DRAFT_SCOPE, next, previous).then((saved) => {
-        if (!saved) setDispatchStorageFailed(true);
-      });
-    }
-    setInputState(next);
-  }, []);
+  const [dispatchHistoryEvicted, setDispatchHistoryEvicted] = useState(false);
+  const archiveDispatchDraft = useCallback(
+    (text: string) =>
+      rememberPrompt(DISPATCH_DRAFT_SCOPE, text, undefined, () => setDispatchHistoryEvicted(true)),
+    []
+  );
+  const setInput = useCallback(
+    (next: string, edit: PromptEdit | 'sent' = {}) => {
+      inputEdited.current = true;
+      const previous = currentInput.current;
+      if (edit === 'sent' || edit.restored) inputEdit.current = {};
+      else if (
+        !trackPromptEdit(inputEdit.current, DISPATCH_DRAFT_SCOPE, previous, next, edit, () =>
+          setDispatchHistoryEvicted(true)
+        )
+      )
+        setDispatchStorageFailed(true);
+      currentInput.current = next;
+      if (typeof indexedDB !== 'undefined' && previous !== next) {
+        void saveDraftText(DISPATCH_DRAFT_SCOPE, next, previous, archiveDispatchDraft).then(
+          (saved) => {
+            if (!saved) setDispatchStorageFailed(true);
+          }
+        );
+      }
+      setInputState(next);
+    },
+    [archiveDispatchDraft]
+  );
   const [hint, setHint] = useState<{ text: string; tone: 'info' | 'error' | 'success' } | null>(
     null
   );
@@ -476,6 +491,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       .catch(() => {});
   }, [discovery]);
   const [composerImages, setComposerImages] = useState<File[]>([]);
+  const dispatchMediaReadFailed = useRef(false);
   const [dispatchDraftReady, setDispatchDraftReady] = useState(
     () => typeof indexedDB === 'undefined'
   );
@@ -490,7 +506,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             media ?? readLocalDraft<{ text?: string; images: File[] }>(DISPATCH_DRAFT_SCOPE)
         )
         .catch(() => {
-          if (active) setDispatchStorageFailed(true);
+          if (active) {
+            dispatchMediaReadFailed.current = true;
+            setDispatchStorageFailed(true);
+          }
           return undefined;
         }),
     ])
@@ -507,12 +526,14 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           currentInput.current = savedText;
           setInputState(savedText);
           if (saved === undefined && savedText) {
-            void saveDraftText(DISPATCH_DRAFT_SCOPE, savedText, '').then((ok) => {
-              if (!ok) setDispatchStorageFailed(true);
-            });
+            void saveDraftText(DISPATCH_DRAFT_SCOPE, savedText, '', archiveDispatchDraft).then(
+              (ok) => {
+                if (!ok) setDispatchStorageFailed(true);
+              }
+            );
           }
         } else if (savedText && savedText !== currentInput.current) {
-          if (!rememberPrompt(DISPATCH_DRAFT_SCOPE, savedText)) setDispatchStorageFailed(true);
+          if (!archiveDispatchDraft(savedText)) setDispatchStorageFailed(true);
         }
         if (draft) {
           setComposerImages((images) => [...draft.images, ...images]);
@@ -527,9 +548,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [archiveDispatchDraft]);
   useLayoutEffect(() => {
-    if (!dispatchDraftReady || typeof indexedDB === 'undefined') return;
+    if (!dispatchDraftReady || dispatchMediaReadFailed.current || typeof indexedDB === 'undefined')
+      return;
     if (!canStoreDraftFiles(composerImages)) {
       setDispatchStorageFailed(true);
       return;
@@ -3730,7 +3752,9 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             ? t.dispatching
             : dispatchStorageFailed
               ? labels.terminal.draftStorageFailed
-              : null)
+              : dispatchHistoryEvicted
+                ? labels.terminal.promptHistoryEvicted
+                : null)
         }
         hintTone={hint?.tone ?? (dispatchStorageFailed ? 'error' : undefined)}
         disabled={dispatching}

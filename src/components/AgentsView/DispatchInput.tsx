@@ -8,7 +8,7 @@ import { submitIntent } from '../../utils/composer';
 import { useAutoGrowTextarea } from '../../hooks/useAutoGrowTextarea';
 import { Choice } from '../Choice';
 import { ModelEffortPicker } from './ModelEffortPicker';
-import { DISPATCH_DRAFT_SCOPE, rememberPrompt, usePromptRecovery } from '../PromptRecovery';
+import { DISPATCH_DRAFT_SCOPE, usePromptRecovery } from '../PromptRecovery';
 import type { PromptEdit } from '../../utils/promptVersions';
 
 interface DispatchInputProps {
@@ -103,11 +103,11 @@ export const DispatchInput: React.FC<DispatchInputProps> = ({
     DISPATCH_DRAFT_SCOPE,
     inputRef,
     (text) => {
-      rememberPrompt(DISPATCH_DRAFT_SCOPE, value);
-      onChange(text);
+      onChange(text, { restored: true });
       requestAnimationFrame(() => inputRef.current?.setSelectionRange(text.length, text.length));
     },
-    disabled
+    disabled,
+    () => [value]
   );
 
   const suggestionState = useMemo(
@@ -270,6 +270,7 @@ export const DispatchInput: React.FC<DispatchInputProps> = ({
           const native = e.nativeEvent as InputEvent;
           onChange(e.target.value, {
             inputType: native.inputType,
+            replacesPrompt: recovery.replacedSelection(),
             composing: native.isComposing || composing.current,
           });
           setCaret(e.target.selectionStart);

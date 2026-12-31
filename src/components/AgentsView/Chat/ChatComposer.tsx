@@ -95,7 +95,12 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     setRecallScope(recoveryScope);
     setRecall(null);
   }
-  const browsing = useRef({ scope: recoveryScope, history, edits: new Map<number, string>() });
+  const browsing = useRef({
+    scope: recoveryScope,
+    history,
+    edits: new Map<number, string>(),
+    savedEdits: new Map<number, string>(),
+  });
   const scopeRef = useRef(recoveryScope);
   scopeRef.current = recoveryScope;
   const value = recall?.text ?? draft;
@@ -200,34 +205,42 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     recoveryScope ?? '',
     inputRef,
     (text) => {
-      if (recoveryScope) rememberPrompt(recoveryScope, draft);
+      editTracker.current = {};
       setRecall(null);
       pendingCaret.current = text.length;
       onChange(text);
     },
-    disabled
+    disabled,
+    () => (recall && browsing.current.edits.has(recall.index) ? [draft, value] : [draft])
   );
 
   const editTracker = useRef<PromptEditTracker>({});
   const change = (text: string, edit: PromptEdit = {}) => {
-    if (recoveryScope && !trackPromptEdit(editTracker.current, recoveryScope, value, text, edit)) {
+    if (
+      !recall &&
+      recoveryScope &&
+      !trackPromptEdit(editTracker.current, recoveryScope, value, text, edit, recovery.markEvicted)
+    ) {
       recovery.setUnavailable(true);
     }
     if (text === value && !recall) return;
     if (recall) {
       const edits = browsing.current.edits;
-      if (
-        recoveryScope &&
-        !edit.composing &&
-        !rememberPrompt(recoveryScope, text, edits.get(recall.index))
-      ) {
-        recovery.setUnavailable(true);
-      }
       edits.set(recall.index, text);
       setRecall({ index: recall.index, text });
     } else {
       onChange(text);
     }
+  };
+  const checkpointRecalled = () => {
+    if (!recall || !recoveryScope || editTracker.current.compositionStart !== undefined) return;
+    const { edits, savedEdits } = browsing.current;
+    const edited = edits.get(recall.index);
+    const previous = savedEdits.get(recall.index);
+    if (!edited || edited === previous) return;
+    if (rememberPrompt(recoveryScope, edited, previous, recovery.markEvicted))
+      savedEdits.set(recall.index, edited);
+    else recovery.setUnavailable(true);
   };
   const apply = (edit: Edit) => {
     pendingCaret.current = edit.caret;
@@ -354,10 +367,16 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           browsing.current.history.length !== history.length ||
           browsing.current.history.some((entry, i) => entry !== history[i]))
       ) {
-        browsing.current = { scope: recoveryScope, history, edits: new Map() };
+        browsing.current = {
+          scope: recoveryScope,
+          history,
+          edits: new Map(),
+          savedEdits: new Map(),
+        };
       }
       const step = browseHistory(browsing.current.history, recall?.index ?? -1, draft, direction);
       if (!step) return;
+      checkpointRecalled();
       e.preventDefault();
       const text = browsing.current.edits.get(step.index) ?? step.text;
       pendingCaret.current = direction === 'up' ? 0 : text.length;
@@ -450,18 +469,25 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 const native = e.nativeEvent as InputEvent;
                 change(e.target.value, {
                   inputType: native.inputType,
+                  replacesPrompt: recovery.replacedSelection(),
                   composing:
                     native.isComposing || editTracker.current.compositionStart !== undefined,
                 });
                 setCaret(e.target.selectionStart);
               }}
               onCompositionStart={() => {
-                editTracker.current = { compositionStart: value };
+                editTracker.current.compositionStart = value;
               }}
-              onCompositionEnd={(e) => change(e.currentTarget.value)}
+              onCompositionEnd={(e) => {
+                if (recall) editTracker.current.compositionStart = undefined;
+                change(e.currentTarget.value);
+              }}
               onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
               onKeyDown={onKeyDown}
-              onBlur={() => setDismissed(queryKey)}
+              onBlur={() => {
+                checkpointRecalled();
+                setDismissed(queryKey);
+              }}
               placeholder={placeholder}
               aria-label={label ?? t.message}
               aria-autocomplete="list"

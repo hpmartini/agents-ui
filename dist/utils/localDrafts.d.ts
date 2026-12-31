@@ -6,3 +6,5 @@ export declare function writeDraftMedia<T>(scope: string, value: T): Promise<voi
 export declare function readDraftText(scope: string): Promise<string | undefined>;
 export declare function peekDraftText(scope: string): string | undefined;
 export declare function saveDraftText(scope: string, text: string, previous: string, archive?: (text: string) => boolean): Promise<boolean>;
+/** IndexedDB serializes the check and claim across windows, including while files upload. */
+export declare function claimDraftSend(scope: string, text: string, confirmed?: boolean): Promise<((sent: boolean) => Promise<void>) | null>;

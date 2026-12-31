@@ -14,6 +14,8 @@ export interface PaneDraft {
 }
 
 export interface PaneMemory extends PaneDraft {
+  /** A failed read is not permission to replace the durable attachments. */
+  mediaReadFailed?: boolean;
   /** null = the main chat, a thread id, or the new-thread draft */
   activeTab: string | null;
   /** drafts of the other targets, by draft key */

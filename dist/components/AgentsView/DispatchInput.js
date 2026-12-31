@@ -8,7 +8,7 @@ import { submitIntent } from '../../utils/composer';
 import { useAutoGrowTextarea } from '../../hooks/useAutoGrowTextarea';
 import { Choice } from '../Choice';
 import { ModelEffortPicker } from './ModelEffortPicker';
-import { DISPATCH_DRAFT_SCOPE, rememberPrompt, usePromptRecovery } from '../PromptRecovery';
+import { DISPATCH_DRAFT_SCOPE, usePromptRecovery } from '../PromptRecovery';
 const MIN_HEIGHT = 96;
 const MAX_HEIGHT = 288;
 /**
@@ -28,10 +28,9 @@ export const DispatchInput = ({ value, onChange, onSubmit, onEscape, onOpenEdito
     const [highlighted, setHighlighted] = useState(0);
     const composing = useRef(false);
     const recovery = usePromptRecovery(DISPATCH_DRAFT_SCOPE, inputRef, (text) => {
-        rememberPrompt(DISPATCH_DRAFT_SCOPE, value);
-        onChange(text);
+        onChange(text, { restored: true });
         requestAnimationFrame(() => inputRef.current?.setSelectionRange(text.length, text.length));
-    }, disabled);
+    }, disabled, () => [value]);
     const suggestionState = useMemo(() => computeSuggestions(value, caret, 
     // `@agent` and `@repo` are Claude syntax; the caller hands each harness its own commands
     otherHarness ? { subagents: [], repos: [], commands } : { subagents, repos, commands }), [otherHarness, value, caret, subagents, repos, commands]);
@@ -141,6 +140,7 @@ export const DispatchInput = ({ value, onChange, onSubmit, onEscape, onOpenEdito
                     const native = e.nativeEvent;
                     onChange(e.target.value, {
                         inputType: native.inputType,
+                        replacesPrompt: recovery.replacedSelection(),
                         composing: native.isComposing || composing.current,
                     });
                     setCaret(e.target.selectionStart);

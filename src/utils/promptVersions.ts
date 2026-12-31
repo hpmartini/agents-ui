@@ -1,34 +1,37 @@
 const KEY = 'agents-ui:prompt-recovery:v2';
-const LEGACY = 'agents-ui:prompt-versions:';
 const WEEK = 7 * 86400000;
+const LIMIT = 20;
+export const REDACTED_KEY = '[Schlüssel entfernt]';
 type Version = { scope: string; text: string; at: number };
 let volatile: Version[] | undefined;
 export const DISPATCH_DRAFT_SCOPE = 'dispatch';
 
-function credential(text: string): boolean {
-  return /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk[-_][\w-]{8,}|gh[pousr]_[\w-]{12,}|github_pat_[\w-]{12,}|AKIA[A-Z0-9]{16}|xox[baprs]-[\w-]{10,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b|\b(?:api[_ -]?key|token|password|secret|authorization)["']?\s*[:=]\s*["']?\S{8,}|\bBearer\s+[\w.-]{8,}/i.test(
-    text
+export function redactPromptKeys(text: string): string {
+  return text.replace(
+    /(?<=-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----\r?\n)[\s\S]*?(?=\r?\n-----END (?:[A-Z]+ )*PRIVATE KEY-----)|\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,}|AKIA[A-Z0-9]{16}|xox[baprs]-(?:[A-Za-z0-9]+-)*[A-Za-z0-9]{16,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{20,})(?![\w-])/g,
+    REDACTED_KEY
   );
 }
 
 function read(): Version[] {
   try {
-    // The undated legacy format may contain credentials.
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(LEGACY)) localStorage.removeItem(key);
-    }
     const value: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
     const stored = volatile ?? (Array.isArray(value) ? value : []);
-    const entries = stored.filter(
-      (entry) =>
-        entry &&
-        typeof entry.scope === 'string' &&
-        typeof entry.text === 'string' &&
-        entry.at > Date.now() - WEEK &&
-        !credential(entry.text)
-    );
-    if (entries.length !== stored.length) persist(entries);
+    const entries = stored
+      .filter(
+        (entry) =>
+          entry &&
+          typeof entry.scope === 'string' &&
+          typeof entry.text === 'string' &&
+          entry.at > Date.now() - WEEK
+      )
+      .map((entry) => ({ ...entry, text: redactPromptKeys(entry.text) }));
+    if (
+      entries.length !== stored.length ||
+      entries.some((entry, i) => entry.text !== stored[i].text)
+    ) {
+      persist(entries);
+    }
     return entries;
   } catch {
     return (volatile ?? []).filter((entry) => entry.at > Date.now() - WEEK);
@@ -36,8 +39,6 @@ function read(): Version[] {
 }
 
 function persist(entries: Version[]): boolean {
-  let size = 2;
-  entries = entries.filter((entry) => (size += JSON.stringify(entry).length + 1) <= 640000);
   try {
     localStorage.setItem(KEY, JSON.stringify(entries));
     volatile = undefined;
@@ -49,9 +50,13 @@ function persist(entries: Version[]): boolean {
 }
 
 export function readPrompts(scope: string): string[] {
-  return read()
-    .filter((entry) => entry.scope === scope)
-    .map((entry) => entry.text);
+  return [
+    ...new Set(
+      read()
+        .filter((entry) => entry.scope === scope)
+        .map((entry) => entry.text)
+    ),
+  ];
 }
 
 export function forgetPrompt(scope: string, text?: string): boolean {
@@ -60,23 +65,69 @@ export function forgetPrompt(scope: string, text?: string): boolean {
   );
 }
 
-export function rememberPrompt(scope: string, text: string, replaceLatest?: string): boolean {
-  if (!text || credential(text)) return true;
-  if (text.length > 32000) return false;
-  const current = read();
-  const latest = current.find((entry) => entry.scope === scope);
-  let count = 1;
-  return persist([
-    { scope, text, at: Date.now() },
-    ...current.filter((entry) => {
+type BackupResult = 'saved' | 'evicted' | 'failed' | 'contains-key';
+
+function save(scope: string, prompts: string[], replace?: string, strict = false): BackupResult {
+  const values = [...new Set(prompts.filter((text) => text.trim()).map(redactPromptKeys))];
+  if (!values.length) return 'saved';
+  const at = Date.now();
+  let count = values.length;
+  const entries = [
+    ...values.map((text) => ({ scope, text, at })),
+    ...read().filter((entry) => {
       if (entry.scope !== scope) return true;
-      if (entry.text === text || (entry === latest && entry.text === replaceLatest)) return false;
-      return ++count <= 20;
+      if (entry.text === replace || values.includes(entry.text)) return false;
+      return ++count <= LIMIT;
     }),
-  ]);
+  ];
+  let evicted = false;
+  // A quota failure may free space only from this scope, never from another session.
+  for (;;) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(entries));
+      volatile = undefined;
+      return evicted ? 'evicted' : 'saved';
+    } catch (error) {
+      let oldest = entries.length - 1;
+      while (oldest >= values.length && entries[oldest].scope !== scope) oldest--;
+      if (
+        !(error instanceof DOMException) ||
+        error.name !== 'QuotaExceededError' ||
+        oldest < values.length
+      )
+        break;
+      entries.splice(oldest, 1);
+      evicted = true;
+    }
+  }
+  if (!strict) {
+    // Keep the new checkpoint in memory. An uncommitted eviction must not erase the old versions.
+    volatile = [
+      ...entries.slice(0, values.length),
+      ...read().filter((entry) => entry.scope !== scope || !values.includes(entry.text)),
+    ];
+  }
+  return 'failed';
 }
 
-export function removesPromptText(before: string, after: string): boolean {
+export function rememberPrompt(
+  scope: string,
+  text: string,
+  replace?: string,
+  onEvicted?: () => void
+): boolean {
+  const result = save(scope, [text], replace === undefined ? undefined : redactPromptKeys(replace));
+  if (result === 'evicted') onEvicted?.();
+  return result !== 'failed';
+}
+
+export function backupBeforeRestore(scope: string, drafts: string[]): BackupResult {
+  // A redacted history entry cannot reconstruct the live draft byte for byte.
+  if (drafts.some((text) => redactPromptKeys(text) !== text)) return 'contains-key';
+  return save(scope, drafts, undefined, true);
+}
+
+function removedCharacters(before: string, after: string): number {
   let head = 0;
   while (head < before.length && before[head] === after[head]) head++;
   let tail = 0;
@@ -85,43 +136,70 @@ export function removesPromptText(before: string, after: string): boolean {
     before[before.length - 1 - tail] === after[after.length - 1 - tail]
   )
     tail++;
-  return head + tail < before.length;
+  return before.length - head - tail;
 }
 
-export type PromptEdit = { inputType?: string; composing?: boolean };
+export function removesPromptText(before: string, after: string): boolean {
+  return removedCharacters(before, after) > 0;
+}
+
+export type PromptEdit = {
+  inputType?: string;
+  composing?: boolean;
+  replacesPrompt?: boolean;
+  restored?: boolean;
+};
 export interface PromptEditTracker {
   compositionStart?: string;
-  lastDelete?: { scope: string; after: string; type: string; at: number };
+  compositionReplaced?: boolean;
+  scope?: string;
+  current?: string;
+  longest?: string;
+  checkpoint?: string;
 }
 
-/** A continuous deletion checkpoints its starting text once. */
+/** Record a prompt at its boundary or at a bulk deletion, irrespective of typing speed. */
 export function trackPromptEdit(
   tracker: PromptEditTracker,
   scope: string,
   before: string,
   after: string,
-  edit: PromptEdit = {}
+  edit: PromptEdit = {},
+  onEvicted?: () => void
 ): boolean {
   if (edit.composing) {
     tracker.compositionStart ??= before;
-    tracker.lastDelete = undefined;
+    tracker.compositionReplaced ||= edit.replacesPrompt;
     return true;
   }
   before = tracker.compositionStart ?? before;
+  const replacesPrompt = tracker.compositionReplaced || edit.replacesPrompt;
   tracker.compositionStart = undefined;
+  tracker.compositionReplaced = undefined;
   if (before === after) return true;
-  const type = edit.inputType;
-  const now = Date.now();
-  const last = tracker.lastDelete;
-  const deleting = type?.startsWith('delete') && after.length < before.length;
-  tracker.lastDelete = deleting ? { scope, after, type: type!, at: now } : undefined;
-  if (
-    deleting &&
-    last?.scope === scope &&
-    last.after === before &&
-    last.type === type &&
-    now - last.at < 1500
-  )
-    return true;
-  return !removesPromptText(before, after) || rememberPrompt(scope, before);
+  if (tracker.scope !== scope || tracker.current !== before) {
+    tracker.scope = scope;
+    tracker.longest = before;
+    tracker.checkpoint = undefined;
+  }
+  tracker.current = after;
+  const longest = (tracker.longest?.length ?? 0) > before.length ? tracker.longest! : before;
+  const removed = removedCharacters(before, after);
+  const boundary =
+    !after.trim() ||
+    !!replacesPrompt ||
+    (before.length > 0 && removed === before.length && !edit.inputType?.startsWith('delete'));
+  const bulkDelete = removed >= 16 && removed * 2 >= before.length && after.length < before.length;
+  const saved =
+    !(boundary || bulkDelete) ||
+    longest === tracker.checkpoint ||
+    rememberPrompt(scope, longest, tracker.checkpoint, onEvicted);
+  if (boundary) {
+    tracker.longest = after;
+    tracker.checkpoint = undefined;
+  } else {
+    tracker.longest = after.length >= longest.length ? after : longest;
+    if (bulkDelete) tracker.checkpoint = longest;
+  }
+  return saved;
 }

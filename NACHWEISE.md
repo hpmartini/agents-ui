@@ -1,9 +1,31 @@
 # A-148 · Orkumo-Eingaben
 
 Worktree `/Users/hape/REPOS/wt/agents-ui-eingabe`, Branch `fix/eingabe-nicht-verlieren`.
-Geprüfter Code der Nacharbeit einschließlich Paket-Build `321fd10`.
+Letzte Nacharbeit für [PR #57](https://github.com/hpmartini/agents-ui/pull/57), auf Basis von `36f79e7`.
 
 ## Nachweise
+
+| ID | Befehl oder Artefakt | Ergebnis |
+| --- | --- | --- |
+| AC-1 | `node node_modules/vitest/vitest.mjs run src/test/promptHistoryReview.test.ts` | Vorher rot bei 25 korrigierten Wörtern und langsamen Backspaces. Danach bleiben 19 ältere Prompts und der längste Stand des geleerten Prompts abrufbar. Die Testuhr rückt pro Schritt um 1,6 Sekunden vor. Der IME-Ereignistest ist grün. |
+| AC-2 | `node node_modules/vitest/vitest.mjs run src/test/promptRecovery.test.tsx` und `node scripts/check-composer-drafts.mjs --storage` | Vorher rot. Wiederherstellung sichert jetzt 40.000 und 300.000 Zeichen sowie schlüsselartig formulierten Text. Bei fehlgeschlagenem Backup bleibt das Feld unverändert und zeigt einen Hinweis. Bei Quotenfehlern werden alte Stände nur in diesem Verlauf verdrängt. Ein Entwurf mit einem erkannten echten Schlüssel bleibt im Feld, da ein redigierter Verlaufseintrag ihn nicht vollständig sichern könnte. |
+| AC-3 | `node node_modules/vitest/vitest.mjs run src/test/promptRecovery.test.tsx`, [Screenshot](docs/draft-recovery.png) | Alle fünf Beispiele aus dem Review sind wortgetreu im Verlauf. Bei einem synthetischen Schlüssel mit gültigem Format bleibt der Satz erhalten und nur der Wert wird durch `[Schlüssel entfernt]` ersetzt. |
+| AC-4 | `node node_modules/vitest/vitest.mjs run src/test/localDrafts.test.ts src/test/chatPaneR2.test.tsx` | Mit `fake-indexeddb` nach 60 Tagen Text aus IndexedDB und Anhangsbytes wieder gelesen. Ein gezielt fehlgeschlagenes Lesen der Anhänge lässt die gespeicherten Anhänge unverändert. |
+| AC-5 | `node node_modules/vitest/vitest.mjs run src/test/chatPaneR2.test.tsx` und [Browsertest](scripts/check-composer-drafts.mjs) | Zwei Composer teilen den IndexedDB-Speicher. Ein zweiter Sendeversuch mit unverändertem Text war vorher rot und zeigt jetzt eine Warnung, während am PTY-Ausgang genau ein Sendevorgang ankommt. Die `/clear`-Fälle prüfen den Wechsel der Transkript-ID mit Entwurf sowie während eines Uploads. Zwei Chromium-Seiten prüfen gemeinsam gespeicherten Text und die Wiederherstellung des verdrängten Stands. |
+| AC-6 | `NODE_ENV=test node node_modules/vitest/vitest.mjs run --maxWorkers=4`, `node node_modules/typescript/bin/tsc --noEmit` und Paket-Build unten | 142 Testdateien mit 1.326 Tests grün. Typecheck und Paket-Build grün. Der Dev-Server liefert unter `http://100.107.167.100:4187/?drafts=1` HTTP 200. |
+
+Der Browserlauf nutzt die echte Eingabeoberfläche mit Demo-Transport und prüft auch den simulierten 503-Zustand sowie die Browserkonsole. Der Sende-Test zählt die Aufrufe am PTY-Adapter. Die installierte Orkumo-App, eine native IME-Sitzung und ein realer Server-Reset waren nicht Teil der Prüfung. Eine erneute Sendung desselben Entwurfs erfordert nach der Warnung eine Bestätigung. Bei fehlgeschlagener Ablageprüfung wird der Sendeversuch angehalten. Das Eingabefeld bleibt bedienbar.
+
+```sh
+cd /Users/hape/REPOS/wt/agents-ui-eingabe
+node node_modules/typescript/bin/tsc -p tsconfig.build.json
+node node_modules/@tailwindcss/cli/dist/index.mjs -i src/styles.css -o dist/styles.css --minify
+git push origin HEAD:refs/heads/fix/eingabe-nicht-verlieren
+```
+
+Gemäß Folgeauftrag gibt es keine dritte Review-Runde. Der General Director spielt die Fälle nach. Push und Merge bleiben bei der Übergabe. Das Cockpit-Update scheiterte erneut an der Berechtigung für `cockpit.md.lock`.
+
+## Nachweise der vorherigen Nacharbeit
 
 ### Nacharbeit zu PR #57
 

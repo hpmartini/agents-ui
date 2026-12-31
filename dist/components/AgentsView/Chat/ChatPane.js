@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronRight, Cpu, FolderOpen, History, Layers, ListTree, Ma
 import { DEFAULT_AGENT_VIEW_SETTINGS, } from '../../../types';
 import { groupAnswers, initialChatState, initialPrompts, pendingPrompts, prependHistory, agentMessage, reduceChat, } from '../../../utils/chatEvents';
 import { attachableFiles, promptWithAttachments } from '../../../utils/composer';
-import { canStoreDraftFiles, peekDraftText, readDraftMedia, readDraftText, readLocalDraft, saveDraftText, writeDraftMedia, } from '../../../utils/localDrafts';
+import { canStoreDraftFiles, claimDraftSend, peekDraftText, readDraftMedia, readDraftText, readLocalDraft, saveDraftText, writeDraftMedia, } from '../../../utils/localDrafts';
 import { rememberPrompt } from '../../../utils/promptVersions';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
@@ -169,9 +169,12 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     const [state, dispatch] = useReducer(reducer, initialChatState);
     // drafts and open tab of this pane's previous UI view (Terminal view, split change): taken once
     const [kept] = useState(() => paneMemoryOf(pane.id, draftScope));
+    const mediaReadFailed = useRef(kept?.mediaReadFailed ?? false);
     const [bootText] = useState(() => typeof indexedDB === 'undefined' ? undefined : parsePaneText(peekDraftText(draftScope)));
     const [draftReady, setDraftReady] = useState(() => !!kept || typeof indexedDB === 'undefined');
     const [draftStorageFailed, setDraftStorageFailed] = useState(false);
+    const [draftHistoryEvicted, setDraftHistoryEvicted] = useState(false);
+    const archiveDraft = useCallback((slot, text) => rememberPrompt(`${draftScope}:${slot}`, text, undefined, () => setDraftHistoryEvicted(true)), [draftScope]);
     const { chat, uploads } = useTransport();
     const labels = useLabels();
     const t = labels.terminal;
@@ -181,6 +184,8 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     const [text, setText] = useState(kept?.text ?? (bootText && bootText.slots[bootText.key]) ?? '');
     const [images, setImages] = useState(kept?.images ?? []);
     const [sending, setSending] = useState(false);
+    const sendingRef = useRef(false);
+    const resend = useRef(null);
     const [error, setError] = useState(null);
     // The transcript view could not open (e.g. a peer's relay): reason and a retry, this pane only
     const [openError, setOpenError] = useState(null);
@@ -477,8 +482,9 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         return sendPrompt(quoted ? quoteHeader(quoted.ts, quoted.text) : '', body, files);
     };
     const submit = async (body, recalled) => {
-        if (sending || !connected || (!body.trim() && (recalled || images.length === 0)))
+        if (sendingRef.current || !connected || (!body.trim() && (recalled || images.length === 0)))
             return false;
+        sendingRef.current = true;
         setSending(true);
         // the draft this send takes (text, attachments and quote of one target): the tab may change
         // while uploads or a thread request run
@@ -489,8 +495,26 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         };
         const sentKey = latest.current.key;
         promoted.current = null;
+        let finish = null;
+        let delivered = false;
         try {
-            if (await deliverPrompt(sent.text, sent.images, sent.quote)) {
+            try {
+                const confirmed = resend.current?.key === sentKey && resend.current.body === body;
+                resend.current = null;
+                finish = await claimDraftSend(`${draftScope}:${sentKey}`, body, confirmed);
+            }
+            catch {
+                setError(t.draftSendCheckFailed);
+                return false;
+            }
+            if (!finish) {
+                resend.current = { key: sentKey, body };
+                setError(t.draftAlreadySent);
+                return false;
+            }
+            delivered = await deliverPrompt(sent.text, sent.images, sent.quote);
+            if (delivered) {
+                await finish(true).catch(() => setError(t.draftSendCheckFailed));
                 // the target the draft moved to (a new thread) holds it too
                 const here = latest.current.key;
                 const shown = [sentKey, promoted.current].filter((k) => k !== null);
@@ -504,6 +528,9 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
             return false;
         }
         finally {
+            if (finish && !delivered)
+                await finish(false).catch(() => setError(t.draftSendCheckFailed));
+            sendingRef.current = false;
             setSending(false);
             inputRef.current?.focus();
         }
@@ -636,8 +663,10 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                 .then((value) => value ??
                 (draftScope !== pendingScope ? readLocalDraft(pendingScope) : undefined))
                 .catch(() => {
-                if (active)
+                if (active) {
+                    mediaReadFailed.current = true;
                     setDraftStorageFailed(true);
+                }
                 return undefined;
             }),
         ])
@@ -682,7 +711,7 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                 setQuote(draft?.quote ?? now.quote);
             }
             else if (draft) {
-                if (draft.text !== now.text && !rememberPrompt(`${draftScope}:${selected}`, draft.text)) {
+                if (draft.text !== now.text && !archiveDraft(selected, draft.text)) {
                     setDraftStorageFailed(true);
                 }
                 if (opening.images === now.images)
@@ -701,11 +730,18 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         return () => {
             active = false;
         };
-    }, [bootText, draftReady, draftScope, pendingScope]);
+    }, [archiveDraft, bootText, draftReady, draftScope, pendingScope]);
     useLayoutEffect(() => {
         if (!draftReady)
             return;
-        const snapshot = { activeTab, text, images, quote, drafts: new Map(drafts.current) };
+        const snapshot = {
+            activeTab,
+            text,
+            images,
+            quote,
+            drafts: new Map(drafts.current),
+            mediaReadFailed: mediaReadFailed.current,
+        };
         keepPaneMemory(pane.id, draftScope, snapshot);
         if (typeof indexedDB === 'undefined')
             return;
@@ -726,12 +762,14 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                 const previous = parsePaneText(displaced);
                 if (!previous)
                     return true;
-                return Object.entries(previous.slots).reduce((ok, [slot, body]) => (slots.get(slot)?.text === body || rememberPrompt(`${draftScope}:${slot}`, body)) && ok, true);
+                return Object.entries(previous.slots).reduce((ok, [slot, body]) => (slots.get(slot)?.text === body || archiveDraft(slot, body)) && ok, true);
             }).then((saved) => {
                 if (!saved)
                     setDraftStorageFailed(true);
             });
         }
+        if (mediaReadFailed.current)
+            return;
         const media = new Map();
         for (const [slot, draft] of slots) {
             if (draft.images.length || draft.quote)
@@ -756,7 +794,17 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         }).catch(() => {
             setDraftStorageFailed(true);
         });
-    }, [draftReady, draftScope, pane.id, activeTab, text, images, quote, draftRevision]);
+    }, [
+        archiveDraft,
+        draftReady,
+        draftScope,
+        pane.id,
+        activeTab,
+        text,
+        images,
+        quote,
+        draftRevision,
+    ]);
     const openThread = threads.threads.find((x) => x.id === openId) ?? null;
     const openFromAnswer = async (answer) => {
         try {
@@ -1119,7 +1167,10 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                                                     ? threadTitle(openThread.name)
                                                     : activeTab === DRAFT_THREAD
                                                         ? t.newThread
-                                                        : t.tabMain })] })), draftStorageFailed && (_jsx("p", { role: "status", className: "text-xs text-amber-300", children: t.draftStorageFailed })), _jsx(ChatComposer, { chatId: chatId, value: text, onChange: setText, onSubmit: submit, recoveryScope: `${draftScope}:${latest.current.key}`, submitButton: _jsxs("button", { type: "submit", disabled: sending || !connected || !draftReady, className: "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50", "aria-label": t.sendMessage, children: [_jsx(Send, { size: 13, "aria-hidden": true }), _jsx("span", { className: "hidden sm:inline", children: t.send })] }), onStop: stopTurn, busy: busy, disabled: !connected, submitKey: submitKey, history: activeTab ? threadHistory : history, placeholders: composerPlaceholders, commands: state.commands, agents: state.agents, suggestion: suggestion?.text, suggestionCut: suggestion?.truncated, takeSuggestion: () => takePaneSuggestion(pane.id), inputRef: inputRef, pinMax: composerMaxHeight }), uploads && (_jsx(ImageAttachments, { images: images, onChange: setImages, disabled: sending || !connected || !draftReady, files: uploads.attachmentExtensions }))] })] })] }), chatId && (_jsxs("div", { "data-chat-footer": true, 
+                                                        : t.tabMain })] })), draftStorageFailed && (_jsx("p", { role: "status", className: "text-xs text-amber-300", children: t.draftStorageFailed })), draftHistoryEvicted && (_jsx("p", { role: "status", className: "text-xs text-amber-300", children: t.promptHistoryEvicted })), _jsx(ChatComposer, { chatId: chatId, value: text, onChange: (next) => {
+                                            resend.current = null;
+                                            setText(next);
+                                        }, onSubmit: submit, recoveryScope: `${draftScope}:${latest.current.key}`, submitButton: _jsxs("button", { type: "submit", disabled: sending || !connected || !draftReady, className: "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50", "aria-label": t.sendMessage, children: [_jsx(Send, { size: 13, "aria-hidden": true }), _jsx("span", { className: "hidden sm:inline", children: t.send })] }), onStop: stopTurn, busy: busy, disabled: !connected, submitKey: submitKey, history: activeTab ? threadHistory : history, placeholders: composerPlaceholders, commands: state.commands, agents: state.agents, suggestion: suggestion?.text, suggestionCut: suggestion?.truncated, takeSuggestion: () => takePaneSuggestion(pane.id), inputRef: inputRef, pinMax: composerMaxHeight }), uploads && (_jsx(ImageAttachments, { images: images, onChange: setImages, disabled: sending || !connected || !draftReady, files: uploads.attachmentExtensions }))] })] })] }), chatId && (_jsxs("div", { "data-chat-footer": true, 
                 // under the main chat and the threads panel; empty until the status loads
                 className: "hidden shrink-0 items-end gap-3 border-t border-gray-800 px-2 pb-2 has-[button]:flex has-[[data-chat-status]]:flex", children: [_jsx("div", { className: "flex-1 min-w-0", children: _jsx(ChatStatusLine, { chatId: chatId, turns: turns, visible: active, paused: streamDown, picker: (harness === 'claude' || harness === 'omp') && (_jsx(ModelEffortPicker, { harness: harness, model: "", effort: "", keepLabel: t.keepCurrent, currentModel: state.model, currentEffort: state.effort, placement: "up", disabled: busy || !connected, onPick: switchModel, title: busy
                                     ? t.switchModelBusy

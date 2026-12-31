@@ -1,25 +1,11 @@
 import { rememberPrompt } from './promptVersions';
 let database;
+let factory;
 const TIMEOUT = 1200;
-const RETENTION_MS = 30 * 86400000;
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 const MEDIA = 'agents-ui:draft-media:';
 export function canStoreDraftFiles(files) {
     return files.reduce((bytes, file) => bytes + file.size, 0) <= MAX_FILE_BYTES;
-}
-function pruneDrafts(db) {
-    const request = db.transaction('drafts', 'readwrite').objectStore('drafts').openCursor();
-    const cutoff = Date.now() - RETENTION_MS;
-    request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor)
-            return;
-        const key = String(cursor.key);
-        if ((key.startsWith(MEDIA) && cursor.value.at < cutoff) ||
-            (key.startsWith(PREFIX) && cursor.value.revision < cutoff * 1000))
-            cursor.delete();
-        cursor.continue();
-    };
 }
 function bounded(operation) {
     return new Promise((resolve, reject) => {
@@ -34,9 +20,13 @@ function bounded(operation) {
     });
 }
 function openDrafts() {
+    if (factory !== indexedDB) {
+        factory = indexedDB;
+        database = undefined;
+    }
     if (!database) {
         let abandoned = false;
-        database = bounded(new Promise((resolve, reject) => {
+        const opening = bounded(new Promise((resolve, reject) => {
             const request = indexedDB.open('agents-ui-drafts', 1);
             request.onupgradeneeded = () => request.result.createObjectStore('drafts');
             request.onsuccess = () => {
@@ -45,18 +35,20 @@ function openDrafts() {
                     db.close();
                     return;
                 }
-                pruneDrafts(db);
                 db.onversionchange = () => {
                     db.close();
-                    database = undefined;
+                    if (database === opening)
+                        database = undefined;
                 };
                 resolve(db);
             };
             request.onerror = () => reject(request.error);
         }));
-        void database.catch(() => {
+        database = opening;
+        void opening.catch(() => {
             abandoned = true;
-            database = undefined;
+            if (database === opening)
+                database = undefined;
         });
     }
     return database;
@@ -84,20 +76,17 @@ export async function writeLocalDraft(key, value) {
 }
 export async function readDraftMedia(scope) {
     const record = await readLocalDraft(MEDIA + scope);
-    return record && record.at > Date.now() - RETENTION_MS ? record.value : undefined;
+    return record?.value;
 }
 export function writeDraftMedia(scope, value) {
     return writeLocalDraft(MEDIA + scope, { at: Date.now(), value });
 }
 const PREFIX = 'agents-ui:draft-text:';
-const RETENTION = RETENTION_MS * 1000;
-const MAX_TEXT_SIZE = 200000;
-const MAX_SCOPES = 100;
 const pending = new Map();
 function localText(scope) {
     try {
         const value = JSON.parse(localStorage.getItem(PREFIX + scope) ?? 'null');
-        if (value && typeof value.text === 'string' && value.revision >= Date.now() * 1000 - RETENTION)
+        if (value && typeof value.text === 'string')
             return value;
     }
     catch {
@@ -111,7 +100,7 @@ export async function readDraftText(scope) {
     const disk = typeof indexedDB === 'undefined'
         ? undefined
         : await readLocalDraft(PREFIX + scope).catch(() => undefined);
-    return latest(pending.get(scope), localText(scope), disk && disk.revision >= Date.now() * 1000 - RETENTION ? disk : undefined)?.text;
+    return latest(pending.get(scope), localText(scope), disk)?.text;
 }
 export function peekDraftText(scope) {
     return latest(pending.get(scope), localText(scope))?.text;
@@ -120,32 +109,11 @@ export async function saveDraftText(scope, text, previous, archive = (displaced)
     const old = latest(localText(scope), pending.get(scope));
     const record = { text, revision: Math.max(Date.now() * 1000, (old?.revision ?? 0) + 1) };
     pending.set(scope, record);
-    if (pending.size > MAX_SCOPES)
-        pending.delete(pending.keys().next().value);
     let archived = true;
     if (old && old.text !== previous && old.text !== text)
         archived = archive(old.text);
-    if (text.length > MAX_TEXT_SIZE)
-        return false;
     let saved = false;
     try {
-        const scopes = [];
-        for (let i = localStorage.length - 1; i >= 0; i--) {
-            const key = localStorage.key(i);
-            if (!key?.startsWith(PREFIX))
-                continue;
-            const other = key.slice(PREFIX.length);
-            if (other === scope)
-                continue;
-            const entry = localText(other);
-            if (entry)
-                scopes.push({ scope: other, revision: entry.revision });
-            else
-                localStorage.removeItem(key);
-        }
-        scopes.sort((a, b) => b.revision - a.revision);
-        for (const other of scopes.slice(MAX_SCOPES - 1))
-            localStorage.removeItem(PREFIX + other.scope);
         localStorage.setItem(PREFIX + scope, JSON.stringify(record));
         saved = true;
     }
@@ -187,4 +155,64 @@ export async function saveDraftText(scope, text, previous, archive = (displaced)
     if (saved && pending.get(scope) === record)
         pending.delete(scope);
     return saved && archived;
+}
+const sendingMarker = 'agents-ui:pending-send:';
+async function draftFingerprint(text) {
+    if (globalThis.crypto?.subtle) {
+        const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+        return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    }
+    // HTTP previews may lack SubtleCrypto. This is a duplicate warning, not an authentication check.
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++)
+        hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return `${text.length}:${hash >>> 0}`;
+}
+/** IndexedDB serializes the check and claim across windows, including while files upload. */
+export async function claimDraftSend(scope, text, confirmed = false) {
+    if (typeof indexedDB === 'undefined' || !text.trim())
+        return async () => { };
+    const fingerprint = await draftFingerprint(text);
+    const marker = `${sendingMarker}${JSON.stringify([scope, fingerprint])}`;
+    const db = await openDrafts();
+    const startedAt = Date.now();
+    let previous;
+    const claimed = await bounded(new Promise((resolve, reject) => {
+        const tx = db.transaction('drafts', 'readwrite');
+        const store = tx.objectStore('drafts');
+        const read = store.get(marker);
+        let allowed = false;
+        read.onsuccess = () => {
+            const current = read.result;
+            if (current?.startedAt !== undefined &&
+                (!confirmed || startedAt - current.startedAt < 5 * 60000))
+                return;
+            if (!confirmed && current?.fingerprint === fingerprint)
+                return;
+            allowed = true;
+            previous = current?.startedAt === undefined ? current?.fingerprint : current.previous;
+            store.put({ fingerprint, startedAt, previous }, marker);
+        };
+        tx.oncomplete = () => resolve(allowed);
+        tx.onabort = () => reject(tx.error);
+    }));
+    return claimed
+        ? (sent) => bounded(new Promise((resolve, reject) => {
+            const tx = db.transaction('drafts', 'readwrite');
+            const store = tx.objectStore('drafts');
+            const read = store.get(marker);
+            read.onsuccess = () => {
+                const current = read.result;
+                if (current?.startedAt !== startedAt || current.fingerprint !== fingerprint)
+                    return;
+                const completed = sent ? fingerprint : previous;
+                if (completed)
+                    store.put({ fingerprint: completed }, marker);
+                else
+                    store.delete(marker);
+            };
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error);
+        }))
+        : null;
 }

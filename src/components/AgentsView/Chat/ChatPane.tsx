@@ -47,6 +47,7 @@ import {
 import { attachableFiles, promptWithAttachments } from '../../../utils/composer';
 import {
   canStoreDraftFiles,
+  claimDraftSend,
   peekDraftText,
   readDraftMedia,
   readDraftText,
@@ -418,11 +419,18 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
   const [state, dispatch] = useReducer(reducer, initialChatState);
   // drafts and open tab of this pane's previous UI view (Terminal view, split change): taken once
   const [kept] = useState(() => paneMemoryOf(pane.id, draftScope));
+  const mediaReadFailed = useRef(kept?.mediaReadFailed ?? false);
   const [bootText] = useState(() =>
     typeof indexedDB === 'undefined' ? undefined : parsePaneText(peekDraftText(draftScope))
   );
   const [draftReady, setDraftReady] = useState(() => !!kept || typeof indexedDB === 'undefined');
   const [draftStorageFailed, setDraftStorageFailed] = useState(false);
+  const [draftHistoryEvicted, setDraftHistoryEvicted] = useState(false);
+  const archiveDraft = useCallback(
+    (slot: string, text: string) =>
+      rememberPrompt(`${draftScope}:${slot}`, text, undefined, () => setDraftHistoryEvicted(true)),
+    [draftScope]
+  );
   const { chat, uploads } = useTransport();
   const labels = useLabels();
   const t = labels.terminal;
@@ -432,6 +440,8 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
   const [text, setText] = useState(kept?.text ?? (bootText && bootText.slots[bootText.key]) ?? '');
   const [images, setImages] = useState<File[]>(kept?.images ?? []);
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
+  const resend = useRef<{ key: string; body: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The transcript view could not open (e.g. a peer's relay): reason and a retry, this pane only
   const [openError, setOpenError] = useState<string | null>(null);
@@ -783,7 +793,9 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
   };
 
   const submit = async (body: string, recalled: boolean): Promise<boolean> => {
-    if (sending || !connected || (!body.trim() && (recalled || images.length === 0))) return false;
+    if (sendingRef.current || !connected || (!body.trim() && (recalled || images.length === 0)))
+      return false;
+    sendingRef.current = true;
     setSending(true);
     // the draft this send takes (text, attachments and quote of one target): the tab may change
     // while uploads or a thread request run
@@ -794,8 +806,25 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
     };
     const sentKey = latest.current.key;
     promoted.current = null;
+    let finish: ((sent: boolean) => Promise<void>) | null = null;
+    let delivered = false;
     try {
-      if (await deliverPrompt(sent.text, sent.images, sent.quote)) {
+      try {
+        const confirmed = resend.current?.key === sentKey && resend.current.body === body;
+        resend.current = null;
+        finish = await claimDraftSend(`${draftScope}:${sentKey}`, body, confirmed);
+      } catch {
+        setError(t.draftSendCheckFailed);
+        return false;
+      }
+      if (!finish) {
+        resend.current = { key: sentKey, body };
+        setError(t.draftAlreadySent);
+        return false;
+      }
+      delivered = await deliverPrompt(sent.text, sent.images, sent.quote);
+      if (delivered) {
+        await finish(true).catch(() => setError(t.draftSendCheckFailed));
         // the target the draft moved to (a new thread) holds it too
         const here = latest.current.key;
         const shown = [sentKey, promoted.current].filter((k): k is string => k !== null);
@@ -805,6 +834,8 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
       }
       return false;
     } finally {
+      if (finish && !delivered) await finish(false).catch(() => setError(t.draftSendCheckFailed));
+      sendingRef.current = false;
       setSending(false);
       inputRef.current?.focus();
     }
@@ -946,7 +977,10 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
             (draftScope !== pendingScope ? readLocalDraft<PaneMemory>(pendingScope) : undefined)
         )
         .catch(() => {
-          if (active) setDraftStorageFailed(true);
+          if (active) {
+            mediaReadFailed.current = true;
+            setDraftStorageFailed(true);
+          }
           return undefined;
         }),
     ])
@@ -988,7 +1022,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
           setImages(draft?.images ?? now.images);
           setQuote(draft?.quote ?? now.quote);
         } else if (draft) {
-          if (draft.text !== now.text && !rememberPrompt(`${draftScope}:${selected}`, draft.text)) {
+          if (draft.text !== now.text && !archiveDraft(selected, draft.text)) {
             setDraftStorageFailed(true);
           }
           if (opening.images === now.images) setImages(draft.images);
@@ -1004,10 +1038,17 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
     return () => {
       active = false;
     };
-  }, [bootText, draftReady, draftScope, pendingScope]);
+  }, [archiveDraft, bootText, draftReady, draftScope, pendingScope]);
   useLayoutEffect(() => {
     if (!draftReady) return;
-    const snapshot = { activeTab, text, images, quote, drafts: new Map(drafts.current) };
+    const snapshot = {
+      activeTab,
+      text,
+      images,
+      quote,
+      drafts: new Map(drafts.current),
+      mediaReadFailed: mediaReadFailed.current,
+    };
     keepPaneMemory(pane.id, draftScope, snapshot);
     if (typeof indexedDB === 'undefined') return;
     const key = latest.current.key;
@@ -1029,8 +1070,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
         const previous = parsePaneText(displaced);
         if (!previous) return true;
         return Object.entries(previous.slots).reduce(
-          (ok, [slot, body]) =>
-            (slots.get(slot)?.text === body || rememberPrompt(`${draftScope}:${slot}`, body)) && ok,
+          (ok, [slot, body]) => (slots.get(slot)?.text === body || archiveDraft(slot, body)) && ok,
           true
         );
       }).then((saved) => {
@@ -1038,6 +1078,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
       });
     }
 
+    if (mediaReadFailed.current) return;
     const media = new Map<string, Draft>();
     for (const [slot, draft] of slots) {
       if (draft.images.length || draft.quote)
@@ -1067,7 +1108,17 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
     }).catch(() => {
       setDraftStorageFailed(true);
     });
-  }, [draftReady, draftScope, pane.id, activeTab, text, images, quote, draftRevision]);
+  }, [
+    archiveDraft,
+    draftReady,
+    draftScope,
+    pane.id,
+    activeTab,
+    text,
+    images,
+    quote,
+    draftRevision,
+  ]);
   const openThread = threads.threads.find((x) => x.id === openId) ?? null;
   const openFromAnswer = async (answer: ChatAnswer) => {
     try {
@@ -2067,10 +2118,18 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
                 {t.draftStorageFailed}
               </p>
             )}
+            {draftHistoryEvicted && (
+              <p role="status" className="text-xs text-amber-300">
+                {t.promptHistoryEvicted}
+              </p>
+            )}
             <ChatComposer
               chatId={chatId}
               value={text}
-              onChange={setText}
+              onChange={(next) => {
+                resend.current = null;
+                setText(next);
+              }}
               onSubmit={submit}
               recoveryScope={`${draftScope}:${latest.current.key}`}
               submitButton={

@@ -2,14 +2,15 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'reac
 import { History } from 'lucide-react';
 import { useLabels } from '../labels';
 
-import { forgetPrompt, readPrompts } from '../utils/promptVersions';
+import { backupBeforeRestore, forgetPrompt, readPrompts } from '../utils/promptVersions';
 export { DISPATCH_DRAFT_SCOPE, rememberPrompt, removesPromptText } from '../utils/promptVersions';
 
 export function usePromptRecovery(
   scope: string,
   inputRef: React.RefObject<HTMLTextAreaElement | null>,
   restore: (text: string) => void,
-  disabled?: boolean
+  disabled?: boolean,
+  currentDrafts: () => string[] = () => []
 ) {
   const t = useLabels().terminal;
   const [openScope, setOpenScope] = useState<string | null>(null);
@@ -17,12 +18,29 @@ export function usePromptRecovery(
   const setOpen = (next: boolean) => setOpenScope(next ? scope : null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
+  const fullSelection = useRef(false);
+  useEffect(() => {
+    const input = inputRef.current;
+    const beforeInput = () => {
+      fullSelection.current =
+        !!input?.value && input.selectionStart === 0 && input.selectionEnd === input.value.length;
+    };
+    input?.addEventListener('beforeinput', beforeInput);
+    return () => input?.removeEventListener('beforeinput', beforeInput);
+  }, [inputRef]);
+  const replacedSelection = () => {
+    const selected = fullSelection.current;
+    fullSelection.current = false;
+    return selected;
+  };
   useEffect(() => {
     readPrompts(scope);
   }, [scope]);
 
   const [revision, refresh] = useState(0);
   const [unavailable, setUnavailable] = useState(false);
+  const [notice, setNotice] = useState('');
+  const markEvicted = () => setNotice(t.promptHistoryEvicted);
   const entries = open ? readPrompts(scope) : [];
   const remove = (text?: string) => {
     setUnavailable(!forgetPrompt(scope, text));
@@ -78,6 +96,11 @@ export function usePromptRecovery(
           {t.draftStorageFailed}
         </p>
       )}
+      {notice && (
+        <p role="status" className="text-xs text-amber-300">
+          {notice}
+        </p>
+      )}
       {open && !disabled && (
         <div
           id={id}
@@ -94,6 +117,17 @@ export function usePromptRecovery(
                   <button
                     type="button"
                     onClick={() => {
+                      const saved = backupBeforeRestore(
+                        scope,
+                        currentDrafts().filter((draft) => draft !== text)
+                      );
+                      if (saved === 'failed' || saved === 'contains-key') {
+                        setNotice(
+                          saved === 'failed' ? t.restoreBackupFailed : t.restoreContainsKey
+                        );
+                        return;
+                      }
+                      setNotice(saved === 'evicted' ? t.promptHistoryEvicted : '');
                       restore(text);
                       setOpen(false);
                       inputRef.current?.focus();
@@ -129,5 +163,5 @@ export function usePromptRecovery(
       )}
     </div>
   );
-  return { handleKeyDown, control, setUnavailable };
+  return { handleKeyDown, control, setUnavailable, replacedSelection, markEvicted };
 }

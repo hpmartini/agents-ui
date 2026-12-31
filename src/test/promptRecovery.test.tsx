@@ -3,11 +3,11 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { renderWithAgents } from './agents';
 import { ChatComposer } from '../components/AgentsView/Chat/ChatComposer';
-import { rememberPrompt } from '../components/PromptRecovery';
+import { rememberPrompt, readPrompts } from '../utils/promptVersions';
 
 const scope = 'recovery-regression';
-function Composer() {
-  const [value, setValue] = useState('a'.repeat(100));
+function Composer({ initial = 'a'.repeat(100) }: { initial?: string }) {
+  const [value, setValue] = useState(initial);
   return (
     <ChatComposer
       chatId={null}
@@ -59,9 +59,82 @@ it('excludes credential-shaped text and expires versions after seven days', () =
   vi.useFakeTimers();
   rememberPrompt(scope, 'expired draft');
   vi.setSystemTime(Date.now() + 7 * 86400000);
-  rememberPrompt(scope, 'token=sk-EXAMPLE-123');
   renderWithAgents(<Composer />);
   expect(open().getByText('No previous prompt versions.')).toBeVisible();
+});
+
+it.each([
+  ['40,000 characters', 'a'.repeat(40000)],
+  ['300,000 characters', 'b'.repeat(300000)],
+  ['key-like prose', 'The token: expiresAt field is wrong'],
+])('backs up the current draft before restoring (%s)', (_case, initial) => {
+  rememberPrompt(scope, 'previous prompt');
+  renderWithAgents(<Composer initial={initial} />);
+  fireEvent.click(open().getByRole('button', { name: 'previous prompt' }));
+  expect(screen.getByRole('textbox')).toHaveValue('previous prompt');
+  expect(readPrompts(scope)).toContain(initial);
+});
+
+it('stores normal examples verbatim and redacts only a recognized key value', () => {
+  const examples = [
+    'Refactor the login flow. The token: expiresAt field is wrong and must be renamed. ' +
+      'x'.repeat(2000),
+    'Use Bearer authentication for the API client and add tests. ' + 'y'.repeat(2000),
+    'Explain why password: hashedValue is logged in auth.ts',
+    'Bitte das Feld secret=process.env.APP_SECRET aus der Config entfernen',
+    'Install sk-learn-pipeline helpers',
+  ];
+  for (const example of examples) rememberPrompt(scope, example);
+  const syntheticKey = 'ghp_' + 'A'.repeat(36);
+  rememberPrompt(scope, `Rotate ${syntheticKey} before release`);
+  expect(readPrompts(scope)).toEqual([
+    'Rotate [Schlüssel entfernt] before release',
+    ...examples.reverse(),
+  ]);
+  expect(localStorage.getItem('agents-ui:prompt-recovery:v2')).not.toContain(syntheticKey);
+});
+
+it('evicts only older checkpoints in the current scope on an actual quota error', () => {
+  rememberPrompt('other-pane', 'leave this alone');
+  rememberPrompt(scope, 'obsolete text');
+  rememberPrompt(scope, 'previous prompt');
+  renderWithAgents(<Composer initial="retain the current text" />);
+  const entry = open().getByRole('button', { name: 'previous prompt' });
+  const write = Storage.prototype.setItem;
+  const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+    this: Storage,
+    key,
+    value
+  ) {
+    if (value.includes('obsolete text') && value.includes('retain the current text'))
+      throw new DOMException('Full', 'QuotaExceededError');
+    write.call(this, key, value);
+  });
+  try {
+    fireEvent.click(entry);
+    expect(screen.getByRole('textbox')).toHaveValue('previous prompt');
+    expect(readPrompts(scope)).toEqual(['retain the current text', 'previous prompt']);
+    expect(readPrompts('other-pane')).toEqual(['leave this alone']);
+    expect(screen.getByRole('status')).toHaveTextContent('Storage was full');
+  } finally {
+    setItem.mockRestore();
+  }
+});
+
+it('preserves the current draft when the recovery store is full', () => {
+  rememberPrompt(scope, 'previous prompt');
+  renderWithAgents(<Composer initial="do not lose this" />);
+  const entry = open().getByRole('button', { name: 'previous prompt' });
+  const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('Full', 'QuotaExceededError');
+  });
+  try {
+    fireEvent.click(entry);
+    expect(screen.getByRole('textbox')).toHaveValue('do not lose this');
+    expect(screen.getByRole('status')).toBeVisible();
+  } finally {
+    setItem.mockRestore();
+  }
 });
 
 it('removes one version and then the whole history through the menu', () => {

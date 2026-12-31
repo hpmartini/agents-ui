@@ -180,6 +180,11 @@ export interface TerminalLabels {
     deletePromptVersion: string;
     clearPromptHistory: string;
     draftStorageFailed: string;
+    restoreBackupFailed: string;
+    restoreContainsKey: string;
+    promptHistoryEvicted: string;
+    draftAlreadySent: string;
+    draftSendCheckFailed: string;
     composerPlaceholderModEnter: string;
     commands: string;
     filesAndAgents: string;

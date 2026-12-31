@@ -60,9 +60,12 @@ try {
     await input.fill('new text despite full storage');
     await input.press('F8');
     await pane.getByRole('button', { name: 'text while IndexedDB is hanging' }).click();
-    assert.equal(await input.inputValue(), 'text while IndexedDB is hanging');
+    await pane
+      .getByText('The current draft could not be backed up. It is still in the input.')
+      .waitFor();
+    assert.equal(await input.inputValue(), 'new text despite full storage');
     console.log(
-      'Review PASS: IndexedDB stalls and quota failure leave the field and in-memory recovery usable'
+      'Review PASS: IndexedDB stalls and quota failure leave the current draft unchanged'
     );
   } else {
     let { pane, input } = await chat('Inbox triage');

@@ -166,22 +166,24 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     const inputEdited = useRef(false);
     const inputEdit = useRef({});
     const [dispatchStorageFailed, setDispatchStorageFailed] = useState(false);
+    const [dispatchHistoryEvicted, setDispatchHistoryEvicted] = useState(false);
+    const archiveDispatchDraft = useCallback((text) => rememberPrompt(DISPATCH_DRAFT_SCOPE, text, undefined, () => setDispatchHistoryEvicted(true)), []);
     const setInput = useCallback((next, edit = {}) => {
         inputEdited.current = true;
         const previous = currentInput.current;
-        if (edit === 'sent')
+        if (edit === 'sent' || edit.restored)
             inputEdit.current = {};
-        else if (!trackPromptEdit(inputEdit.current, DISPATCH_DRAFT_SCOPE, previous, next, edit))
+        else if (!trackPromptEdit(inputEdit.current, DISPATCH_DRAFT_SCOPE, previous, next, edit, () => setDispatchHistoryEvicted(true)))
             setDispatchStorageFailed(true);
         currentInput.current = next;
         if (typeof indexedDB !== 'undefined' && previous !== next) {
-            void saveDraftText(DISPATCH_DRAFT_SCOPE, next, previous).then((saved) => {
+            void saveDraftText(DISPATCH_DRAFT_SCOPE, next, previous, archiveDispatchDraft).then((saved) => {
                 if (!saved)
                     setDispatchStorageFailed(true);
             });
         }
         setInputState(next);
-    }, []);
+    }, [archiveDispatchDraft]);
     const [hint, setHint] = useState(null);
     const [selectedKey, setSelectedKey] = useState(null);
     const [peekId, setPeekId] = useState(null);
@@ -220,6 +222,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             .catch(() => { });
     }, [discovery]);
     const [composerImages, setComposerImages] = useState([]);
+    const dispatchMediaReadFailed = useRef(false);
     const [dispatchDraftReady, setDispatchDraftReady] = useState(() => typeof indexedDB === 'undefined');
     useEffect(() => {
         if (typeof indexedDB === 'undefined')
@@ -230,8 +233,10 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             readDraftMedia(DISPATCH_DRAFT_SCOPE)
                 .then((media) => media ?? readLocalDraft(DISPATCH_DRAFT_SCOPE))
                 .catch(() => {
-                if (active)
+                if (active) {
+                    dispatchMediaReadFailed.current = true;
                     setDispatchStorageFailed(true);
+                }
                 return undefined;
             }),
         ])
@@ -250,14 +255,14 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                 currentInput.current = savedText;
                 setInputState(savedText);
                 if (saved === undefined && savedText) {
-                    void saveDraftText(DISPATCH_DRAFT_SCOPE, savedText, '').then((ok) => {
+                    void saveDraftText(DISPATCH_DRAFT_SCOPE, savedText, '', archiveDispatchDraft).then((ok) => {
                         if (!ok)
                             setDispatchStorageFailed(true);
                     });
                 }
             }
             else if (savedText && savedText !== currentInput.current) {
-                if (!rememberPrompt(DISPATCH_DRAFT_SCOPE, savedText))
+                if (!archiveDispatchDraft(savedText))
                     setDispatchStorageFailed(true);
             }
             if (draft) {
@@ -274,9 +279,9 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         return () => {
             active = false;
         };
-    }, []);
+    }, [archiveDispatchDraft]);
     useLayoutEffect(() => {
-        if (!dispatchDraftReady || typeof indexedDB === 'undefined')
+        if (!dispatchDraftReady || dispatchMediaReadFailed.current || typeof indexedDB === 'undefined')
             return;
         if (!canStoreDraftFiles(composerImages)) {
             setDispatchStorageFailed(true);
@@ -2622,7 +2627,9 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                         ? t.dispatching
                         : dispatchStorageFailed
                             ? labels.terminal.draftStorageFailed
-                            : null), hintTone: hint?.tone ?? (dispatchStorageFailed ? 'error' : undefined), disabled: dispatching, subagents: subagents, repos: repos, commands: composerHarness === 'omp' ? ompCommands : composerHarness === 'claude' ? commands : [], inputRef: inputRef }), pendingCopy && (_jsx(CopyWarningDialog, { holder: pendingCopy.holder, handover: pendingCopy.handover, onClose: () => setPendingCopy(null), onConfirm: () => {
+                            : dispatchHistoryEvicted
+                                ? labels.terminal.promptHistoryEvicted
+                                : null), hintTone: hint?.tone ?? (dispatchStorageFailed ? 'error' : undefined), disabled: dispatching, subagents: subagents, repos: repos, commands: composerHarness === 'omp' ? ompCommands : composerHarness === 'claude' ? commands : [], inputRef: inputRef }), pendingCopy && (_jsx(CopyWarningDialog, { holder: pendingCopy.holder, handover: pendingCopy.handover, onClose: () => setPendingCopy(null), onConfirm: () => {
                     setPendingCopy(null);
                     pendingCopy.run();
                 } })), confirmingStop && (_jsx(ConfirmDialog, { title: t.stopAgentTitle, body: t.stopAgentBody(confirmingStop.session.name), confirm: t.stop, onCancel: () => setConfirmingStop(null), onConfirm: () => {

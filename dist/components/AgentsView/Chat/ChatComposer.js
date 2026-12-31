@@ -22,7 +22,12 @@ export const ChatComposer = ({ chatId, value: draft, onChange, onSubmit, submitB
         setRecallScope(recoveryScope);
         setRecall(null);
     }
-    const browsing = useRef({ scope: recoveryScope, history, edits: new Map() });
+    const browsing = useRef({
+        scope: recoveryScope,
+        history,
+        edits: new Map(),
+        savedEdits: new Map(),
+    });
     const scopeRef = useRef(recoveryScope);
     scopeRef.current = recoveryScope;
     const value = recall?.text ?? draft;
@@ -114,32 +119,41 @@ export const ChatComposer = ({ chatId, value: draft, onChange, onSubmit, submitB
             ?.scrollIntoView({ block: 'nearest' });
     }, [highlighted]);
     const recovery = usePromptRecovery(recoveryScope ?? '', inputRef, (text) => {
-        if (recoveryScope)
-            rememberPrompt(recoveryScope, draft);
+        editTracker.current = {};
         setRecall(null);
         pendingCaret.current = text.length;
         onChange(text);
-    }, disabled);
+    }, disabled, () => (recall && browsing.current.edits.has(recall.index) ? [draft, value] : [draft]));
     const editTracker = useRef({});
     const change = (text, edit = {}) => {
-        if (recoveryScope && !trackPromptEdit(editTracker.current, recoveryScope, value, text, edit)) {
+        if (!recall &&
+            recoveryScope &&
+            !trackPromptEdit(editTracker.current, recoveryScope, value, text, edit, recovery.markEvicted)) {
             recovery.setUnavailable(true);
         }
         if (text === value && !recall)
             return;
         if (recall) {
             const edits = browsing.current.edits;
-            if (recoveryScope &&
-                !edit.composing &&
-                !rememberPrompt(recoveryScope, text, edits.get(recall.index))) {
-                recovery.setUnavailable(true);
-            }
             edits.set(recall.index, text);
             setRecall({ index: recall.index, text });
         }
         else {
             onChange(text);
         }
+    };
+    const checkpointRecalled = () => {
+        if (!recall || !recoveryScope || editTracker.current.compositionStart !== undefined)
+            return;
+        const { edits, savedEdits } = browsing.current;
+        const edited = edits.get(recall.index);
+        const previous = savedEdits.get(recall.index);
+        if (!edited || edited === previous)
+            return;
+        if (rememberPrompt(recoveryScope, edited, previous, recovery.markEvicted))
+            savedEdits.set(recall.index, edited);
+        else
+            recovery.setUnavailable(true);
     };
     const apply = (edit) => {
         pendingCaret.current = edit.caret;
@@ -262,11 +276,17 @@ export const ChatComposer = ({ chatId, value: draft, onChange, onSubmit, submitB
                 (browsing.current.scope !== recoveryScope ||
                     browsing.current.history.length !== history.length ||
                     browsing.current.history.some((entry, i) => entry !== history[i]))) {
-                browsing.current = { scope: recoveryScope, history, edits: new Map() };
+                browsing.current = {
+                    scope: recoveryScope,
+                    history,
+                    edits: new Map(),
+                    savedEdits: new Map(),
+                };
             }
             const step = browseHistory(browsing.current.history, recall?.index ?? -1, draft, direction);
             if (!step)
                 return;
+            checkpointRecalled();
             e.preventDefault();
             const text = browsing.current.edits.get(step.index) ?? step.text;
             pendingCaret.current = direction === 'up' ? 0 : text.length;
@@ -288,10 +308,18 @@ export const ChatComposer = ({ chatId, value: draft, onChange, onSubmit, submitB
                                             const native = e.nativeEvent;
                                             change(e.target.value, {
                                                 inputType: native.inputType,
+                                                replacesPrompt: recovery.replacedSelection(),
                                                 composing: native.isComposing || editTracker.current.compositionStart !== undefined,
                                             });
                                             setCaret(e.target.selectionStart);
                                         }, onCompositionStart: () => {
-                                            editTracker.current = { compositionStart: value };
-                                        }, onCompositionEnd: (e) => change(e.currentTarget.value), onSelect: (e) => setCaret(e.currentTarget.selectionStart), onKeyDown: onKeyDown, onBlur: () => setDismissed(queryKey), placeholder: placeholder, "aria-label": label ?? t.message, "aria-autocomplete": "list", "aria-controls": open ? listId : undefined, "aria-activedescendant": open ? `${listId}-${highlighted}` : undefined, style: { minHeight: MIN_HEIGHT }, className: "relative block w-full resize-none rounded-md bg-transparent border border-gray-700 px-2.5 py-2 text-sm leading-6 text-transparent caret-gray-100 [font-kerning:none] [font-variant-ligatures:none] placeholder:text-gray-500 selection:bg-blue-500/35 focus:outline-none focus:border-blue-400 disabled:opacity-50" })] })] }), submitButton] })] }));
+                                            editTracker.current.compositionStart = value;
+                                        }, onCompositionEnd: (e) => {
+                                            if (recall)
+                                                editTracker.current.compositionStart = undefined;
+                                            change(e.currentTarget.value);
+                                        }, onSelect: (e) => setCaret(e.currentTarget.selectionStart), onKeyDown: onKeyDown, onBlur: () => {
+                                            checkpointRecalled();
+                                            setDismissed(queryKey);
+                                        }, placeholder: placeholder, "aria-label": label ?? t.message, "aria-autocomplete": "list", "aria-controls": open ? listId : undefined, "aria-activedescendant": open ? `${listId}-${highlighted}` : undefined, style: { minHeight: MIN_HEIGHT }, className: "relative block w-full resize-none rounded-md bg-transparent border border-gray-700 px-2.5 py-2 text-sm leading-6 text-transparent caret-gray-100 [font-kerning:none] [font-variant-ligatures:none] placeholder:text-gray-500 selection:bg-blue-500/35 focus:outline-none focus:border-blue-400 disabled:opacity-50" })] })] }), submitButton] })] }));
 };
