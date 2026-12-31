@@ -78,6 +78,8 @@ describe('status line across a server restart (item 8)', () => {
     expect(fetchChatStatus.mock.calls.length).toBe(before);
     // back: the old view is gone, the pane opens a new one; only that one is polled
     act(() => handlers!.onGone());
+    // the pane itself does not change meanwhile, and with a faked interval waitFor looks only then
+    await act(() => new Promise((r) => setTimeout(r, 50)));
     await waitFor(() => expect(fetchChatStatus).toHaveBeenCalledWith('c2'));
     act(() => vi.advanceTimersByTime(45_000));
     const after = fetchChatStatus.mock.calls.slice(before).map(([id]) => id);

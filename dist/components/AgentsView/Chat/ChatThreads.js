@@ -784,6 +784,6 @@ export const ThreadLog = ({ items, threads, byThread, onOpenThread, showSteps, h
                 }
                 return (
                 // content-visibility keeps long chats (hundreds of messages) cheap to scroll
-                _jsxs("div", { "data-chat-key": item.key, className: "[content-visibility:auto] [contain-intrinsic-size:auto_60px]", children: [item !== duplicate && (_jsx(ChatItemView, { item: item, showSteps: showSteps, live: live?.(item) ?? false, harness: harness, model: model })), noAnswerAt !== null && item.kind === 'user' && item === noAnswerItem && (_jsx(NoAnswerNote, { at: noAnswerAt }))] }, item.key));
+                _jsxs("div", { "data-chat-key": item.key, className: "[content-visibility:auto] [contain-intrinsic-size:auto_60px] [[data-full-layout]>&]:[content-visibility:visible]", children: [item !== duplicate && (_jsx(ChatItemView, { item: item, showSteps: showSteps, live: live?.(item) ?? false, harness: harness, model: model })), noAnswerAt !== null && item.kind === 'user' && item === noAnswerItem && (_jsx(NoAnswerNote, { at: noAnswerAt }))] }, item.key));
             }), held?.map((message) => (_jsx(HeldMessage, { id: message.id, text: message.text }, message.id)))] }));
 };

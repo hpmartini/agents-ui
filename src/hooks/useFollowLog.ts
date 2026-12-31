@@ -216,6 +216,22 @@ export function useFollowLog(
     return contentRef.current?.querySelector(`[data-chat-key="${CSS.escape(key)}"]`) ?? null;
   }, [contentRef]);
 
+  // rows that were never laid out count with a placeholder height (content-visibility): the first
+  // look at a new log would aim at a wrong place for a frame. It is laid out in full once; the
+  // browser remembers each row's height from then on
+  const laidOut = useRef<Element | null>(null);
+  const layOut = useCallback((content: HTMLElement | null) => {
+    if (!content || laidOut.current === content || !content.querySelector('[data-chat-key]'))
+      return;
+    laidOut.current = content;
+    content.dataset.fullLayout = '';
+    const later = (frames: number) =>
+      requestAnimationFrame(() =>
+        frames ? later(frames - 1) : content.removeAttribute('data-full-layout')
+      );
+    later(2);
+  }, []);
+
   const keep = useCallback(() => {
     const el = listRef.current;
     if (!el) return;
@@ -224,6 +240,7 @@ export function useFollowLog(
       hidden.current = true;
       return;
     }
+    layOut(contentRef.current);
     shown(el);
     const p = pending.current;
     if (p) {
@@ -302,7 +319,7 @@ export function useFollowLog(
       if (now?.row.isConnected) return look(el);
     }
     record(el);
-  }, [listRef, contentRef, record, judge, shown, refind, look]);
+  }, [listRef, contentRef, record, judge, shown, refind, look, layOut]);
 
   const onScroll = useCallback(() => {
     const el = listRef.current;

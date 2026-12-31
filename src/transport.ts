@@ -384,7 +384,11 @@ export interface AgentsTransport {
       paneId: string,
       body: { harness: AgentHarness; sessionId: string; cwd: string; name?: string }
     ) => Promise<ChatSummary>;
-    /** Every (re)open replays the whole history first, so `onOpen` resets the client state */
+    /**
+     * Every (re)open replays the history first, after `onOpen`; the view merges it into what it
+     * shows. A host names the end: `replay: true` on the `devorbit_page` event, then a
+     * `devorbit_replayed` event after the last replayed one. Without it, silence ends the replay.
+     */
     subscribeToChat: (id: string, handlers: ChatHandlers) => () => void;
     /** Older turns: the page before cursor `before` */
     fetchChatHistory: (id: string, before: number) => Promise<ChatHistoryPage>;

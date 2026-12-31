@@ -37,7 +37,6 @@ import {
   pendingPrompts,
   prependHistory,
   agentMessage,
-  reduceChat,
   type ChatAnswer,
   type ChatItem,
   type ChatMessage,
@@ -121,12 +120,22 @@ import {
   type ChatThread,
 } from '../../../utils/chatThreads';
 import {
+  keepPaneLog,
   keepPaneMemory,
   keepPanePlace,
+  paneLogOf,
   paneMemoryOf,
   panePlaceOf,
   type PaneMemory,
 } from './paneMemory';
+import {
+  announcesEnd,
+  endsReplay,
+  foldEvents,
+  foldReplay,
+  mergeReplay,
+  prependNew,
+} from '../../../utils/chatReplay';
 import { useFollowLog } from '../../../hooks/useFollowLog';
 import { ChatActivity } from './ChatActivity';
 import { ChatStatusLine } from './ChatStatusLine';
@@ -244,13 +253,24 @@ function usePanePrompt(
 }
 
 type Action =
-  { type: 'reset' } | { type: 'event'; event: unknown } | { type: 'older'; page: ChatHistoryPage };
+  | { type: 'reset' }
+  | { type: 'event'; event: unknown }
+  | { type: 'events'; events: unknown[] }
+  | { type: 'older'; page: ChatHistoryPage }
+  /** A replay, folded aside: merged into what is shown, or shown instead where nothing matches */
+  | { type: 'replayed'; replay: ChatState; sameView: boolean };
 const reducer = (state: ChatState, action: Action): ChatState =>
   action.type === 'reset'
     ? initialChatState
     : action.type === 'older'
-      ? prependHistory(state, action.page)
-      : reduceChat(state, action.event);
+      ? prependNew(state, action.page)
+      : action.type === 'replayed'
+        ? (mergeReplay(state, action.replay, action.sameView) ?? action.replay)
+        : foldEvents(state, action.type === 'event' ? [action.event] : action.events);
+/** A host that does not name the end of its replay: this much silence ends it */
+const REPLAY_QUIET_MS = 250;
+/** More turns than one replay passed while the stream was down: that many pages close the gap */
+const GAP_PAGES = 5;
 /** Distance from the top (px) at which the next older page loads */
 const LOAD_OLDER_PX = 400;
 const NO_THREADS: never[] = [];
@@ -416,7 +436,11 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
   draftScope,
   pendingScope,
 }) => {
-  const [state, dispatch] = useReducer(reducer, initialChatState);
+  // the log of this pane's previous UI view (split change): shown at once, the replay merges into it
+  const [keptLog] = useState(() => paneLogOf(pane.id, sessionId));
+  const [state, dispatch] = useReducer(reducer, keptLog?.state ?? initialChatState);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   // drafts and open tab of this pane's previous UI view (Terminal view, split change): taken once
   const [kept] = useState(() => paneMemoryOf(pane.id, draftScope));
   const mediaReadFailed = useRef(kept?.mediaReadFailed ?? false);
@@ -466,48 +490,117 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
     canHandoffReset(pane)
   );
 
+  const cwdRef = useRef(pane.cwd);
+  cwdRef.current = pane.cwd;
   // The server view outlives this component (split remounts, view switches): with nobody
   // watching it stops itself after the orphan timeout, so a remount never races a stop
   useEffect(() => {
     if (!sessionId || !chat) return;
     let cancelled = false;
     chat
-      .openTranscriptView(pane.id, { harness, sessionId, cwd: pane.cwd, name: pane.name })
+      .openTranscriptView(pane.id, { harness, sessionId, cwd: cwdRef.current, name: pane.name })
       .then((view) => !cancelled && (setOpenError(null), setChatId(view.id)))
-      .catch((e: Error) => !cancelled && setOpenError(e.message));
+      .catch((e: Error) => {
+        if (cancelled) return;
+        setOpenError(e.message);
+        setChatId(null);
+        // what is shown belongs to the session before
+        if (openedFor.current !== sessionId) dispatch({ type: 'reset' });
+      });
+    // the shown view stays until the next one is open: the log is not emptied in between
     return () => {
       cancelled = true;
-      setChatId(null);
     };
-    // the name only labels the view
+    // the name only labels the view, the directory only finds it: neither opens another one
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat, pane.id, pane.cwd, harness, sessionId, generation]);
+  }, [chat, pane.id, harness, sessionId, generation]);
 
-  // the session the log last opened on: a reopen of the same one replays its history
-  const openedFor = useRef<string | null>(null);
+  // the session and server view the shown log came from: a reopen of the same one replays it
+  const openedFor = useRef<string | null>(keptLog ? sessionId : null);
+  const openedView = useRef<string | null>(keptLog?.chatId ?? null);
+  useEffect(() => {
+    if (openedFor.current === sessionId)
+      keepPaneLog(pane.id, { sessionId, chatId: openedView.current, state });
+  }, [pane.id, sessionId, state]);
   // the stream is down (server restarting): the view's id may be gone, its status waits
   const [streamDown, setStreamDown] = useState(false);
   useEffect(() => {
     if (!chatId || !chat) return;
-    return chat.subscribeToChat(chatId, {
-      onClose: () => setStreamDown(true),
+    // events of a running replay: folded aside, never shown one by one. null: events are live
+    let replay: { events: unknown[]; onto: 'empty' | 'shown'; ends: boolean } | null = null;
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    let closed = false;
+    const drop = () => {
+      clearTimeout(quiet);
+      replay = null;
+    };
+    const finish = async (run: NonNullable<typeof replay>) => {
+      clearTimeout(quiet);
+      if (run.onto === 'empty') {
+        replay = null;
+        dispatch({ type: 'events', events: run.events });
+        return;
+      }
+      const sameSession = openedFor.current === sessionId;
+      const sameView = openedView.current === chatId;
+      let pages: ChatHistoryPage[] = [];
+      const folded = () => pages.reduce(prependHistory, foldReplay(run.events));
+      let next = folded();
+      const lost = () => mergeReplay(stateRef.current, next, sameView) === null;
+      while (sameSession && lost() && next.older?.more && pages.length < GAP_PAGES) {
+        const page = await chat.fetchChatHistory(chatId, next.older.before).catch(() => null);
+        if (closed || replay !== run) return; // the stream dropped again: the next replay decides
+        if (!page) break;
+        pages = [...pages, page];
+        next = folded(); // with what arrived live meanwhile
+      }
+      replay = null;
+      if (lost()) {
+        // nothing in common: the log is another one. Its place waits for its row, or it starts at its end
+        for (const log of [mainLog, threadLog]) (sameSession ? log.replay : log.toEnd)();
+      }
+      openedFor.current = sessionId ?? null;
+      openedView.current = chatId;
+      dispatch({ type: 'replayed', replay: next, sameView });
+    };
+    const unsubscribe = chat.subscribeToChat(chatId, {
+      onClose: () => {
+        drop();
+        setStreamDown(true);
+      },
       onOpen: () => {
         setStreamDown(false);
-        // a reconnect keeps a scrolled-up place (main and thread log); another session starts at its end
-        if (openedFor.current === sessionId) {
-          mainLog.replay();
-          threadLog.replay();
-        } else {
-          mainLog.toEnd();
-          threadLog.toEnd();
+        drop();
+        if (stateRef.current.messages.length) {
+          replay = { events: [], onto: 'shown', ends: false };
+          return;
         }
+        mainLog.toEnd();
+        threadLog.toEnd();
         openedFor.current = sessionId ?? null;
+        openedView.current = chatId;
         dispatch({ type: 'reset' });
       },
-      onEvent: (event) => dispatch({ type: 'event', event }),
+      onEvent: (event) => {
+        // the first replay is shown in one step too, where the host says when it ends
+        if (!replay && announcesEnd(event)) replay = { events: [], onto: 'empty', ends: true };
+        if (!replay) return dispatch({ type: 'event', event });
+        const run = replay;
+        if (endsReplay(event)) return void finish(run);
+        run.events.push(event);
+        run.ends ||= announcesEnd(event);
+        if (run.ends) return clearTimeout(quiet);
+        clearTimeout(quiet);
+        quiet = setTimeout(() => void finish(run), REPLAY_QUIET_MS);
+      },
       onGone: () => setGeneration((g) => g + 1),
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- toEnd/replay only read refs; sessionId changes chatId
+    return () => {
+      closed = true;
+      drop();
+      unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- toEnd/replay only read refs; a new session changes chatId
   }, [chat, chatId]);
 
   // Older turns load page by page near the top; the view keeps its place while they go in front
@@ -519,10 +612,16 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
     if (!chat || !chatId || !older?.more || loadingRef.current || !el) return;
     loadingRef.current = true;
     setLoadingOlder(true);
-    chat
-      .fetchChatHistory(chatId, older.before)
-      // the log keeps the reader's first message in place while the page goes in front
-      .then((page) => dispatch({ type: 'older', page }))
+    // the log keeps the reader's first message in place while the page goes in front
+    const load = async (before: number): Promise<void> => {
+      const page = await chat.fetchChatHistory(chatId, before);
+      const shownNow = stateRef.current;
+      dispatch({ type: 'older', page });
+      // after a server restart the cursor counts anew: pages already loaded are passed over
+      const adds = prependNew(shownNow, page).messages.length > shownNow.messages.length;
+      if (!adds && page.more && page.before < before) await load(page.before);
+    };
+    load(older.before)
       .catch((e: Error) => setError(e.message))
       .finally(() => {
         loadingRef.current = false;
