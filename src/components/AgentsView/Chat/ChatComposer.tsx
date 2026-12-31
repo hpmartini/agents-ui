@@ -18,6 +18,7 @@ import { useLabels } from '../../../labels';
 import { keepCaretInView, useAutoGrowTextarea } from '../../../hooks/useAutoGrowTextarea';
 import { ResizeGrip } from '../../ResizeGrip';
 import { MarkdownMirror } from './MarkdownMirror';
+import { rememberPrompt, removesPromptText, usePromptRecovery } from '../../PromptRecovery';
 
 const MAX_HEIGHT = 320;
 // One full line: leading-6 + py-2 + border
@@ -29,7 +30,9 @@ interface ChatComposerProps {
   chatId: string | null;
   value: string;
   onChange: (value: string) => void;
-  onSubmit: () => void;
+  onSubmit: (text: string, recalled: boolean) => Promise<boolean>;
+  submitButton: React.ReactNode;
+  recoveryScope: string;
   onStop: () => void;
   busy: boolean;
   disabled: boolean;
@@ -58,9 +61,11 @@ interface ChatComposerProps {
 /** Chat input: grows with its content, TUI-like keys, `/` and `@` picker with details */
 export const ChatComposer: React.FC<ChatComposerProps> = ({
   chatId,
-  value,
+  value: draft,
   onChange,
   onSubmit,
+  submitButton,
+  recoveryScope,
   onStop,
   busy,
   disabled,
@@ -78,9 +83,13 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   pinMax,
 }) => {
   const t = useLabels().terminal;
+  const [recall, setRecall] = useState<{ index: number; text: string } | null>(null);
+  const browsing = useRef({ history, edits: new Map<number, string>() });
+  const value = recall?.text ?? draft;
   // The suggestion the user typed over or took; a new one shows again
   const [dropped, setDropped] = useState<string | null>(null);
-  const ghost = !disabled && !value && suggestion && suggestion !== dropped ? suggestion : null;
+  const ghost =
+    !disabled && !recall && !value && suggestion && suggestion !== dropped ? suggestion : null;
   const placeholder = ghost
     ? `${ghost}${suggestionCut ? '…' : ''}  ⇥ Tab`
     : disabled
@@ -92,8 +101,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   valueRef.current = value;
   const [caret, setCaret] = useState(0);
   const pendingCaret = useRef<number | null>(null);
-  const historyIndex = useRef(-1);
-  const draft = useRef('');
   const [files, setFiles] = useState<string[]>([]);
   const [dirs, setDirs] = useState<string[]>([]);
   const [highlighted, setHighlighted] = useState(0);
@@ -109,7 +116,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       setCaret(pendingCaret.current);
       pendingCaret.current = null;
     }
-  }, [value, inputRef]);
+  });
 
   // an empty field fits its placeholder: a long suggestion wraps over several rows
   const { handleProps } = useAutoGrowTextarea(inputRef, value || placeholder, {
@@ -176,9 +183,39 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       ?.scrollIntoView({ block: 'nearest' });
   }, [highlighted]);
 
+  const recovery = usePromptRecovery(
+    recoveryScope,
+    inputRef,
+    (text) => {
+      rememberPrompt(recoveryScope, draft);
+      setRecall(null);
+      pendingCaret.current = text.length;
+      onChange(text);
+    },
+    disabled
+  );
+
+  const change = (text: string) => {
+    if (text === value) return;
+    const destructive = removesPromptText(value, text);
+    if (destructive) rememberPrompt(recoveryScope, value);
+    if (recall) {
+      const edits = browsing.current.edits;
+      rememberPrompt(recoveryScope, text, destructive ? undefined : edits.get(recall.index));
+      edits.set(recall.index, text);
+      setRecall({ index: recall.index, text });
+    } else {
+      onChange(text);
+    }
+  };
   const apply = (edit: Edit) => {
     pendingCaret.current = edit.caret;
-    onChange(edit.value);
+    change(edit.value);
+  };
+  const submit = async () => {
+    if (await onSubmit(value, recall !== null)) {
+      setRecall((current) => (current === recall ? null : current));
+    }
   };
 
   const pick = (s: ChatSuggestion) => {
@@ -196,6 +233,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     const pos = el.selectionStart;
     const collapsed = pos === el.selectionEnd;
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+    if (recovery.handleKeyDown(e)) return;
 
     if (open && current) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -228,7 +266,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         const cut = ghost;
         void takeSuggestion().then((full) => {
           // only while the field still holds the cut text untouched
-          if (!full || valueRef.current !== cut) return;
+          if (!full || valueRef.current !== cut || inputRef.current !== el) return;
           pendingCaret.current = full.length;
           onChange(full);
         });
@@ -242,8 +280,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     }
     if (isSubmitKey(e.nativeEvent, submitKey)) {
       e.preventDefault();
-      historyIndex.current = -1;
-      onSubmit();
+      void submit();
       return;
     }
     // Any Enter that did not send inserts a newline (Shift+Enter in both submit modes)
@@ -283,12 +320,20 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && plain && !e.shiftKey && collapsed) {
       const direction = e.key === 'ArrowUp' ? 'up' : 'down';
       if (!historyStep(value, pos, direction)) return;
-      if (historyIndex.current === -1) draft.current = value;
-      const step = browseHistory(history, historyIndex.current, draft.current, direction);
+      if (
+        !recall &&
+        direction === 'up' &&
+        (browsing.current.history.length !== history.length ||
+          browsing.current.history.some((entry, i) => entry !== history[i]))
+      ) {
+        browsing.current = { history, edits: new Map() };
+      }
+      const step = browseHistory(browsing.current.history, recall?.index ?? -1, draft, direction);
       if (!step) return;
       e.preventDefault();
-      historyIndex.current = step.index;
-      apply({ value: step.text, caret: direction === 'up' ? 0 : step.text.length });
+      const text = browsing.current.edits.get(step.index) ?? step.text;
+      pendingCaret.current = direction === 'up' ? 0 : text.length;
+      setRecall(step.index === -1 ? null : { index: step.index, text });
     }
   };
 
@@ -296,92 +341,102 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const listId = `chat-suggestions-${domId}`;
 
   return (
-    <div className="relative flex-1 min-w-0">
-      {open && current && (
-        <div className="absolute bottom-full left-0 right-0 mb-1 flex max-h-72 overflow-hidden rounded-lg border border-gray-700 bg-gray-900 shadow-xl z-30">
-          <ul
-            ref={listRef}
-            id={listId}
-            role="listbox"
-            aria-label={query?.trigger === '/' ? t.commands : t.filesAndAgents}
-            className="w-1/2 min-w-0 overflow-y-auto py-1"
-          >
-            {suggestions.map((s, i) => (
-              <li
-                key={`${s.kind}:${s.label}`}
-                id={`${listId}-${i}`}
-                data-index={i}
-                role="option"
-                aria-selected={s === current}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  pick(s);
-                }}
-                onMouseEnter={() => setHighlighted(i)}
-                className={`flex items-center gap-2 px-2.5 py-1 text-sm cursor-pointer ${
-                  s === current ? 'bg-blue-500/25 text-white' : 'text-gray-200'
-                }`}
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      {recovery.control}
+      <div className="flex items-end gap-2">
+        <div className="relative flex-1 min-w-0">
+          {open && current && (
+            <div className="absolute bottom-full left-0 right-0 mb-1 flex max-h-72 overflow-hidden rounded-lg border border-gray-700 bg-gray-900 shadow-xl z-30">
+              <ul
+                ref={listRef}
+                id={listId}
+                role="listbox"
+                aria-label={query?.trigger === '/' ? t.commands : t.filesAndAgents}
+                className="w-1/2 min-w-0 overflow-y-auto py-1"
               >
-                <span className="font-mono text-blue-300 truncate min-w-0">{s.label}</span>
-                <span className="ml-auto shrink-0 text-[10px] text-gray-500">
-                  {t.suggestionKind(s.kind)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div
-            className="w-1/2 min-w-0 overflow-y-auto border-l border-gray-800 p-3 text-xs"
-            aria-live="polite"
-          >
-            <div className="font-mono text-sm text-blue-200 break-all">{current.label}</div>
-            {current.hint && (
-              <div className="mt-1.5 text-gray-400">
-                <span className="text-gray-500">{t.arguments}</span>
-                <span className="font-mono text-gray-200 [overflow-wrap:anywhere]">
-                  {current.hint}
-                </span>
+                {suggestions.map((s, i) => (
+                  <li
+                    key={`${s.kind}:${s.label}`}
+                    id={`${listId}-${i}`}
+                    data-index={i}
+                    role="option"
+                    aria-selected={s === current}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      pick(s);
+                    }}
+                    onMouseEnter={() => setHighlighted(i)}
+                    className={`flex items-center gap-2 px-2.5 py-1 text-sm cursor-pointer ${
+                      s === current ? 'bg-blue-500/25 text-white' : 'text-gray-200'
+                    }`}
+                  >
+                    <span className="font-mono text-blue-300 truncate min-w-0">{s.label}</span>
+                    <span className="ml-auto shrink-0 text-[10px] text-gray-500">
+                      {t.suggestionKind(s.kind)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div
+                className="w-1/2 min-w-0 overflow-y-auto border-l border-gray-800 p-3 text-xs"
+                aria-live="polite"
+              >
+                <div className="font-mono text-sm text-blue-200 break-all">{current.label}</div>
+                {current.hint && (
+                  <div className="mt-1.5 text-gray-400">
+                    <span className="text-gray-500">{t.arguments}</span>
+                    <span className="font-mono text-gray-200 [overflow-wrap:anywhere]">
+                      {current.hint}
+                    </span>
+                  </div>
+                )}
+                {current.kind !== 'file' && (
+                  <p className="mt-2 text-gray-300 whitespace-pre-wrap leading-relaxed">
+                    {current.description || t.noDescription}
+                  </p>
+                )}
+                <p className="mt-3 text-[11px] text-gray-500">
+                  {current.kind === 'dir' ? t.pickerHintDir : t.pickerHint}
+                </p>
               </div>
-            )}
-            {current.kind !== 'file' && (
-              <p className="mt-2 text-gray-300 whitespace-pre-wrap leading-relaxed">
-                {current.description || t.noDescription}
-              </p>
-            )}
-            <p className="mt-3 text-[11px] text-gray-500">
-              {current.kind === 'dir' ? t.pickerHintDir : t.pickerHint}
-            </p>
+            </div>
+          )}
+          <div className={`relative rounded-md ${disabled ? 'bg-gray-900/50' : 'bg-gray-900'}`}>
+            <ResizeGrip {...handleProps} />
+            <MarkdownMirror value={value} inputRef={inputRef} disabled={disabled} />
+            <textarea
+              id={`chat-input-${domId}`}
+              ref={inputRef}
+              value={value}
+              disabled={disabled}
+              rows={1}
+              onChange={(e) => {
+                // emptied again: the agent's suggestion shows once more, as in Claude Code
+                setDropped(e.target.value ? (ghost ?? dropped) : null);
+                setDismissed(null);
+                change(e.target.value);
+                setCaret(e.target.selectionStart);
+              }}
+              onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+              onKeyDown={onKeyDown}
+              onBlur={() => setDismissed(queryKey)}
+              placeholder={placeholder}
+              aria-label={label ?? t.message}
+              aria-autocomplete="list"
+              aria-controls={open ? listId : undefined}
+              aria-activedescendant={open ? `${listId}-${highlighted}` : undefined}
+              style={{ minHeight: MIN_HEIGHT }}
+              className="relative block w-full resize-none rounded-md bg-transparent border border-gray-700 px-2.5 py-2 text-sm leading-6 text-transparent caret-gray-100 [font-kerning:none] [font-variant-ligatures:none] placeholder:text-gray-500 selection:bg-blue-500/35 focus:outline-none focus:border-blue-400 disabled:opacity-50"
+            />
           </div>
         </div>
-      )}
-      <div className={`relative rounded-md ${disabled ? 'bg-gray-900/50' : 'bg-gray-900'}`}>
-        <ResizeGrip {...handleProps} />
-        <MarkdownMirror value={value} inputRef={inputRef} disabled={disabled} />
-        <textarea
-          id={`chat-input-${domId}`}
-          ref={inputRef}
-          value={value}
-          disabled={disabled}
-          rows={1}
-          onChange={(e) => {
-            // emptied again: the agent's suggestion shows once more, as in Claude Code
-            setDropped(e.target.value ? (ghost ?? dropped) : null);
-            historyIndex.current = -1;
-            setDismissed(null);
-            onChange(e.target.value);
-            setCaret(e.target.selectionStart);
-          }}
-          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-          onKeyDown={onKeyDown}
-          onBlur={() => setDismissed(queryKey)}
-          placeholder={placeholder}
-          aria-label={label ?? t.message}
-          aria-autocomplete="list"
-          aria-controls={open ? listId : undefined}
-          aria-activedescendant={open ? `${listId}-${highlighted}` : undefined}
-          style={{ minHeight: MIN_HEIGHT }}
-          className="relative block w-full resize-none rounded-md bg-transparent border border-gray-700 px-2.5 py-2 text-sm leading-6 text-transparent caret-gray-100 [font-kerning:none] [font-variant-ligatures:none] placeholder:text-gray-500 selection:bg-blue-500/35 focus:outline-none focus:border-blue-400 disabled:opacity-50"
-        />
+        {submitButton}
       </div>
-    </div>
+    </form>
   );
 };

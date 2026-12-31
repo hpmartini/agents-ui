@@ -111,6 +111,8 @@ import { PullRequestModal } from './PullRequestModal';
 import { PullRequestsDataContext, type PullRequestsPageProps } from './PullRequestsPage';
 import { ServersPanel, type ServerRow } from './ServersPanel';
 import { TaskComposerModal } from '../CommandPalette/TaskComposerModal';
+import { DISPATCH_DRAFT_SCOPE, rememberPrompt, removesPromptText } from '../PromptRecovery';
+import { readLocalDraft, writeLocalDraft } from '../../utils/localDrafts';
 import { isMac } from '../../utils/platform';
 import { CloudSessionBar } from './CloudSessionBar';
 import { PeekPanel } from './PeekPanel';
@@ -324,7 +326,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   className = '',
 }) => {
   const host = useHost();
-  const t = useLabels().shell;
+  const labels = useLabels();
+  const t = labels.shell;
   const {
     toast,
     openCode,
@@ -384,7 +387,17 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     [listed, contexts]
   );
 
-  const [input, setInput] = useState('');
+  const [input, setInputState] = useState('');
+  const currentInput = useRef('');
+  const inputEdited = useRef(false);
+  const setInput = useCallback((next: string) => {
+    inputEdited.current = true;
+    if (removesPromptText(currentInput.current, next)) {
+      rememberPrompt(DISPATCH_DRAFT_SCOPE, currentInput.current);
+    }
+    currentInput.current = next;
+    setInputState(next);
+  }, []);
   const [hint, setHint] = useState<{ text: string; tone: 'info' | 'error' | 'success' } | null>(
     null
   );
@@ -439,6 +452,44 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       .catch(() => {});
   }, [discovery]);
   const [composerImages, setComposerImages] = useState<File[]>([]);
+  const [dispatchDraftReady, setDispatchDraftReady] = useState(
+    () => typeof indexedDB === 'undefined'
+  );
+  const [dispatchStorageFailed, setDispatchStorageFailed] = useState(false);
+  useEffect(() => {
+    if (typeof indexedDB === 'undefined') return;
+    let active = true;
+    void readLocalDraft<{ text: string; images: File[] }>(DISPATCH_DRAFT_SCOPE)
+      .then((draft) => {
+        if (!active) return;
+        if (draft) {
+          if (!inputEdited.current) {
+            currentInput.current = draft.text;
+            setInputState(draft.text);
+          } else if (draft.text !== currentInput.current) {
+            rememberPrompt(DISPATCH_DRAFT_SCOPE, draft.text);
+          }
+          setComposerImages((images) => [...draft.images, ...images]);
+        }
+        setDispatchDraftReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setDispatchStorageFailed(true);
+        setDispatchDraftReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!dispatchDraftReady || typeof indexedDB === 'undefined') return;
+    const snapshot =
+      input || composerImages.length ? { text: input, images: composerImages } : null;
+    void writeLocalDraft(DISPATCH_DRAFT_SCOPE, snapshot).catch(() =>
+      setDispatchStorageFailed(true)
+    );
+  }, [composerImages, dispatchDraftReady, input]);
   // Model of the next agent or chat (#19 AK-2); '' = the default (settings.dispatch.model)
   const [composerModel, setComposerModel] = useState('');
   // Effort picked in the model × effort matrix, '' = default
@@ -3612,9 +3663,16 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         defaultModel={composerHarness === 'claude' ? settings.dispatch.model || null : null}
         images={composerImages}
         onImagesChange={setComposerImages}
-        hint={hint?.text || (dispatching ? t.dispatching : null)}
-        hintTone={hint?.tone}
-        disabled={dispatching}
+        hint={
+          hint?.text ||
+          (dispatching
+            ? t.dispatching
+            : dispatchStorageFailed
+              ? labels.terminal.draftStorageFailed
+              : null)
+        }
+        hintTone={hint?.tone ?? (dispatchStorageFailed ? 'error' : undefined)}
+        disabled={dispatching || !dispatchDraftReady}
         subagents={subagents}
         repos={repos}
         commands={

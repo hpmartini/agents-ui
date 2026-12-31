@@ -45,6 +45,7 @@ import {
   type ChatSubmitKey,
 } from '../../../utils/chatEvents';
 import { attachableFiles, promptWithAttachments } from '../../../utils/composer';
+import { readLocalDraft, writeLocalDraft } from '../../../utils/localDrafts';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
 import type { ChatHistoryPage } from '../../../transport';
@@ -109,7 +110,13 @@ import {
   threadTitle,
   type ChatThread,
 } from '../../../utils/chatThreads';
-import { keepPaneMemory, keepPanePlace, paneMemoryOf, panePlaceOf } from './paneMemory';
+import {
+  keepPaneMemory,
+  keepPanePlace,
+  paneMemoryOf,
+  panePlaceOf,
+  type PaneMemory,
+} from './paneMemory';
 import { useFollowLog } from '../../../hooks/useFollowLog';
 import { ChatActivity } from './ChatActivity';
 import { ChatStatusLine } from './ChatStatusLine';
@@ -343,7 +350,23 @@ const NewMessages: React.FC<{ onClick: () => void }> = ({ onClick }) => {
  * UI view of an agent pane (#189): renders the agent's transcript and types into the pane's
  * terminal. The terminal process is the agent; this view never starts or stops a process.
  */
-export const ChatPane: React.FC<ChatPaneProps> = ({
+export const ChatPane: React.FC<ChatPaneProps> = (props) => {
+  const { pane, sessionId } = props;
+  const { targets } = useTransport();
+  const prefix = [targets?.targetOf(pane.id) ?? '', sessionHarness(pane)];
+  const pendingScope = `chat:${JSON.stringify([...prefix, pane.id, pane.startedAt])}`;
+  const draftScope = sessionId ? `chat:${JSON.stringify([...prefix, sessionId])}` : pendingScope;
+  return (
+    <SessionChatPane
+      key={draftScope}
+      {...props}
+      draftScope={draftScope}
+      pendingScope={pendingScope}
+    />
+  );
+};
+
+const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingScope: string }> = ({
   pane,
   agent,
   sessionId,
@@ -370,10 +393,14 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   revealSeq = 0,
   renderStatus,
   meta,
+  draftScope,
+  pendingScope,
 }) => {
   const [state, dispatch] = useReducer(reducer, initialChatState);
   // drafts and open tab of this pane's previous UI view (Terminal view, split change): taken once
-  const [kept] = useState(() => paneMemoryOf(pane.id));
+  const [kept] = useState(() => paneMemoryOf(pane.id, draftScope));
+  const [draftReady, setDraftReady] = useState(() => !!kept || typeof indexedDB === 'undefined');
+  const [draftStorageFailed, setDraftStorageFailed] = useState(false);
   const { chat, uploads } = useTransport();
   const labels = useLabels();
   const t = labels.terminal;
@@ -733,12 +760,12 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     return sendPrompt(quoted ? quoteHeader(quoted.ts, quoted.text) : '', body, files);
   };
 
-  const submit = async () => {
-    if (sending || !connected || (!text.trim() && images.length === 0)) return;
+  const submit = async (body: string, recalled: boolean): Promise<boolean> => {
+    if (sending || !connected || !draftReady || (!body.trim() && images.length === 0)) return false;
     setSending(true);
     // the draft this send takes (text, attachments and quote of one target): the tab may change
     // while uploads or a thread request run
-    const sent: Draft = { text, images, quote };
+    const sent: Draft = { text: body, images, quote };
     const sentKey = latest.current.key;
     promoted.current = null;
     try {
@@ -746,9 +773,11 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         // the target the draft moved to (a new thread) holds it too
         const here = latest.current.key;
         const shown = [sentKey, promoted.current].filter((k): k is string => k !== null);
-        for (const key of shown) clearSent(key, sent);
+        if (!recalled) for (const key of shown) clearSent(key, sent);
         if (shown.includes(here)) (latest.current.activeTab ? threadLog : mainLog).toEnd();
+        return true;
       }
+      return false;
     } finally {
       setSending(false);
       inputRef.current?.focus();
@@ -799,6 +828,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const paneRef = useRef<HTMLDivElement>(null);
   // The composer is one, the drafts many: each target keeps its unsent text
   const drafts = useRef(new Map<string, Draft>(kept?.drafts));
+  const [draftRevision, reviseDrafts] = useReducer((revision: number) => revision + 1, 0);
   // what is on screen right now: a tab change that waits for a request (open a thread from an
   // answer, send) must save and restore the draft as it is then, not as it was at the click
   // (`key`: the target of the draft, a merged thread under the one it went into)
@@ -835,9 +865,11 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     };
     if (rest.text || rest.images.length || rest.quote) drafts.current.set(key, rest);
     else drafts.current.delete(key);
+    reviseDrafts();
   };
   const pickTab = (id: string | null) => openThreadIn(id);
   const openThreadIn = (id: string | null) => {
+    if (!draftReady) return;
     // a tab the user opens uncovers itself below: the question waiting now needs nothing more
     uncoveredFor.current = questionKey;
     const now = latest.current;
@@ -864,8 +896,40 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   // this one unmounts, and the next one starts from it (an empty draft clears it: a sent one never
   // comes back). Thread drafts change only together with the tab, text or attachments.
   useEffect(() => {
-    keepPaneMemory(pane.id, { activeTab, text, images, quote, drafts: new Map(drafts.current) });
-  }, [pane.id, activeTab, text, images, quote]);
+    if (draftReady) return;
+    let active = true;
+    void readLocalDraft<PaneMemory>(draftScope)
+      .then((saved) => {
+        if (!active) return;
+        const restored = saved ?? paneMemoryOf(pane.id, pendingScope);
+        if (restored) {
+          drafts.current = new Map(restored.drafts);
+          setActiveTab(restored.activeTab);
+          setText(restored.text);
+          setImages(restored.images);
+          setQuote(restored.quote);
+        }
+        setDraftReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setDraftStorageFailed(true);
+        setDraftReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [draftReady, draftScope, pane.id, pendingScope]);
+  useLayoutEffect(() => {
+    if (!draftReady) return;
+    const snapshot = { activeTab, text, images, quote, drafts: new Map(drafts.current) };
+    keepPaneMemory(pane.id, draftScope, snapshot);
+    if (typeof indexedDB === 'undefined') return;
+    const hasDraft = text || images.length || quote || snapshot.drafts.size || activeTab;
+    void writeLocalDraft(draftScope, hasDraft ? snapshot : null).catch(() => {
+      setDraftStorageFailed(true);
+    });
+  }, [draftReady, draftScope, pane.id, activeTab, text, images, quote, draftRevision]);
   const openThread = threads.threads.find((x) => x.id === openId) ?? null;
   const openFromAnswer = async (answer: ChatAnswer) => {
     try {
@@ -1263,6 +1327,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   };
 
   const paneDrop =
+    draftReady &&
     uploads &&
     imageDropHandlers(
       (files) => setImages((prev) => [...prev, ...files]),
@@ -1859,42 +1924,48 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                 </strong>
               </div>
             )}
-            <div className="flex items-end gap-2">
-              <ChatComposer
-                chatId={chatId}
-                value={text}
-                onChange={setText}
-                onSubmit={submit}
-                onStop={stopTurn}
-                busy={busy}
-                disabled={!connected}
-                submitKey={submitKey}
-                history={activeTab ? threadHistory : history}
-                placeholders={composerPlaceholders}
-                commands={state.commands}
-                agents={state.agents}
-                suggestion={suggestion?.text}
-                suggestionCut={suggestion?.truncated}
-                takeSuggestion={() => takePaneSuggestion(pane.id)}
-                inputRef={inputRef}
-                pinMax={composerMaxHeight}
-              />
-              <button
-                type="button"
-                onClick={submit}
-                disabled={sending || !connected}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
-                aria-label={t.sendMessage}
-              >
-                <Send size={13} aria-hidden />
-                <span className="hidden sm:inline">{t.send}</span>
-              </button>
-            </div>
+            {draftStorageFailed && (
+              <p role="status" className="text-xs text-amber-300">
+                {t.draftStorageFailed}
+              </p>
+            )}
+            <ChatComposer
+              key={latest.current.key}
+              chatId={chatId}
+              value={text}
+              onChange={setText}
+              onSubmit={submit}
+              recoveryScope={`${draftScope}:${latest.current.key}`}
+              submitButton={
+                <button
+                  type="submit"
+                  disabled={sending || !connected || !draftReady}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
+                  aria-label={t.sendMessage}
+                >
+                  <Send size={13} aria-hidden />
+                  <span className="hidden sm:inline">{t.send}</span>
+                </button>
+              }
+              onStop={stopTurn}
+              busy={busy}
+              disabled={!connected || !draftReady}
+              submitKey={submitKey}
+              history={activeTab ? threadHistory : history}
+              placeholders={composerPlaceholders}
+              commands={state.commands}
+              agents={state.agents}
+              suggestion={suggestion?.text}
+              suggestionCut={suggestion?.truncated}
+              takeSuggestion={() => takePaneSuggestion(pane.id)}
+              inputRef={inputRef}
+              pinMax={composerMaxHeight}
+            />
             {uploads && (
               <ImageAttachments
                 images={images}
                 onChange={setImages}
-                disabled={sending || !connected}
+                disabled={sending || !connected || !draftReady}
                 files={uploads.attachmentExtensions}
               />
             )}

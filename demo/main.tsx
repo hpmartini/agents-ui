@@ -11,6 +11,7 @@ import './demo.css';
 import { ChoiceShowcase, DividerShowcase, PullsShowcase } from './showcase';
 
 const now = Date.now();
+const showDrafts = new URLSearchParams(location.search).has('drafts');
 const session = (
   id: string,
   name: string,
@@ -100,6 +101,11 @@ const chat: NonNullable<AgentsTransport['chat']> = {
     const long = new URLSearchParams(location.search).get('long') === '1';
     const timer = setTimeout(() => {
       handlers.onOpen();
+      if (showDrafts) {
+        for (const [i, text] of ['Older sent prompt', 'Latest sent prompt'].entries()) {
+          handlers.onEvent({ type: 'devorbit_user', text, ts: now + i });
+        }
+      }
       handlers.onEvent({
         type: 'assistant',
         message: {
@@ -148,6 +154,17 @@ const threads: NonNullable<AgentsTransport['threads']> = {
 const demoTransport: AgentsTransport = {
   ...transport,
   chat,
+  ...(showDrafts
+    ? {
+        uploads: {
+          uploadAttachment: async () => {
+            throw new Error('The preview keeps attachments local.');
+          },
+          agentImageUrl: () => null,
+          attachmentExtensions: ['txt'],
+        },
+      }
+    : {}),
   ...(new URLSearchParams(location.search).get('threads') ? { threads } : {}),
 };
 
