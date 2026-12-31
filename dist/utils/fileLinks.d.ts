@@ -21,5 +21,12 @@ export declare function logicalLine(terminal: Terminal, y: number, from?: number
     cells: [number, number][];
     start: number;
 };
-/** Link provider for file paths; `activate` gets the click and the match */
-export declare function createFileLinkProvider(terminal: Terminal, activate: (event: MouseEvent, match: FilePathMatch) => void): ILinkProvider;
+/** A link of a line of text and what a click on it needs */
+export interface LineLink {
+    start: number;
+    end: number;
+}
+/** Link provider for what `find` reads in a line; `activate` gets the click and the match */
+export declare function createLineLinkProvider<T extends LineLink>(terminal: Terminal, find: (text: string) => T[], activate: (event: MouseEvent, match: T, text: string) => void): ILinkProvider;
+/** Link provider for file paths alone */
+export declare const createFileLinkProvider: (terminal: Terminal, activate: (event: MouseEvent, match: FilePathMatch) => void) => ILinkProvider;

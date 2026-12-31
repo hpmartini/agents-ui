@@ -1,9 +1,10 @@
-// Characters a path may contain unquoted; `:` ends it so `file:12:3` and `https://` split cleanly
-const C = String.raw `[^\s'"\`()<>\[\]{}|;,:*?]`;
+// Characters a path may contain unquoted (a space as the shell writes it, `\\ `); `:` ends it so
+// `file:12:3` and `https://` split cleanly
+const C = String.raw `(?:\\ |[^\s'"\`()<>\[\]{}|;,:*?])`;
 // Boundary before a path: start, whitespace, quote, bracket or `=` (`--out=/x`); not `:` so URLs never match
 const UNQUOTED = new RegExp(String.raw `(?<=^|[\s'"\`(\[<=])((?:~|\.{1,2})?\/${C}+|${C}+\/${C}*)(?::(\d+)(?::(\d+))?)?`, 'g');
 // Quoted paths may contain spaces, but must start like a path
-const QUOTED = /(["'`])((?:~|\.{1,2})?\/[^"'`\n]+?)\1/g;
+const QUOTED = /(["'`])((?:~|\.{1,2})?\/[^"'`\n]+?)(?::(\d+)(?::(\d+))?)?\1/g;
 const URL_RE = /[a-z][a-z0-9+.-]*:\/\/\S+/gi;
 export function findFilePaths(text) {
     const taken = [];
@@ -13,11 +14,17 @@ export function findFilePaths(text) {
     const result = [];
     for (const m of text.matchAll(QUOTED)) {
         const start = m.index + 1;
-        const end = start + m[2].length;
+        const end = m.index + m[0].length - 1;
         if (!free(start, end))
             continue;
         taken.push([start, end]);
-        result.push({ start, end, path: m[2] });
+        result.push({
+            start,
+            end,
+            path: m[2],
+            line: m[3] !== undefined ? Number(m[3]) : undefined,
+            col: m[4] !== undefined ? Number(m[4]) : undefined,
+        });
     }
     for (const m of text.matchAll(UNQUOTED)) {
         let path = m[1];
@@ -37,7 +44,7 @@ export function findFilePaths(text) {
         result.push({
             start,
             end,
-            path,
+            path: path.replaceAll('\\ ', ' '),
             line: hasPos ? Number(m[2]) : undefined,
             col: m[3] !== undefined ? Number(m[3]) : undefined,
         });
@@ -74,12 +81,12 @@ export function logicalLine(terminal, y, from = y - WRAP_WINDOW, to = y + WRAP_W
     }
     return { text, cells, start: top };
 }
-/** Link provider for file paths; `activate` gets the click and the match */
-export function createFileLinkProvider(terminal, activate) {
+/** Link provider for what `find` reads in a line; `activate` gets the click and the match */
+export function createLineLinkProvider(terminal, find, activate) {
     return {
         provideLinks(y, callback) {
             const { text, cells } = logicalLine(terminal, y - 1);
-            const links = findFilePaths(text)
+            const links = find(text)
                 .map((match) => {
                 const [sx, sy] = cells[match.start];
                 const [ex, ey] = cells[match.end - 1];
@@ -87,7 +94,7 @@ export function createFileLinkProvider(terminal, activate) {
                     // 1-based, end inclusive
                     range: { start: { x: sx + 1, y: sy + 1 }, end: { x: ex + 1, y: ey + 1 } },
                     text: text.slice(match.start, match.end),
-                    activate: (event) => activate(event, match),
+                    activate: (event) => activate(event, match, text),
                 };
             })
                 .filter((link) => link.range.start.y <= y && link.range.end.y >= y);
@@ -95,3 +102,5 @@ export function createFileLinkProvider(terminal, activate) {
         },
     };
 }
+/** Link provider for file paths alone */
+export const createFileLinkProvider = (terminal, activate) => createLineLinkProvider(terminal, findFilePaths, activate);

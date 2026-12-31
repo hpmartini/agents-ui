@@ -1,10 +1,11 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform, } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, Copy } from 'lucide-react';
 import { findFilePaths } from '../../../utils/fileLinks';
 import { useOpenFile } from '../../../utils/openFile';
+import { localPathOf, pathOfHref } from '../../../utils/textLinks';
 import { useLabels } from '../../../labels';
 import { highlight, TOKEN_CLASS } from '../../../utils/highlight';
 /**
@@ -55,8 +56,8 @@ const CodeBlock = ({ node }) => {
     return (_jsxs("div", { className: "my-2.5 w-fit max-w-full rounded-md border border-gray-800 bg-gray-950 overflow-hidden", children: [_jsxs("div", { className: "flex items-center gap-2 h-7 pl-3 pr-1 border-b border-gray-800 bg-gray-900/70", children: [_jsx("span", { className: "font-mono text-[11px] text-gray-400", children: language || 'text' }), _jsx(CopyButton, { text: text, className: "ml-auto" })] }), _jsx("pre", { className: "p-3 overflow-x-auto text-xs leading-relaxed text-gray-200", children: _jsx("code", { className: `font-mono${language ? ` language-${language}` : ''}`, children: tokens.map((t, i) => t.kind ? (_jsx("span", { className: TOKEN_CLASS[t.kind], "data-token": t.kind, children: t.text }, i)) : (t.text)) }) })] }));
 };
 /**
- * Inline code naming a file: Cmd/Ctrl-click opens it in VS Code, with Shift in its default app
- * (plain code where the transport cannot open files)
+ * Inline code naming a file: Cmd/Ctrl-click and middle click open it in its default app, with Shift
+ * in VS Code (utils/links.ts; plain code where the transport cannot open files)
  */
 const InlineCode = ({ children }) => {
     const cwd = useContext(ChatFileContext);
@@ -67,14 +68,10 @@ const InlineCode = ({ children }) => {
     const base = 'font-mono text-[0.85em] px-1 py-0.5 rounded bg-gray-800/80 text-pink-200';
     if (!match || !cwd || !openFile)
         return _jsx("code", { className: base, children: children });
-    return (_jsx("code", { className: `${base} cursor-pointer decoration-pink-300/40 decoration-dotted underline-offset-2 hover:underline`, title: t.modClickOpen(MOD), onClick: (e) => {
-            if (!(e.metaKey || e.ctrlKey))
-                return;
-            e.preventDefault();
-            void openFile(match.path, cwd, { editor: !e.shiftKey, line: match.line, col: match.col });
-        }, children: children }));
+    return (_jsx("code", { className: `${base} cursor-pointer decoration-pink-300/40 decoration-dotted underline-offset-2 hover:underline`, title: t.modClickOpen(MOD), "data-open-path": text.trim(), children: children }));
 };
-const URL_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
+/** react-markdown's own allowlist, plus the two schemes that name a local file */
+const urlTransform = (url) => (localPathOf(url) ? url : defaultUrlTransform(url));
 /**
  * Web links open in a new tab; a link to a file path opens that file in VS Code (its text only,
  * where the transport cannot open files)
@@ -83,11 +80,11 @@ const Link = ({ node: _node, href, children, ...rest }) => {
     const cwd = useContext(ChatFileContext);
     const openFile = useOpenFile();
     const t = useLabels().terminal;
-    const match = cwd && href && !URL_SCHEME_RE.test(href) ? wholeFilePath(decodeURI(href)) : null;
+    const match = cwd === null ? null : (pathOfHref(href) ?? (href ? localPathOf(href) : null));
     if (match && !openFile)
         return _jsx(_Fragment, { children: children });
     if (match && cwd && openFile)
-        return (_jsx("a", { href: href, className: "text-blue-300 underline decoration-blue-300/40 hover:text-blue-200", title: t.openInVsCodeMod(MOD), onClick: (e) => {
+        return (_jsx("a", { href: href, "data-file-link": true, className: "text-blue-300 underline decoration-blue-300/40 hover:text-blue-200", title: t.openInVsCodeMod(MOD), onClick: (e) => {
                 e.preventDefault();
                 void openFile(match.path, cwd, {
                     editor: !e.shiftKey,
@@ -139,5 +136,5 @@ const components = {
     // Fenced blocks carry a language class or a newline; everything else is inline code
     className || String(children).includes('\n') ? (_jsx("code", { className: `font-mono ${className ?? ''}`, ...rest, children: children })) : (_jsx(InlineCode, { children: children })),
 };
-export const ChatMarkdown = React.memo(({ text }) => (_jsx("div", { className: "text-sm text-gray-200 break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", children: _jsx(ReactMarkdown, { remarkPlugins: [remarkGfm], components: components, children: text }) })));
+export const ChatMarkdown = React.memo(({ text }) => (_jsx("div", { className: "text-sm text-gray-200 break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", children: _jsx(ReactMarkdown, { remarkPlugins: [remarkGfm], components: components, urlTransform: urlTransform, children: text }) })));
 ChatMarkdown.displayName = 'ChatMarkdown';

@@ -1,17 +1,16 @@
-/**
- * Where a clicked link opens (#140): the built-in browser by default, the system browser on request.
- * Every link source (terminal, app UI, Electron window.open from the Web-IDE) goes through openLink.
- * A desktop host registers its system-browser opener and built-in browser at startup (`configureLinks`).
- */
+import { localPathOf, pathOfHref, splitPosition, textLinkAt, } from './textLinks';
 export const DEFAULT_LINK_KEYS = {
     cmd: 'system',
     middle: 'system',
     shift: 'side',
     alt: 'builtin',
 };
-/** Never navigated to from a link: script or local-file access */
-const BLOCKED_PROTOCOLS = new Set(['javascript:', 'data:', 'file:', 'vbscript:', 'blob:']);
-/** Pure decision: only http(s) ever reaches the built-in browser; other schemes keep their old path */
+/** The schemes the system may open besides http(s); link targets come from agent text */
+const SYSTEM_PROTOCOLS = new Set(['mailto:', 'vscode:']);
+/**
+ * Pure decision: only http(s) ever reaches the built-in browser. A `file://` (or `vscode://file/`)
+ * URL is a path on this machine and takes the way of every path; any other scheme opens nowhere.
+ */
 export function routeLink(url, target) {
     let protocol;
     try {
@@ -20,10 +19,12 @@ export function routeLink(url, target) {
     catch {
         return 'blocked';
     }
-    if (BLOCKED_PROTOCOLS.has(protocol))
-        return 'blocked';
-    if (protocol !== 'http:' && protocol !== 'https:')
+    if (localPathOf(url))
+        return 'file';
+    if (SYSTEM_PROTOCOLS.has(protocol))
         return 'system';
+    if (protocol !== 'http:' && protocol !== 'https:')
+        return 'blocked';
     return target === 'system' ? 'system' : 'builtin';
 }
 /**
@@ -55,6 +56,15 @@ export function configureLinks(next) {
 }
 /** Whether the built-in browser shows sites that refuse framing (see `configureLinks`) */
 export const getEmbedsAnySite = () => !!platform.embedsAnySite;
+const openers = [];
+/** The provider's opener; the one registered last answers. Returns the unregister function */
+export function registerLinkOpener(opener) {
+    openers.push(opener);
+    return () => {
+        openers.splice(openers.indexOf(opener), 1);
+    };
+}
+const opener = () => openers.at(-1);
 /** URL of the shell browser panel */
 export const SHELL_BROWSER_KEY = 'devOrbitShellBrowser';
 let linkTarget = 'builtin';
@@ -120,6 +130,13 @@ export function openInSystemBrowser(url, onRefused) {
  */
 export function openLink(url, builtin, target = linkTarget) {
     let route = routeLink(url, target);
+    if (route === 'file') {
+        // vscode:// asks for VS Code by name, whatever the gesture
+        opener()?.file(localPathOf(url), '', target !== 'system' || /^vscode:/i.test(url));
+        return route;
+    }
+    if (route === 'blocked')
+        opener()?.blocked(url);
     if (route === 'builtin' && !platform.embedsAnySite && refusesFraming(url))
         route = 'system';
     const openBuiltin = (target !== 'side' && builtin) || shellBrowser;
@@ -129,12 +146,119 @@ export function openLink(url, builtin, target = linkTarget) {
         openInSystemBrowser(url, openBuiltin ?? undefined);
     return route;
 }
+/** Cmd/Ctrl-click or middle click: the gestures that open what is under the pointer */
+const isOpenGesture = (e) => e.button === 1 || (e.button === 0 && (e.metaKey || e.ctrlKey));
+/** The directory relative paths in an element's text start from ('' unknown) */
+const cwdOf = (el) => el.closest('[data-open-cwd]')?.getAttribute('data-open-cwd') ?? '';
+const toTarget = (link, range) => link.kind === 'url' ? { url: link.url, range } : { file: link, range };
+/** What an open gesture on `el` means: a file the element names, a link, or the text under the pointer */
+function gestureTarget(el, x, y) {
+    const named = el.closest('[data-open-path]')?.getAttribute('data-open-path');
+    if (named)
+        return /^https?:/i.test(named) ? { url: named } : { file: splitPosition(named) };
+    const anchor = el.closest('a[href]');
+    if (anchor) {
+        const href = anchor.getAttribute('href') ?? '';
+        if (/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+            // a link within the app (its router) keeps the browser's own handling
+            const own = anchor.target !== '_blank' && /^https?:/i.test(href) && anchor.origin === location.origin;
+            return own ? null : { url: href };
+        }
+        if (anchor.target === '_blank')
+            return { url: anchor.href };
+        const file = anchor.hasAttribute('data-file-link') ? pathOfHref(href) : null;
+        return file && { file };
+    }
+    const found = textLinkAt(el, x, y);
+    return found && toTarget(found.link, found.range);
+}
+/**
+ * Cmd-click or middle click on a URL or path in any text of the app: chat, code, tool output,
+ * lists, module UIs. Runs before the element's own handler, which then does not see the click.
+ */
+function openGesture(event) {
+    const el = event.target instanceof Element ? event.target : null;
+    if (!el || !isOpenGesture(event))
+        return false;
+    // a drag that marked text ends in a click as well
+    if (event.button === 0 && !(getSelection()?.isCollapsed ?? true))
+        return false;
+    const hit = gestureTarget(el, event.clientX, event.clientY);
+    if (!hit)
+        return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if ('url' in hit) {
+        const pane = el.closest('[data-agent-pane]')?.getAttribute('data-agent-pane');
+        openLink(hit.url, paneSplit(pane), linkTargetFor(event, linkTarget, linkKeys));
+    }
+    else {
+        // Shift or Option on top picks their target, like in a terminal
+        const target = linkTargetFor(event, linkTarget, linkKeys, true);
+        opener()?.file(hit.file, cwdOf(el), target !== 'system');
+    }
+    return true;
+}
+const HOVER = 'agents-link-hover';
+const HOVER_CSS = `::highlight(${HOVER}){text-decoration:underline;color:#93c5fd}
+html[data-link-hover] *{cursor:pointer !important}`;
+/**
+ * While Cmd/Ctrl is held the link under the pointer shows as one. A custom highlight marks the
+ * characters without touching the page's nodes. Returns the cleanup.
+ */
+function installLinkHover() {
+    const marks = globalThis.CSS?.highlights;
+    const style = document.head.appendChild(document.createElement('style'));
+    style.textContent = HOVER_CSS;
+    let frame = 0;
+    let last = null;
+    const clear = () => {
+        marks?.delete(HOVER);
+        delete document.documentElement.dataset.linkHover;
+    };
+    const mark = () => {
+        frame = 0;
+        const el = last?.target;
+        const hit = el instanceof Element ? gestureTarget(el, last.clientX, last.clientY) : null;
+        // a guess may be no path at all: it opens when it is one, but does not promise it
+        if (!hit || ('file' in hit && hit.file.guess))
+            return clear();
+        document.documentElement.dataset.linkHover = '';
+        const { Highlight } = globalThis;
+        if (marks && Highlight && hit.range)
+            marks.set(HOVER, new Highlight(hit.range));
+        else
+            marks?.delete(HOVER);
+    };
+    const held = (e) => e.metaKey || e.ctrlKey;
+    const update = (e) => {
+        if (e instanceof MouseEvent)
+            last = e;
+        if (held(e))
+            frame ||= requestAnimationFrame(mark);
+        else if ('linkHover' in document.documentElement.dataset)
+            clear();
+    };
+    const events = ['mousemove', 'keydown', 'keyup'];
+    for (const type of events)
+        document.addEventListener(type, update, { passive: true });
+    window.addEventListener('blur', clear);
+    return () => {
+        cancelAnimationFrame(frame);
+        for (const type of events)
+            document.removeEventListener(type, update);
+        window.removeEventListener('blur', clear);
+        clear();
+        style.remove();
+    };
+}
 /**
  * Document-level click handler: `target="_blank"` http(s) anchors anywhere in the app follow openLink,
  * so the individual components keep plain anchors (copy link, middle-click) without their own logic.
+ * Cmd-click and middle click open any URL or path in the text (`openGesture`).
  */
 export function interceptAnchorClick(event) {
-    if (event.defaultPrevented || event.button > 1)
+    if (event.defaultPrevented || event.button > 1 || openGesture(event))
         return;
     const anchor = event.target?.closest?.('a[href]');
     // mailto: and friends keep the browser's default handling
@@ -152,7 +276,9 @@ export function installAnchorInterception() {
     // the middle button fires auxclick, not click
     document.addEventListener('click', interceptAnchorClick, true);
     document.addEventListener('auxclick', interceptAnchorClick, true);
+    const offHover = installLinkHover();
     return () => {
+        offHover();
         document.removeEventListener('click', interceptAnchorClick, true);
         document.removeEventListener('auxclick', interceptAnchorClick, true);
     };

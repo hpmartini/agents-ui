@@ -200,8 +200,8 @@ export const terminalEn = {
     pickerHint: '↑↓ choose · Enter/Tab insert · Esc close',
     message: 'Message',
     // ChatMarkdown
-    modClickOpen: (mod) => `${mod}-click: open in VS Code`,
-    openInVsCodeMod: (mod) => `Open in VS Code (${mod}+Shift: default app)`,
+    modClickOpen: (mod) => `${mod}-click or middle click: open (with Shift: in VS Code)`,
+    openInVsCodeMod: (mod) => `Open in VS Code (${mod}-click: default app)`,
     imagePlaceholder: (alt) => `[image${alt ? `: ${alt}` : ''}]`,
     taskDone: 'Done',
     taskOpen: 'Open',
@@ -350,6 +350,8 @@ export const terminalEn = {
     // useOpenFile, relativeTime
     launchableRevealed: (path) => `Launchable file, revealed in Finder: ${path}`,
     openFileFailed: (message) => `Could not open file: ${message}`,
+    filesNotAvailable: 'Files cannot be opened from here',
+    linkBlocked: (url) => `Not opened: only web, mail, VS Code and file links are allowed (${url})`,
     justNow: 'now',
     // rd-threads: thread tabs + composer target
     tabMain: 'Main',
@@ -603,8 +605,8 @@ export const terminalDe = {
     pickerHint: '↑↓ wählen · Enter/Tab einfügen · Esc schließen',
     message: 'Nachricht',
     // ChatMarkdown
-    modClickOpen: (mod) => `${mod}-Klick: in VS Code öffnen`,
-    openInVsCodeMod: (mod) => `In VS Code öffnen (${mod}+Shift: Standard-App)`,
+    modClickOpen: (mod) => `${mod}-Klick oder Mittelklick: öffnen (mit Shift: in VS Code)`,
+    openInVsCodeMod: (mod) => `In VS Code öffnen (${mod}-Klick: Standard-App)`,
     imagePlaceholder: (alt) => `[Bild${alt ? `: ${alt}` : ''}]`,
     taskDone: 'Erledigt',
     taskOpen: 'Offen',
@@ -759,6 +761,8 @@ export const terminalDe = {
     // useOpenFile, relativeTime
     launchableRevealed: (path) => `Startbare Datei, im Finder gezeigt: ${path}`,
     openFileFailed: (message) => `Datei öffnen fehlgeschlagen: ${message}`,
+    filesNotAvailable: 'Dateien lassen sich von hier aus nicht öffnen',
+    linkBlocked: (url) => `Nicht geöffnet: erlaubt sind nur Web-, Mail-, VS-Code- und Dateilinks (${url})`,
     justNow: 'jetzt',
     // rd-threads: thread tabs + composer target
     tabMain: 'Main',

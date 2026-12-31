@@ -294,7 +294,14 @@ const OwnMessage: React.FC<{ text: string; queued?: boolean }> = ({ text, queued
           <div className={`flex flex-wrap gap-1.5 ${body ? 'mt-2' : ''}`}>
             {previews.map(({ path, url }) =>
               url ? (
-                <a key={path} href={url} target="_blank" rel="noreferrer" title={path}>
+                <a
+                  key={path}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={path}
+                  data-open-path={path}
+                >
                   <img
                     src={url}
                     alt={t.attachedImage}
@@ -303,7 +310,11 @@ const OwnMessage: React.FC<{ text: string; queued?: boolean }> = ({ text, queued
                   />
                 </a>
               ) : (
-                <span key={path} className="text-xs text-blue-200/80 font-mono">
+                <span
+                  key={path}
+                  className="text-xs text-blue-200/80 font-mono"
+                  data-open-path={path}
+                >
                   {t.imageRef(path)}
                 </span>
               )

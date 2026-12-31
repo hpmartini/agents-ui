@@ -11,7 +11,8 @@ import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { ImageAddon } from '@xterm/addon-image';
 import { getLinkKeys, getLinkTarget, linkTargetFor, openLink } from '../../utils/links';
-import { createFileLinkProvider } from '../../utils/fileLinks';
+import { createLineLinkProvider } from '../../utils/fileLinks';
+import { findTextLinks, readTextLink } from '../../utils/textLinks';
 import { styleTerminalLinks } from '../../utils/terminalLinkStyle';
 import { readBtwOverlay, type BtwScreen } from '../../utils/btwOverlay';
 import { promptInput, promptSuggestion } from '../../utils/terminalScreen';
@@ -419,7 +420,8 @@ function createPaneTerminal(
     ...options,
     scrollback: 5000,
     allowProposedApi: true,
-    linkHandler: { activate: activateLink },
+    // file://, vscode:// and mailto: too: openLink decides what may open
+    linkHandler: { activate: activateLink, allowNonHttpProtocols: true },
   });
   const fit = new FitAddon();
   const pane: PaneTerminal = {
@@ -436,19 +438,31 @@ function createPaneTerminal(
   terminal.loadAddon(new WebLinksAddon(activateLink));
   // Inline images (SIXEL, iTerm2 protocol); DA1 / XTSMGRAPHICS answers let TUIs detect SIXEL
   terminal.loadAddon(new ImageAddon());
-  // Paths are links only where the transport can open files
-  if (props.openFile)
-    terminal.registerLinkProvider(
-      createFileLinkProvider(terminal, (event, match) => {
-        if (!(event.metaKey || event.ctrlKey)) return;
-        // VS Code; with Shift the Mac's default app (#188)
-        void pane.openFile?.(match.path, pane.cwd, {
-          editor: !event.shiftKey,
-          line: match.line,
-          col: match.col,
+  // What WebLinksAddon does not see: paths (where the transport can open files), file:// and other
+  // schemes, a dev server without its scheme. Cmd/Ctrl-click and middle click open them (#188)
+  terminal.registerLinkProvider(
+    createLineLinkProvider(
+      terminal,
+      (text) =>
+        findTextLinks(text).filter((l) =>
+          l.kind === 'path' ? !!props.openFile : !/^https?:\/\//i.test(text.slice(l.start))
+        ),
+      (event, match, text) => {
+        if (event.button !== 1 && !(event.metaKey || event.ctrlKey)) return;
+        const link = readTextLink(text, match.start) ?? match;
+        if (link.kind === 'url') return activateLink(event, link.url);
+        const target = linkTargetFor(event, getLinkTarget(), getLinkKeys(), true);
+        const { path, line, col, candidates, guess } = link;
+        void pane.openFile?.(path, pane.cwd, {
+          editor: target !== 'system',
+          line,
+          col,
+          candidates,
+          guess,
         });
-      })
-    );
+      }
+    )
+  );
   terminal.open(container);
   styleTerminalLinks(terminal); // as long as the terminal lives; its dispose drops the decorations
   try {

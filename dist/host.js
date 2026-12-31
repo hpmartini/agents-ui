@@ -1,10 +1,11 @@
-import { jsx as _jsx } from "react/jsx-runtime";
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 /**
  * What the agents view needs from the app around it, besides the transport: notifications,
  * navigation to the host's other pages, its command palette, its board, its built-in browser and
  * terminal look. Everything but `toast` is optional; a missing callback hides what needs it.
  * Nothing in the package imports a router, a toast library or Electron globals.
  */
+import { LinkOpener } from './utils/openFile';
 import { createContext, useContext, useMemo } from 'react';
 import { LabelsContext, resolveLabels } from './labels';
 const AgentsContext = createContext(null);
@@ -16,7 +17,7 @@ const AgentsContext = createContext(null);
 export const AgentsProvider = ({ transport, host, locale, labels, children, }) => {
     const value = useMemo(() => ({ transport, host }), [transport, host]);
     const texts = useMemo(() => (locale || labels ? resolveLabels(locale, labels) : null), [locale, labels]);
-    const tree = _jsx(AgentsContext.Provider, { value: value, children: children });
+    const tree = (_jsxs(AgentsContext.Provider, { value: value, children: [_jsx(LinkOpener, {}), children] }));
     return texts ? _jsx(LabelsContext.Provider, { value: texts, children: tree }) : tree;
 };
 function useAgentsContext() {

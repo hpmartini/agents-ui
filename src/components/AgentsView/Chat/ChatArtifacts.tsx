@@ -235,7 +235,7 @@ const PageDetail: React.FC<{
   return (
     <>
       <div className="flex items-center gap-2 min-h-10 px-3 py-1.5 border-b border-gray-800 shrink-0">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1" data-open-path={page.url}>
           <div className="text-sm text-gray-100 truncate">{pageName(page)}</div>
           <div className="text-[11px] text-gray-500 truncate" title={page.url}>
             {t.claudeArtifact(page.type)}
@@ -418,6 +418,7 @@ export const ChatArtifactsModal: React.FC<{
         aria-selected={isSelected}
         data-artifact={e.page ? 'page' : 'file'}
         title={e.page ? e.page.url : e.file.path}
+        data-open-path={e.page ? e.page.url : e.file.path}
         onMouseDown={(ev) => ev.preventDefault()}
         onClick={() => {
           setSelectedKey(e.key);
@@ -627,7 +628,7 @@ const FileDetail: React.FC<{ chatId: string; cwd: string; file: ChatArtifact }> 
   return (
     <>
       <div className="flex items-center gap-2 min-h-10 px-3 py-1.5 border-b border-gray-800 shrink-0">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1" data-open-path={file.path}>
           <div className="text-sm text-gray-100 truncate">{file.name}</div>
           <div className="text-[11px] text-gray-500 font-mono truncate" title={file.path}>
             {shownPath(file.path, cwd)}

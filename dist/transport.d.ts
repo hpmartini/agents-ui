@@ -199,6 +199,14 @@ export interface OpenFileOptions {
     reveal?: boolean;
     line?: number;
     col?: number;
+    /** Other readings of the clicked text (a path with spaces), tried before `path` in this order */
+    candidates?: {
+        path: string;
+        line?: number;
+        col?: number;
+    }[];
+    /** The text may be no path: the caller stays silent when nothing exists */
+    guess?: boolean;
 }
 export type HandoffResetPhase = 'writing' | 'resetting' | 'continuing' | 'done' | 'error';
 /** One Handoff + Reset of a pane (server job, in memory, one per pane) */

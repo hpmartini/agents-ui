@@ -1,9 +1,14 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown';
+import ReactMarkdown, {
+  defaultUrlTransform,
+  type Components,
+  type ExtraProps,
+} from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, Copy } from 'lucide-react';
 import { findFilePaths, type FilePathMatch } from '../../../utils/fileLinks';
 import { useOpenFile } from '../../../utils/openFile';
+import { localPathOf, pathOfHref } from '../../../utils/textLinks';
 import { useLabels } from '../../../labels';
 import { highlight, TOKEN_CLASS } from '../../../utils/highlight';
 
@@ -109,8 +114,8 @@ const CodeBlock: React.FC<React.ComponentProps<'pre'> & ExtraProps> = ({ node })
 };
 
 /**
- * Inline code naming a file: Cmd/Ctrl-click opens it in VS Code, with Shift in its default app
- * (plain code where the transport cannot open files)
+ * Inline code naming a file: Cmd/Ctrl-click and middle click open it in its default app, with Shift
+ * in VS Code (utils/links.ts; plain code where the transport cannot open files)
  */
 const InlineCode: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
   const cwd = useContext(ChatFileContext);
@@ -124,18 +129,15 @@ const InlineCode: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
     <code
       className={`${base} cursor-pointer decoration-pink-300/40 decoration-dotted underline-offset-2 hover:underline`}
       title={t.modClickOpen(MOD)}
-      onClick={(e) => {
-        if (!(e.metaKey || e.ctrlKey)) return;
-        e.preventDefault();
-        void openFile(match.path, cwd, { editor: !e.shiftKey, line: match.line, col: match.col });
-      }}
+      data-open-path={text.trim()}
     >
       {children}
     </code>
   );
 };
 
-const URL_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
+/** react-markdown's own allowlist, plus the two schemes that name a local file */
+const urlTransform = (url: string) => (localPathOf(url) ? url : defaultUrlTransform(url));
 
 /**
  * Web links open in a new tab; a link to a file path opens that file in VS Code (its text only,
@@ -150,12 +152,13 @@ const Link: React.FC<React.AnchorHTMLAttributes<HTMLAnchorElement> & ExtraProps>
   const cwd = useContext(ChatFileContext);
   const openFile = useOpenFile();
   const t = useLabels().terminal;
-  const match = cwd && href && !URL_SCHEME_RE.test(href) ? wholeFilePath(decodeURI(href)) : null;
+  const match = cwd === null ? null : (pathOfHref(href) ?? (href ? localPathOf(href) : null));
   if (match && !openFile) return <>{children}</>;
   if (match && cwd && openFile)
     return (
       <a
         href={href}
+        data-file-link
         className="text-blue-300 underline decoration-blue-300/40 hover:text-blue-200"
         title={t.openInVsCodeMod(MOD)}
         onClick={(e) => {
@@ -300,7 +303,11 @@ const components: Components = {
 
 export const ChatMarkdown: React.FC<{ text: string }> = React.memo(({ text }) => (
   <div className="text-sm text-gray-200 break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-    <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={components}
+      urlTransform={urlTransform}
+    >
       {text}
     </ReactMarkdown>
   </div>

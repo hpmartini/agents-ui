@@ -1636,6 +1636,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
       ref={paneRef}
       data-agent-pane={pane.id}
       data-chat-pane
+      data-open-cwd={pane.cwd}
       data-pane-active={active}
       {...(paneDrop && {
         onDragOver: paneDrop.onDragOver,
@@ -1667,6 +1668,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
           <span
             className="shrink-0 max-w-[10rem] truncate px-1 rounded border border-gray-700 text-[10px] text-gray-400"
             title={pane.cwd}
+            data-open-path={pane.cwd}
             data-project-tag
           >
             {projectTag}

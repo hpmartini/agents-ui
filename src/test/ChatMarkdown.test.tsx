@@ -9,6 +9,7 @@ import {
 } from '../components/AgentsView/Chat/ChatMarkdown';
 import { AgentsProvider } from '../host';
 import { renderWithAgents, testHost, testTransport } from './agents';
+import { installAnchorInterception } from '../utils/links';
 
 const openFile = vi.fn(async () => ({}));
 const transport = testTransport({ files: { openFile } });
@@ -52,19 +53,23 @@ describe('ChatMarkdown', () => {
     ]);
   });
 
-  it('opens an inline-code file path in VS Code on Cmd/Ctrl-click only', () => {
+  it('opens an inline-code file path in its default program on Cmd/Ctrl-click only', () => {
+    // as the host does at startup: the gesture belongs to the document, not to the element
+    const off = installAnchorInterception();
     render(inSession('See `src/app.ts:12` and `npm test`.'));
     const code = screen.getByText('src/app.ts:12');
     fireEvent.click(code);
     expect(openFile).not.toHaveBeenCalled();
     fireEvent.click(code, { metaKey: true });
-    expect(openFile).toHaveBeenCalledWith('src/app.ts', '/w/app', {
-      editor: true,
-      line: 12,
-      col: undefined,
-    });
+    expect(openFile).toHaveBeenCalledWith('src/app.ts', '', expect.objectContaining({ line: 12 }));
+    expect(openFile).not.toHaveBeenCalledWith(
+      'src/app.ts',
+      '',
+      expect.objectContaining({ editor: true })
+    );
     // not a path: plain code
     expect(screen.getByText('npm test').getAttribute('title')).toBeNull();
+    off();
   });
 
   it('opens a link to a file path in VS Code, web links in a new tab', () => {

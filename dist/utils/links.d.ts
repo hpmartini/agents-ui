@@ -1,3 +1,4 @@
+import { type PathReading } from './textLinks';
 /**
  * Where a clicked link opens (#140): the built-in browser by default, the system browser on request.
  * Every link source (terminal, app UI, Electron window.open from the Web-IDE) goes through openLink.
@@ -16,8 +17,11 @@ export interface LinkKeys {
     middle: LinkTarget;
 }
 export declare const DEFAULT_LINK_KEYS: LinkKeys;
-export type LinkRoute = 'builtin' | 'system' | 'blocked';
-/** Pure decision: only http(s) ever reaches the built-in browser; other schemes keep their old path */
+export type LinkRoute = 'builtin' | 'system' | 'file' | 'blocked';
+/**
+ * Pure decision: only http(s) ever reaches the built-in browser. A `file://` (or `vscode://file/`)
+ * URL is a path on this machine and takes the way of every path; any other scheme opens nowhere.
+ */
 export declare function routeLink(url: string, target: LinkTarget): LinkRoute;
 /**
  * Target of a click gesture. Precedence: middle button, Cmd/Ctrl, Option, Shift. In a terminal
@@ -44,6 +48,17 @@ export interface LinkPlatform {
 export declare function configureLinks(next: LinkPlatform): void;
 /** Whether the built-in browser shows sites that refuse framing (see `configureLinks`) */
 export declare const getEmbedsAnySite: () => boolean;
+/** Opens a clicked path (`useLinkOpener`); `target` 'system' is the default program, else VS Code */
+export interface LinkOpener {
+    file: (at: PathReading & {
+        candidates?: PathReading[];
+        guess?: boolean;
+    }, cwd: string, editor: boolean) => void;
+    /** A link that opens nowhere: tell the reader why */
+    blocked: (url: string) => void;
+}
+/** The provider's opener; the one registered last answers. Returns the unregister function */
+export declare function registerLinkOpener(opener: LinkOpener): () => void;
 /** URL of the shell browser panel */
 export declare const SHELL_BROWSER_KEY = "devOrbitShellBrowser";
 export declare const getLinkTarget: () => LinkTarget;
@@ -65,6 +80,7 @@ export declare function openLink(url: string, builtin?: (url: string) => void, t
 /**
  * Document-level click handler: `target="_blank"` http(s) anchors anywhere in the app follow openLink,
  * so the individual components keep plain anchors (copy link, middle-click) without their own logic.
+ * Cmd-click and middle click open any URL or path in the text (`openGesture`).
  */
 export declare function interceptAnchorClick(event: MouseEvent): void;
 /**
