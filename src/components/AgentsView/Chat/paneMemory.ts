@@ -2,7 +2,7 @@
  * What a chat pane's UI view holds that is not on the server: its unsent drafts (one per target)
  * and the open thread tab, written on every change. A pane's ChatPane remounts with a change of the
  * split tree (the next one mounts before the old one unmounts); it starts from this.
- * Kept in memory for the page's lifetime only (attachments are File objects).
+ * The mounted pane also saves a copy in IndexedDB by session.
  */
 import type { ChatQuote } from './ChatMessages';
 import type { LogPlace } from '../../../hooks/useFollowLog';
@@ -14,13 +14,15 @@ export interface PaneDraft {
 }
 
 export interface PaneMemory extends PaneDraft {
+  /** A failed read is not permission to replace the durable attachments. */
+  mediaReadFailed?: boolean;
   /** null = the main chat, a thread id, or the new-thread draft */
   activeTab: string | null;
   /** drafts of the other targets, by draft key */
   drafts: Map<string, PaneDraft>;
 }
 
-const memory = new Map<string, PaneMemory>();
+const memory = new Map<string, { scope: string; draft: PaneMemory }>();
 // the reader's place in a pane's logs (main, a thread), by pane id and log
 const places = new Map<string, LogPlace>();
 const placeKey = (paneId: string, log: string) => `${paneId}\n${log}`;
@@ -36,8 +38,9 @@ export function keepPanePlace(paneId: string, log: string, place: LogPlace | nul
 }
 
 /** The memory a pane left behind (read while its next UI view mounts) */
-export function paneMemoryOf(paneId: string): PaneMemory | null {
-  return memory.get(paneId) ?? null;
+export function paneMemoryOf(paneId: string, scope: string): PaneMemory | null {
+  const kept = memory.get(paneId);
+  return kept?.scope === scope ? kept.draft : null;
 }
 
 /** Closed panes: only the panes still open keep their memory */
@@ -46,11 +49,8 @@ export function prunePaneMemory(open: readonly string[]): void {
   for (const key of places.keys()) if (!open.includes(key.split('\n')[0])) places.delete(key);
 }
 
-export function keepPaneMemory(paneId: string, kept: PaneMemory): void {
-  const empty =
-    !kept.text && !kept.images.length && !kept.quote && !kept.activeTab && !kept.drafts.size;
-  if (empty) memory.delete(paneId);
-  else memory.set(paneId, kept);
+export function keepPaneMemory(paneId: string, scope: string, draft: PaneMemory): void {
+  memory.set(paneId, { scope, draft });
 }
 
 /** Tests: panes of one id in several tests are not one pane */

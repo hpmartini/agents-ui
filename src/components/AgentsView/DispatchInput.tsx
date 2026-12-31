@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { Send, FolderOpen, PenSquare } from 'lucide-react';
 import type { AgentSubagent, AgentRepo, AgentSlashCommand, AgentHarness } from '../../types';
 import { HARNESSES, HARNESS_MODEL_FLAG } from '../../utils/agentSessions';
@@ -8,10 +8,12 @@ import { submitIntent } from '../../utils/composer';
 import { useAutoGrowTextarea } from '../../hooks/useAutoGrowTextarea';
 import { Choice } from '../Choice';
 import { ModelEffortPicker } from './ModelEffortPicker';
+import { DISPATCH_DRAFT_SCOPE, usePromptRecovery } from '../PromptRecovery';
+import type { PromptEdit } from '../../utils/promptVersions';
 
 interface DispatchInputProps {
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, edit?: PromptEdit) => void;
   onSubmit: (options: { attach: boolean }) => void;
   onEscape: () => void;
   onOpenEditor: () => void;
@@ -96,6 +98,17 @@ export const DispatchInput: React.FC<DispatchInputProps> = ({
   const [caret, setCaret] = useState(0);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
+  const composing = useRef(false);
+  const recovery = usePromptRecovery(
+    DISPATCH_DRAFT_SCOPE,
+    inputRef,
+    (text) => {
+      onChange(text, { restored: true });
+      requestAnimationFrame(() => inputRef.current?.setSelectionRange(text.length, text.length));
+    },
+    disabled,
+    () => [value]
+  );
 
   const suggestionState = useMemo(
     () =>
@@ -150,6 +163,7 @@ export const DispatchInput: React.FC<DispatchInputProps> = ({
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (recovery.handleKeyDown(e)) return;
     if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       // Tab only completes while there is something to complete; otherwise it moves focus on
       if (showSuggestions) {
@@ -245,8 +259,20 @@ export const DispatchInput: React.FC<DispatchInputProps> = ({
         ref={inputRef}
         value={value}
         disabled={disabled}
+        onCompositionStart={() => {
+          composing.current = true;
+        }}
+        onCompositionEnd={(e) => {
+          composing.current = false;
+          onChange(e.currentTarget.value);
+        }}
         onChange={(e) => {
-          onChange(e.target.value);
+          const native = e.nativeEvent as InputEvent;
+          onChange(e.target.value, {
+            inputType: native.inputType,
+            replacesPrompt: recovery.replacedSelection(),
+            composing: native.isComposing || composing.current,
+          });
           setCaret(e.target.selectionStart);
         }}
         onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
@@ -271,6 +297,7 @@ export const DispatchInput: React.FC<DispatchInputProps> = ({
       />
       {attachments}
       <div className="flex flex-wrap items-center gap-2 mt-3">
+        {recovery.control}
         {harness !== undefined && (
           <div className="flex items-center gap-1.5 text-xs text-gray-200">
             <span aria-hidden>{t.dispatchHarness}</span>

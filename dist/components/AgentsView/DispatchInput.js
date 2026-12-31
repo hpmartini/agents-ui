@@ -1,5 +1,5 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { Send, FolderOpen, PenSquare } from 'lucide-react';
 import { HARNESSES, HARNESS_MODEL_FLAG } from '../../utils/agentSessions';
 import { useLabels } from '../../labels';
@@ -8,6 +8,7 @@ import { submitIntent } from '../../utils/composer';
 import { useAutoGrowTextarea } from '../../hooks/useAutoGrowTextarea';
 import { Choice } from '../Choice';
 import { ModelEffortPicker } from './ModelEffortPicker';
+import { DISPATCH_DRAFT_SCOPE, usePromptRecovery } from '../PromptRecovery';
 const MIN_HEIGHT = 96;
 const MAX_HEIGHT = 288;
 /**
@@ -25,6 +26,11 @@ export const DispatchInput = ({ value, onChange, onSubmit, onEscape, onOpenEdito
     const [caret, setCaret] = useState(0);
     const [suggestionsOpen, setSuggestionsOpen] = useState(false);
     const [highlighted, setHighlighted] = useState(0);
+    const composing = useRef(false);
+    const recovery = usePromptRecovery(DISPATCH_DRAFT_SCOPE, inputRef, (text) => {
+        onChange(text, { restored: true });
+        requestAnimationFrame(() => inputRef.current?.setSelectionRange(text.length, text.length));
+    }, disabled, () => [value]);
     const suggestionState = useMemo(() => computeSuggestions(value, caret, 
     // `@agent` and `@repo` are Claude syntax; the caller hands each harness its own commands
     otherHarness ? { subagents: [], repos: [], commands } : { subagents, repos, commands }), [otherHarness, value, caret, subagents, repos, commands]);
@@ -64,6 +70,8 @@ export const DispatchInput = ({ value, onChange, onSubmit, onEscape, onOpenEdito
         });
     }, [value, suggestionState, onChange, inputRef]);
     const handleKeyDown = (e) => {
+        if (recovery.handleKeyDown(e))
+            return;
         if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
             // Tab only completes while there is something to complete; otherwise it moves focus on
             if (showSuggestions) {
@@ -123,8 +131,18 @@ export const DispatchInput = ({ value, onChange, onSubmit, onEscape, onOpenEdito
     return (_jsxs("div", { className: "relative", children: [showSuggestions && (_jsx("ul", { id: listId, role: "listbox", "aria-label": t.dispatchSuggestions, className: "absolute top-full left-0 right-0 mt-1 max-h-80 overflow-y-auto bg-gray-800 border border-gray-600 rounded-lg shadow-xl z-30", children: suggestions.map((s, index) => (_jsxs("li", { id: `${listId}-${index}`, role: "option", "aria-selected": index === highlighted, onMouseDown: (e) => {
                         e.preventDefault();
                         applySuggestion(s);
-                    }, className: `px-3 py-1.5 text-sm cursor-pointer ${index === highlighted ? 'bg-blue-500/30 text-white' : 'text-gray-100'}`, children: [_jsxs("div", { className: "flex items-center gap-3", children: [_jsx("span", { className: "font-mono text-blue-300", children: s.label }), _jsx("span", { className: "ml-auto text-[10px] text-gray-300", children: s.type })] }), s.description && (_jsx("div", { className: "line-clamp-2 text-xs text-gray-300", children: s.description }))] }, `${s.type}-${s.label}`))) })), _jsx("textarea", { ref: inputRef, value: value, disabled: disabled, onChange: (e) => {
-                    onChange(e.target.value);
+                    }, className: `px-3 py-1.5 text-sm cursor-pointer ${index === highlighted ? 'bg-blue-500/30 text-white' : 'text-gray-100'}`, children: [_jsxs("div", { className: "flex items-center gap-3", children: [_jsx("span", { className: "font-mono text-blue-300", children: s.label }), _jsx("span", { className: "ml-auto text-[10px] text-gray-300", children: s.type })] }), s.description && (_jsx("div", { className: "line-clamp-2 text-xs text-gray-300", children: s.description }))] }, `${s.type}-${s.label}`))) })), _jsx("textarea", { ref: inputRef, value: value, disabled: disabled, onCompositionStart: () => {
+                    composing.current = true;
+                }, onCompositionEnd: (e) => {
+                    composing.current = false;
+                    onChange(e.currentTarget.value);
+                }, onChange: (e) => {
+                    const native = e.nativeEvent;
+                    onChange(e.target.value, {
+                        inputType: native.inputType,
+                        replacesPrompt: recovery.replacedSelection(),
+                        composing: native.isComposing || composing.current,
+                    });
                     setCaret(e.target.selectionStart);
                 }, onSelect: (e) => setCaret(e.target.selectionStart), onKeyDown: handleKeyDown, onBlur: () => setSuggestionsOpen(false), placeholder: isAgent
                     ? variant === 'chat'
@@ -132,7 +150,7 @@ export const DispatchInput = ({ value, onChange, onSubmit, onEscape, onOpenEdito
                             ? t.dispatchChatHarness
                             : t.dispatchChatClaude
                         : t.dispatchAgentPrompt
-                    : t.dispatchTaskPrompt, "aria-label": t.dispatchTaskLabel, "aria-autocomplete": "list", "aria-controls": showSuggestions ? listId : undefined, "aria-activedescendant": showSuggestions ? `${listId}-${highlighted}` : undefined, style: { minHeight: MIN_HEIGHT }, className: "block w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-50 placeholder-gray-400 resize-none outline-none font-mono leading-6 focus:border-blue-400 focus:ring-2 focus:ring-blue-400/40", spellCheck: false }), attachments, _jsxs("div", { className: "flex flex-wrap items-center gap-2 mt-3", children: [harness !== undefined && (_jsxs("div", { className: "flex items-center gap-1.5 text-xs text-gray-200", children: [_jsx("span", { "aria-hidden": true, children: t.dispatchHarness }), _jsx(Choice, { label: t.dispatchHarness, value: harness, onChange: (h) => onHarnessChange?.(h), disabled: disabled, title: t.dispatchHarnessTitle, options: HARNESSES.map((h) => ({
+                    : t.dispatchTaskPrompt, "aria-label": t.dispatchTaskLabel, "aria-autocomplete": "list", "aria-controls": showSuggestions ? listId : undefined, "aria-activedescendant": showSuggestions ? `${listId}-${highlighted}` : undefined, style: { minHeight: MIN_HEIGHT }, className: "block w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-50 placeholder-gray-400 resize-none outline-none font-mono leading-6 focus:border-blue-400 focus:ring-2 focus:ring-blue-400/40", spellCheck: false }), attachments, _jsxs("div", { className: "flex flex-wrap items-center gap-2 mt-3", children: [recovery.control, harness !== undefined && (_jsxs("div", { className: "flex items-center gap-1.5 text-xs text-gray-200", children: [_jsx("span", { "aria-hidden": true, children: t.dispatchHarness }), _jsx(Choice, { label: t.dispatchHarness, value: harness, onChange: (h) => onHarnessChange?.(h), disabled: disabled, title: t.dispatchHarnessTitle, options: HARNESSES.map((h) => ({
                                     value: h.id,
                                     label: `${h.label}${harnessInstalled[h.id] === false ? t.dispatchNotInstalled : ''}`,
                                     disabled: harnessInstalled[h.id] === false,

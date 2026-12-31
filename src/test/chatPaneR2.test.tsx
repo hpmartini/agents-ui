@@ -10,8 +10,10 @@ import { threadTag, type ChatThread, type ChatThreadOverrides } from '../utils/c
 import type { ChatHandlers, ChatThreadList } from '../transport';
 import type { AgentSession } from '../types';
 import { renderWithAgents, testTransport } from './agents';
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { readDraftMedia, writeDraftMedia } from '../utils/localDrafts';
 
-const pty = vi.hoisted(() => ({ screen: '', pressed: [] as string[] }));
+const pty = vi.hoisted(() => ({ screen: '', pressed: [] as string[], sent: [] as string[] }));
 vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../components/AgentsView/AgentTerminal')>()),
   paneScreen: () => pty.screen,
@@ -22,7 +24,7 @@ vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
     pty.pressed.push(keys);
     return true;
   },
-  typeIntoPane: () => true,
+  typeIntoPane: (_id: string, text: string) => (pty.sent.push(text), true),
 }));
 
 const dialogScreen = fs
@@ -110,6 +112,7 @@ function mount(
 ) {
   pty.screen = opts.screen ?? '';
   pty.pressed = [];
+  pty.sent = [];
   const createThread = vi.fn(opts.createThread ?? (async () => T1));
   const fetchThreads = vi.fn(
     opts.fetchThreads ??
@@ -190,7 +193,10 @@ const release = async (g: { finish: () => void }) => {
 };
 const send = () => fireEvent.keyDown(composer(), { key: 'Enter', ctrlKey: true });
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
 
 describe('B1: a question is revealed also on the tab it waits in', () => {
   it('closes the host view for a question of the tab that is open', async () => {
@@ -361,6 +367,92 @@ describe('M2: a send clears only the draft it sent', () => {
     await release(g);
     expect(document.querySelector('[data-quote-chip]')).toBeTruthy();
   });
+});
+
+it('sends a recalled prompt without the live draft attachment or quote', async () => {
+  const upload = vi.fn(async () => ({ path: '/only-once.pdf', kind: 'file' as const }));
+  mount({ events: inMain, uploadAttachment: upload });
+  fireEvent.click(await screen.findByRole('button', { name: /Reply/ }));
+  type('live draft');
+  attach();
+  composer().setSelectionRange(0, 0);
+  fireEvent.keyDown(composer(), { key: 'ArrowUp' });
+  expect(composer().value).toBe('status?');
+  send();
+  await waitFor(() => expect(pty.sent).toEqual(['status?']));
+  expect(upload).not.toHaveBeenCalled();
+  await waitFor(() => expect(composer().value).toBe('live draft'));
+  expect(document.querySelector('[data-quote-chip]')).toBeTruthy();
+  send();
+  await waitFor(() => expect(pty.sent).toHaveLength(2));
+  expect(pty.sent[1]).toContain('Shall I deploy?');
+  expect(pty.sent[1]).toContain('/only-once.pdf');
+  expect(upload).toHaveBeenCalledTimes(1);
+});
+
+it('keeps unsent text when /clear changes the transcript ID of the running pane', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  const view = mount({ events: inMain });
+  type('unsent across clear');
+  view.update({}, { sessionId: 'after-clear' });
+  expect(composer().value).toBe('unsent across clear');
+  send();
+  await waitFor(() => expect(composer().value).toBe(''));
+  view.update({}, { sessionId: 'another-transcript' });
+  expect(composer().value).toBe('');
+});
+
+it('does not resurrect a sent draft if /clear changes the ID during an upload', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  const { g, upload } = gate();
+  const view = mount({ events: inMain, uploadAttachment: upload });
+  await waitFor(() => expect(screen.getByTestId('attachment-input')).toBeEnabled());
+  type('send exactly once');
+  attach();
+  send();
+  await waitFor(() => expect(g.started).toBe(true));
+  view.update({}, { sessionId: 'after-clear-during-upload' });
+  await release(g);
+  await waitFor(() => expect(composer().value).toBe(''));
+  expect(pty.sent).toHaveLength(1);
+});
+
+it('warns and holds a second window when its unchanged draft was already sent', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  const first = mount({ events: inMain });
+  const second = mount({ events: inMain });
+  const one = within(first.container).getByRole('textbox');
+  const two = within(second.container).getByRole('textbox');
+  await waitFor(() => expect(within(second.container).getByTestId('attachment-input')).toBeEnabled());
+  fireEvent.change(one, { target: { value: 'shared message' } });
+  fireEvent.change(two, { target: { value: 'shared message' } });
+  fireEvent.keyDown(one, { key: 'Enter', metaKey: true });
+  await waitFor(() => expect(one).toHaveValue(''));
+  fireEvent.keyDown(two, { key: 'Enter', metaKey: true });
+  await waitFor(() => expect(within(second.container).getByText(/already sent in another window/i)).toBeVisible());
+  expect(pty.sent).toEqual(['shared message']);
+  expect(two).toHaveValue('shared message');
+});
+
+it('leaves stored media untouched when its IndexedDB read fails', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  const scope = `chat:${JSON.stringify(['', PANE.harness, PANE.id, PANE.startedAt])}`;
+  const record = { activeTab: null, text: '', images: [new Blob(['attachment'])], quote: null, drafts: new Map() };
+  await writeDraftMedia(scope, record);
+  const get = IDBObjectStore.prototype.get;
+  const spy = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, key) {
+    if (key === 'agents-ui:draft-media:' + scope) throw new DOMException('Read failed', 'UnknownError');
+    return get.call(this, key);
+  });
+  try {
+    mount({ events: inMain });
+    await screen.findByText('The browser could not save this draft locally.');
+    type('still editable');
+    await waitFor(() => expect(screen.getByTestId('attachment-input')).toBeEnabled());
+  } finally {
+    spy.mockRestore();
+  }
+  expect((await readDraftMedia<typeof record>(scope))?.images).toHaveLength(1);
 });
 
 describe('M4: the New thread menu is sized by the space below it', () => {

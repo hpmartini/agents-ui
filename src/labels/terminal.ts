@@ -189,6 +189,16 @@ export interface TerminalLabels {
   // ChatComposer
   composerDisconnected: string;
   composerPlaceholderEnter: string;
+  restorePrompt: string;
+  noPromptVersions: string;
+  deletePromptVersion: string;
+  clearPromptHistory: string;
+  draftStorageFailed: string;
+  restoreBackupFailed: string;
+  restoreContainsKey: string;
+  promptHistoryEvicted: string;
+  draftAlreadySent: string;
+  draftSendCheckFailed: string;
   composerPlaceholderModEnter: string;
   commands: string;
   filesAndAgents: string;
@@ -625,6 +635,17 @@ export const terminalEn: TerminalLabels = {
   // ChatComposer
   composerDisconnected: 'Terminal not connected',
   composerPlaceholderEnter: 'Message · Enter sends · / commands · @ files',
+  restorePrompt: 'Restore prompt',
+  noPromptVersions: 'No previous prompt versions.',
+  deletePromptVersion: 'Delete version',
+  clearPromptHistory: 'Clear history',
+  draftStorageFailed: 'The browser could not save this draft locally.',
+  restoreBackupFailed: 'The current draft could not be backed up. It is still in the input.',
+  restoreContainsKey: 'The current draft contains a key. It is still in the input.',
+  promptHistoryEvicted: 'Storage was full. Older versions in this history were removed.',
+  draftAlreadySent:
+    'This draft was already sent in another window or is being sent. Send again to confirm.',
+  draftSendCheckFailed: 'Could not check whether this draft was already sent. Try again.',
   composerPlaceholderModEnter: 'Message · Cmd/Ctrl+Enter sends · / commands · @ files',
   commands: 'Commands',
   filesAndAgents: 'Files and agents',
@@ -1072,6 +1093,20 @@ export const terminalDe: TerminalLabels = {
   // ChatComposer
   composerDisconnected: 'Terminal nicht verbunden',
   composerPlaceholderEnter: 'Nachricht · Enter sendet · / Befehle · @ Dateien',
+  restorePrompt: 'Eingabe wiederherstellen',
+  noPromptVersions: 'Keine früheren Eingabestände.',
+  deletePromptVersion: 'Stand löschen',
+  clearPromptHistory: 'Verlauf löschen',
+  draftStorageFailed: 'Der Browser konnte diesen Entwurf nicht lokal speichern.',
+  restoreBackupFailed:
+    'Der aktuelle Entwurf konnte nicht gesichert werden. Er steht weiter im Eingabefeld.',
+  restoreContainsKey:
+    'Der aktuelle Entwurf enthält einen Schlüssel. Er steht weiter im Eingabefeld.',
+  promptHistoryEvicted: 'Der Speicher war voll. Ältere Stände in diesem Verlauf wurden entfernt.',
+  draftAlreadySent:
+    'Dieser Entwurf wurde bereits in einem anderen Fenster gesendet oder wird gerade gesendet. Zum Bestätigen erneut senden.',
+  draftSendCheckFailed:
+    'Es konnte nicht geprüft werden, ob dieser Entwurf schon gesendet wurde. Bitte erneut versuchen.',
   composerPlaceholderModEnter: 'Nachricht · Cmd/Ctrl+Enter sendet · / Befehle · @ Dateien',
   commands: 'Befehle',
   filesAndAgents: 'Dateien und Agents',
