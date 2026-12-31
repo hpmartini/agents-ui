@@ -95,6 +95,7 @@ export function createLineLinkProvider(terminal, find, activate) {
                     range: { start: { x: sx + 1, y: sy + 1 }, end: { x: ex + 1, y: ey + 1 } },
                     text: text.slice(match.start, match.end),
                     activate: (event) => activate(event, match, text),
+                    ...(match.guess && { decorations: { underline: false, pointerCursor: false } }),
                 };
             })
                 .filter((link) => link.range.start.y <= y && link.range.end.y >= y);

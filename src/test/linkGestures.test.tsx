@@ -401,10 +401,42 @@ describe.each(gestures)('%s', (_name, gesture) => {
 
   it('plain words open nothing and keep their click', () => {
     show(<ChatMarkdown text={'Nur ein Satz und/oder zwei.'} />);
-    const event = fire(at('und/oder', 4), gesture);
+    const event = fire(at('Satz', 2), gesture);
     expect(event.defaultPrevented).toBe(false);
     expect(openFile).not.toHaveBeenCalled();
     expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  it('a relative folder opens; words with a slash that are none stay silent', async () => {
+    show(<ChatMarkdown text={'Bilder in docs/bilder, hell und/oder dunkel.'} />);
+    fire(at('docs/bilder', 6), gesture);
+    expect(await openedInSystem('docs/bilder')).toMatchObject({ guess: true });
+    openFile.mockReset();
+    openFile.mockRejectedValueOnce(Object.assign(new Error('File not found'), { status: 404 }));
+    fire(at('und/oder', 4), gesture);
+    await waitFor(() => expect(openFile).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r));
+    expect(host.toast.error).not.toHaveBeenCalled();
+    openFile.mockReset();
+    openFile.mockResolvedValue({ action: 'opened' });
+  });
+
+  it('a click on a later word of a path with spaces means the whole path first', async () => {
+    show(<ChatMarkdown text={'Siehe /tmp/Mein Büro/Plan.md bitte'} />);
+    fire(at('Büro/Plan.md', 2), gesture);
+    await waitFor(() => expect(openFile).toHaveBeenCalledTimes(1));
+    const options = openFile.mock.calls[0][2] as { candidates?: { path: string }[] };
+    // the server takes the first that exists: the whole path stands before `Büro/Plan.md`
+    expect(options.candidates?.map((c) => c.path)).toContain('/tmp/Mein Büro/Plan.md');
+    expect(openFile.mock.calls[0][0]).toBe('Büro/Plan.md');
+  });
+
+  it('a blocked scheme in plain text is refused aloud', () => {
+    show(<ChatMarkdown text={'Freigabe smb://server/share hier'} />);
+    fire(at('smb://server/share', 8), gesture);
+    expect(openExternal).not.toHaveBeenCalled();
+    expect(openFile).not.toHaveBeenCalled();
+    expect(host.toast.error).toHaveBeenCalledWith(expect.stringContaining('smb://server/share'));
   });
 });
 
@@ -440,6 +472,13 @@ describe('what stays as it was', () => {
         expect.objectContaining({ editor: true, line: 3 })
       )
     );
+  });
+
+  it('a tab named like a path keeps its middle click (it closes the tab)', () => {
+    show(<div role="tab">fix /w/shop/a.ts</div>);
+    const event = fire(at('/w/shop/a.ts', 3), { type: 'auxclick', button: 1 });
+    expect(event.defaultPrevented).toBe(false);
+    expect(openFile).not.toHaveBeenCalled();
   });
 
   it('text fields keep Cmd-click and middle click', () => {

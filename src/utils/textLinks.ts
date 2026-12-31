@@ -22,7 +22,8 @@ export type TextLink = { start: number; end: number } & (
     } & PathReading)
 );
 
-const URL_RE = /\b(?:https?:\/\/|vscode:\/\/|file:\/\/|mailto:)[^\s<>"'`]+/gi;
+// any scheme: one that may not open is refused aloud (`openLink`), not passed over in silence
+const URL_RE = /\b(?:[a-z][a-z0-9+.-]*:\/\/|mailto:)[^\s<>"'`]+/gi;
 // a dev server as agents write it, without its scheme
 const LOCAL_RE = /(?<![\w./@-])(?:localhost|127\.0\.0\.1):\d{2,5}(?:\/[^\s<>"'`]*)?/gi;
 const TAIL = /[.,;:!?*]+$/;
@@ -48,6 +49,10 @@ const NAME_RE = new RegExp(
   'giu'
 );
 
+// words joined by slashes without an ending: a folder (`docs/images`), or just `and/or`
+const FOLDER_RE =
+  /(?<=^|[\s'"\x60([<=])[\p{L}\p{N}_.@-]+(?:\/[\p{L}\p{N}_.@+-]*[\p{L}\p{N}_@+-])+\/?(?![\p{L}\p{N}_:])/gu;
+
 const num = (s: string | undefined) => (s === undefined ? undefined : Number(s));
 
 /** Every URL and path of one line of text, in order */
@@ -56,7 +61,7 @@ export function findTextLinks(text: string): TextLink[] {
   const free = (start: number, end: number) => !links.some((l) => start < l.end && end > l.start);
   for (const m of text.matchAll(URL_RE)) {
     const url = trimUrl(m[0]);
-    if (/^[a-z]+:(?:\/\/)?$/i.test(url)) continue;
+    if (/^[a-z][a-z0-9+.-]*:(?:\/\/)?$/i.test(url)) continue;
     links.push({ kind: 'url', url, start: m.index, end: m.index + url.length });
   }
   for (const m of text.matchAll(LOCAL_RE)) {
@@ -70,6 +75,11 @@ export function findTextLinks(text: string): TextLink[] {
     if (!free(m.index, end)) continue;
     const at = { path: m[1], line: num(m[2]), col: num(m[3]) };
     links.push({ kind: 'path', guess: true, start: m.index, end, ...at });
+  }
+  for (const m of text.matchAll(FOLDER_RE)) {
+    const end = m.index + m[0].length;
+    if (free(m.index, end))
+      links.push({ kind: 'path', guess: true, start: m.index, end, path: m[0] });
   }
   return links.sort((a, b) => a.start - b.start);
 }
@@ -116,8 +126,15 @@ export function readTextLink(text: string, index: number): TextLink | null {
     // quoted: the quotes already say where it ends
     if (/["'`]/.test(text[hit.start - 1] ?? '') && text[hit.start - 1] === text[hit.end])
       return hit;
+    // `Büro/Plan.md` may be the end of `/tmp/Mein Büro/Plan.md`: the longer path goes first
+    const earlier = /^(?:~|\.{1,2})?\//.test(hit.path)
+      ? []
+      : [...text.matchAll(STARTS)]
+          .filter((m) => m.index < hit.start)
+          .flatMap((m) => spacedReadings(text, m.index, index));
     const candidates = [
       ...quotedReading(text, index),
+      ...earlier,
       ...spacedReadings(text, hit.start, hit.end),
     ].slice(0, 12);
     return candidates.length ? { ...hit, candidates } : hit;

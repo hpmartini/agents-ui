@@ -219,6 +219,51 @@ describe('a replay after a reconnect', () => {
     ).toBe(true);
     expect(s.fetchChatHistory).toHaveBeenCalledWith('c1', 60);
   });
+
+  it('a page that fails on the way is asked for again: the shown log stays', async () => {
+    const s = setup();
+    await s.open([page(0), ...turns(0, 5), END]);
+    const before = rows();
+    s.fetchChatHistory
+      .mockRejectedValueOnce(new Error('502'))
+      .mockResolvedValueOnce({ events: turns(3, 20), before: 9, more: true });
+    await s.open([page(60), ...turns(20, 30), END]);
+    await waitFor(() => expect(rows()).toHaveLength(60), { timeout: 4000 });
+    expect(rows()[0]).toBe(before[0]);
+  });
+
+  it('a long gap is closed over many pages', async () => {
+    const s = setup();
+    await s.open([page(0), ...turns(0, 5), END]);
+    const before = rows();
+    // turns 160..180 come with the replay, seven pages of 20 lead back to what is shown
+    s.fetchChatHistory.mockImplementation(async (_id: string, at: number) => ({
+      events: turns(at - 20, at),
+      before: at - 20,
+      more: at > 20,
+    }));
+    await s.open([page(160), ...turns(160, 180), END]);
+    await waitFor(() => expect(rows()).toHaveLength(360));
+    expect(rows()[0]).toBe(before[0]);
+  });
+
+  it('an older page that arrives after a change of session stays out of the new log', async () => {
+    const s = setup();
+    let arrive!: (page: unknown) => void;
+    s.fetchChatHistory.mockReturnValueOnce(new Promise((r) => (arrive = r)));
+    await s.open([page(60), ...turns(20, 22), END]);
+    expect(s.fetchChatHistory).toHaveBeenCalledWith('c1', 60);
+    s.rerender({ sessionId: 's2' });
+    await waitFor(() => expect(s.handlers).toHaveLength(2));
+    await s.open([page(0), ...turns(50, 52), END]);
+    await act(async () => arrive({ events: turns(10, 20), before: 0, more: false }));
+    expect(rows().map((r) => r.dataset.chatKey)).toEqual([
+      'uuid-50',
+      'msg_50',
+      'uuid-51',
+      'msg_51',
+    ]);
+  });
 });
 
 describe('mergeReplay', () => {

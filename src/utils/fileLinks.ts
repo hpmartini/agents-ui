@@ -104,6 +104,8 @@ export function logicalLine(
 export interface LineLink {
   start: number;
   end: number;
+  /** May be no link at all: it opens when it is one, but is not underlined as one */
+  guess?: boolean;
 }
 
 /** Link provider for what `find` reads in a line; `activate` gets the click and the match */
@@ -124,6 +126,7 @@ export function createLineLinkProvider<T extends LineLink>(
             range: { start: { x: sx + 1, y: sy + 1 }, end: { x: ex + 1, y: ey + 1 } },
             text: text.slice(match.start, match.end),
             activate: (event: MouseEvent) => activate(event, match, text),
+            ...(match.guess && { decorations: { underline: false, pointerCursor: false } }),
           };
         })
         .filter((link) => link.range.start.y <= y && link.range.end.y >= y);

@@ -25,6 +25,8 @@ export declare function logicalLine(terminal: Terminal, y: number, from?: number
 export interface LineLink {
     start: number;
     end: number;
+    /** May be no link at all: it opens when it is one, but is not underlined as one */
+    guess?: boolean;
 }
 /** Link provider for what `find` reads in a line; `activate` gets the click and the match */
 export declare function createLineLinkProvider<T extends LineLink>(terminal: Terminal, find: (text: string) => T[], activate: (event: MouseEvent, match: T, text: string) => void): ILinkProvider;

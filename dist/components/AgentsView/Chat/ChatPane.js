@@ -126,7 +126,9 @@ const reducer = (state, action) => action.type === 'reset'
 /** A host that does not name the end of its replay: this much silence ends it */
 const REPLAY_QUIET_MS = 250;
 /** More turns than one replay passed while the stream was down: that many pages close the gap */
-const GAP_PAGES = 5;
+const GAP_PAGES = 50;
+/** A page of the gap that fails is asked for again after these waits (ms) */
+const GAP_RETRY_MS = [500, 1500, 4000];
 /** Distance from the top (px) at which the next older page loads */
 const LOAD_OLDER_PX = 400;
 const NO_THREADS = [];
@@ -274,7 +276,16 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
             let next = folded();
             const lost = () => mergeReplay(stateRef.current, next, sameView) === null;
             while (sameSession && lost() && next.older?.more && pages.length < GAP_PAGES) {
-                const page = await chat.fetchChatHistory(chatId, next.older.before).catch(() => null);
+                const { before } = next.older;
+                let page = await chat.fetchChatHistory(chatId, before).catch(() => null);
+                for (const wait of GAP_RETRY_MS) {
+                    if (page || closed || replay !== run)
+                        break;
+                    await new Promise((r) => setTimeout(r, wait));
+                    if (closed || replay !== run)
+                        break;
+                    page = await chat.fetchChatHistory(chatId, before).catch(() => null);
+                }
                 if (closed || replay !== run)
                     return; // the stream dropped again: the next replay decides
                 if (!page)
@@ -338,6 +349,8 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     // Older turns load page by page near the top; the view keeps its place while they go in front
     const [loadingOlder, setLoadingOlder] = useState(false);
     const loadingRef = useRef(false);
+    const chatIdRef = useRef(chatId);
+    chatIdRef.current = chatId;
     const loadOlder = useCallback(() => {
         const older = state.older;
         const el = listRef.current;
@@ -348,6 +361,8 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         // the log keeps the reader's first message in place while the page goes in front
         const load = async (before) => {
             const page = await chat.fetchChatHistory(chatId, before);
+            if (chatIdRef.current !== chatId)
+                return; // another session is shown by now
             const shownNow = stateRef.current;
             dispatch({ type: 'older', page });
             // after a server restart the cursor counts anew: pages already loaded are passed over

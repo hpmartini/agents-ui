@@ -238,6 +238,8 @@ function gestureTarget(el: Element, x: number, y: number): GestureTarget | null 
     const file = anchor.hasAttribute('data-file-link') ? pathOfHref(href) : null;
     return file && { file };
   }
+  // a tab's name is its handle: middle click closes the tab
+  if (el.closest('[role="tab"]')) return null;
   const found = textLinkAt(el, x, y);
   return found && toTarget(found.link, found.range);
 }
