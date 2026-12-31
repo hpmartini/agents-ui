@@ -1,8 +1,9 @@
 import React from 'react';
 import type { AgentSubagent, AgentRepo, AgentSlashCommand, AgentHarness } from '../../types';
+import type { PromptEdit } from '../../utils/promptVersions';
 interface DispatchInputProps {
     value: string;
-    onChange: (value: string) => void;
+    onChange: (value: string, edit?: PromptEdit) => void;
     onSubmit: (options: {
         attach: boolean;
     }) => void;

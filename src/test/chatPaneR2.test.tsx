@@ -11,7 +11,7 @@ import type { ChatHandlers, ChatThreadList } from '../transport';
 import type { AgentSession } from '../types';
 import { renderWithAgents, testTransport } from './agents';
 
-const pty = vi.hoisted(() => ({ screen: '', pressed: [] as string[] }));
+const pty = vi.hoisted(() => ({ screen: '', pressed: [] as string[], sent: [] as string[] }));
 vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../components/AgentsView/AgentTerminal')>()),
   paneScreen: () => pty.screen,
@@ -22,7 +22,7 @@ vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
     pty.pressed.push(keys);
     return true;
   },
-  typeIntoPane: () => true,
+  typeIntoPane: (_id: string, text: string) => (pty.sent.push(text), true),
 }));
 
 const dialogScreen = fs
@@ -110,6 +110,7 @@ function mount(
 ) {
   pty.screen = opts.screen ?? '';
   pty.pressed = [];
+  pty.sent = [];
   const createThread = vi.fn(opts.createThread ?? (async () => T1));
   const fetchThreads = vi.fn(
     opts.fetchThreads ??
@@ -361,6 +362,51 @@ describe('M2: a send clears only the draft it sent', () => {
     await release(g);
     expect(document.querySelector('[data-quote-chip]')).toBeTruthy();
   });
+});
+
+it('sends a recalled prompt without the live draft attachment or quote', async () => {
+  const upload = vi.fn(async () => ({ path: '/only-once.pdf', kind: 'file' as const }));
+  mount({ events: inMain, uploadAttachment: upload });
+  fireEvent.click(await screen.findByRole('button', { name: /Reply/ }));
+  type('live draft');
+  attach();
+  composer().setSelectionRange(0, 0);
+  fireEvent.keyDown(composer(), { key: 'ArrowUp' });
+  expect(composer().value).toBe('status?');
+  send();
+  await waitFor(() => expect(pty.sent).toEqual(['status?']));
+  expect(upload).not.toHaveBeenCalled();
+  await waitFor(() => expect(composer().value).toBe('live draft'));
+  expect(document.querySelector('[data-quote-chip]')).toBeTruthy();
+  send();
+  await waitFor(() => expect(pty.sent).toHaveLength(2));
+  expect(pty.sent[1]).toContain('Shall I deploy?');
+  expect(pty.sent[1]).toContain('/only-once.pdf');
+  expect(upload).toHaveBeenCalledTimes(1);
+});
+
+it('keeps unsent text when /clear changes the transcript ID of the running pane', async () => {
+  const view = mount({ events: inMain });
+  type('unsent across clear');
+  view.update({}, { sessionId: 'after-clear' });
+  expect(composer().value).toBe('unsent across clear');
+  send();
+  await waitFor(() => expect(composer().value).toBe(''));
+  view.update({}, { sessionId: 'another-transcript' });
+  expect(composer().value).toBe('');
+});
+
+it('does not resurrect a sent draft if /clear changes the ID during an upload', async () => {
+  const { g, upload } = gate();
+  const view = mount({ events: inMain, uploadAttachment: upload });
+  type('send exactly once');
+  attach();
+  send();
+  await waitFor(() => expect(g.started).toBe(true));
+  view.update({}, { sessionId: 'after-clear-during-upload' });
+  await release(g);
+  await waitFor(() => expect(composer().value).toBe(''));
+  expect(pty.sent).toHaveLength(1);
 });
 
 describe('M4: the New thread menu is sized by the space below it', () => {

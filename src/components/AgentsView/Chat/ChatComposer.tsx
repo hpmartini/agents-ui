@@ -18,7 +18,13 @@ import { useLabels } from '../../../labels';
 import { keepCaretInView, useAutoGrowTextarea } from '../../../hooks/useAutoGrowTextarea';
 import { ResizeGrip } from '../../ResizeGrip';
 import { MarkdownMirror } from './MarkdownMirror';
-import { rememberPrompt, removesPromptText, usePromptRecovery } from '../../PromptRecovery';
+import { usePromptRecovery } from '../../PromptRecovery';
+import {
+  rememberPrompt,
+  trackPromptEdit,
+  type PromptEdit,
+  type PromptEditTracker,
+} from '../../../utils/promptVersions';
 
 const MAX_HEIGHT = 320;
 // One full line: leading-6 + py-2 + border
@@ -202,14 +208,20 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     disabled
   );
 
-  const change = (text: string) => {
-    if (text === value) return;
-    const destructive = removesPromptText(value, text);
-    if (destructive && recoveryScope) rememberPrompt(recoveryScope, value);
+  const editTracker = useRef<PromptEditTracker>({});
+  const change = (text: string, edit: PromptEdit = {}) => {
+    if (recoveryScope && !trackPromptEdit(editTracker.current, recoveryScope, value, text, edit)) {
+      recovery.setUnavailable(true);
+    }
+    if (text === value && !recall) return;
     if (recall) {
       const edits = browsing.current.edits;
-      if (recoveryScope) {
-        rememberPrompt(recoveryScope, text, destructive ? undefined : edits.get(recall.index));
+      if (
+        recoveryScope &&
+        !edit.composing &&
+        !rememberPrompt(recoveryScope, text, edits.get(recall.index))
+      ) {
+        recovery.setUnavailable(true);
       }
       edits.set(recall.index, text);
       setRecall({ index: recall.index, text });
@@ -435,9 +447,18 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 // emptied again: the agent's suggestion shows once more, as in Claude Code
                 setDropped(e.target.value ? (ghost ?? dropped) : null);
                 setDismissed(null);
-                change(e.target.value);
+                const native = e.nativeEvent as InputEvent;
+                change(e.target.value, {
+                  inputType: native.inputType,
+                  composing:
+                    native.isComposing || editTracker.current.compositionStart !== undefined,
+                });
                 setCaret(e.target.selectionStart);
               }}
+              onCompositionStart={() => {
+                editTracker.current = { compositionStart: value };
+              }}
+              onCompositionEnd={(e) => change(e.currentTarget.value)}
               onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
               onKeyDown={onKeyDown}
               onBlur={() => setDismissed(queryKey)}

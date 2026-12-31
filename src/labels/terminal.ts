@@ -191,6 +191,8 @@ export interface TerminalLabels {
   composerPlaceholderEnter: string;
   restorePrompt: string;
   noPromptVersions: string;
+  deletePromptVersion: string;
+  clearPromptHistory: string;
   draftStorageFailed: string;
   composerPlaceholderModEnter: string;
   commands: string;
@@ -630,6 +632,8 @@ export const terminalEn: TerminalLabels = {
   composerPlaceholderEnter: 'Message · Enter sends · / commands · @ files',
   restorePrompt: 'Restore prompt',
   noPromptVersions: 'No previous prompt versions.',
+  deletePromptVersion: 'Delete version',
+  clearPromptHistory: 'Clear history',
   draftStorageFailed: 'The browser could not save this draft locally.',
   composerPlaceholderModEnter: 'Message · Cmd/Ctrl+Enter sends · / commands · @ files',
   commands: 'Commands',
@@ -1080,6 +1084,8 @@ export const terminalDe: TerminalLabels = {
   composerPlaceholderEnter: 'Nachricht · Enter sendet · / Befehle · @ Dateien',
   restorePrompt: 'Eingabe wiederherstellen',
   noPromptVersions: 'Keine früheren Eingabestände.',
+  deletePromptVersion: 'Stand löschen',
+  clearPromptHistory: 'Verlauf löschen',
   draftStorageFailed: 'Der Browser konnte diesen Entwurf nicht lokal speichern.',
   composerPlaceholderModEnter: 'Nachricht · Cmd/Ctrl+Enter sendet · / Befehle · @ Dateien',
   commands: 'Befehle',

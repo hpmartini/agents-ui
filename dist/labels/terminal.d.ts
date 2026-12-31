@@ -177,6 +177,8 @@ export interface TerminalLabels {
     composerPlaceholderEnter: string;
     restorePrompt: string;
     noPromptVersions: string;
+    deletePromptVersion: string;
+    clearPromptHistory: string;
     draftStorageFailed: string;
     composerPlaceholderModEnter: string;
     commands: string;

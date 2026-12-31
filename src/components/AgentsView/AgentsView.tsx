@@ -111,8 +111,22 @@ import { PullRequestModal } from './PullRequestModal';
 import { PullRequestsDataContext, type PullRequestsPageProps } from './PullRequestsPage';
 import { ServersPanel, type ServerRow } from './ServersPanel';
 import { TaskComposerModal } from '../CommandPalette/TaskComposerModal';
-import { DISPATCH_DRAFT_SCOPE, rememberPrompt, removesPromptText } from '../PromptRecovery';
-import { readLocalDraft, writeLocalDraft } from '../../utils/localDrafts';
+import {
+  DISPATCH_DRAFT_SCOPE,
+  rememberPrompt,
+  trackPromptEdit,
+  type PromptEdit,
+  type PromptEditTracker,
+} from '../../utils/promptVersions';
+import {
+  canStoreDraftFiles,
+  readDraftMedia,
+  readLocalDraft,
+  writeDraftMedia,
+  peekDraftText,
+  readDraftText,
+  saveDraftText,
+} from '../../utils/localDrafts';
 import { isMac } from '../../utils/platform';
 import { CloudSessionBar } from './CloudSessionBar';
 import { PeekPanel } from './PeekPanel';
@@ -387,19 +401,24 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     [listed, contexts]
   );
 
-  const [input, setInputState] = useState('');
-  const currentInput = useRef('');
+  const [input, setInputState] = useState(() =>
+    typeof indexedDB === 'undefined' ? '' : (peekDraftText(DISPATCH_DRAFT_SCOPE) ?? '')
+  );
+  const currentInput = useRef(input);
   const inputEdited = useRef(false);
-  const setInput = useCallback((next: string) => {
+  const inputEdit = useRef<PromptEditTracker>({});
+  const [dispatchStorageFailed, setDispatchStorageFailed] = useState(false);
+  const setInput = useCallback((next: string, edit: PromptEdit | 'sent' = {}) => {
     inputEdited.current = true;
-    if (removesPromptText(currentInput.current, next)) {
-      rememberPrompt(DISPATCH_DRAFT_SCOPE, currentInput.current);
-    }
+    const previous = currentInput.current;
+    if (edit === 'sent') inputEdit.current = {};
+    else if (!trackPromptEdit(inputEdit.current, DISPATCH_DRAFT_SCOPE, previous, next, edit))
+      setDispatchStorageFailed(true);
     currentInput.current = next;
-    try {
-      localStorage.setItem('agents-ui:dispatch-text', next);
-    } catch {
-      // IndexedDB also stores the draft, including attachments.
+    if (typeof indexedDB !== 'undefined' && previous !== next) {
+      void saveDraftText(DISPATCH_DRAFT_SCOPE, next, previous).then((saved) => {
+        if (!saved) setDispatchStorageFailed(true);
+      });
     }
     setInputState(next);
   }, []);
@@ -460,24 +479,40 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const [dispatchDraftReady, setDispatchDraftReady] = useState(
     () => typeof indexedDB === 'undefined'
   );
-  const [dispatchStorageFailed, setDispatchStorageFailed] = useState(false);
   useEffect(() => {
     if (typeof indexedDB === 'undefined') return;
     let active = true;
-    void readLocalDraft<{ text: string; images: File[] }>(DISPATCH_DRAFT_SCOPE)
-      .then((draft) => {
+    void Promise.all([
+      readDraftText(DISPATCH_DRAFT_SCOPE),
+      readDraftMedia<{ text?: string; images: File[] }>(DISPATCH_DRAFT_SCOPE)
+        .then(
+          (media) =>
+            media ?? readLocalDraft<{ text?: string; images: File[] }>(DISPATCH_DRAFT_SCOPE)
+        )
+        .catch(() => {
+          if (active) setDispatchStorageFailed(true);
+          return undefined;
+        }),
+    ])
+      .then(([saved, draft]) => {
         if (!active) return;
-        let savedText = draft?.text ?? '';
+        let savedText = saved ?? draft?.text ?? '';
         try {
-          savedText = localStorage.getItem('agents-ui:dispatch-text') ?? savedText;
+          if (saved === undefined && draft?.text === undefined)
+            savedText = localStorage.getItem('agents-ui:dispatch-text') ?? '';
         } catch {
           // Use the IndexedDB snapshot when localStorage is unavailable.
         }
         if (!inputEdited.current) {
           currentInput.current = savedText;
           setInputState(savedText);
-        } else if (draft?.text && draft.text !== currentInput.current) {
-          rememberPrompt(DISPATCH_DRAFT_SCOPE, draft.text);
+          if (saved === undefined && savedText) {
+            void saveDraftText(DISPATCH_DRAFT_SCOPE, savedText, '').then((ok) => {
+              if (!ok) setDispatchStorageFailed(true);
+            });
+          }
+        } else if (savedText && savedText !== currentInput.current) {
+          if (!rememberPrompt(DISPATCH_DRAFT_SCOPE, savedText)) setDispatchStorageFailed(true);
         }
         if (draft) {
           setComposerImages((images) => [...draft.images, ...images]);
@@ -495,12 +530,14 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   }, []);
   useLayoutEffect(() => {
     if (!dispatchDraftReady || typeof indexedDB === 'undefined') return;
-    const snapshot =
-      input || composerImages.length ? { text: input, images: composerImages } : null;
-    void writeLocalDraft(DISPATCH_DRAFT_SCOPE, snapshot).catch(() =>
+    if (!canStoreDraftFiles(composerImages)) {
+      setDispatchStorageFailed(true);
+      return;
+    }
+    void writeDraftMedia(DISPATCH_DRAFT_SCOPE, { images: composerImages }).catch(() =>
       setDispatchStorageFailed(true)
     );
-  }, [composerImages, dispatchDraftReady, input]);
+  }, [composerImages, dispatchDraftReady]);
   // Model of the next agent or chat (#19 AK-2); '' = the default (settings.dispatch.model)
   const [composerModel, setComposerModel] = useState('');
   // Effort picked in the model × effort matrix, '' = default
@@ -1587,7 +1624,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           await updateSettings((latest) => ({
             orchestrators: [...latest.orchestrators, result.id],
           }));
-        setInput('');
+        setInput('', 'sent');
         setComposerImages([]);
         setComposerOpen(false);
         setHighlightedId(result.id);
@@ -1646,7 +1683,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         case 'model': {
           const model = !args || args === 'default' ? null : args;
           await updateSettings({ dispatch: { ...settings.dispatch, model } });
-          setInput('');
+          setInput('', 'sent');
           setComposerOpen(false);
           showHint(t.dispatchModel(model), 'success');
           return;
@@ -1654,7 +1691,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         case 'effort': {
           const effort = !args || args === 'default' ? null : args;
           await updateSettings({ dispatch: { ...settings.dispatch, effort } });
-          setInput('');
+          setInput('', 'sent');
           setComposerOpen(false);
           showHint(t.dispatchEffort(effort), 'success');
           return;
@@ -1774,7 +1811,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           undefined,
           view
         );
-        setInput('');
+        setInput('', 'sent');
         setComposerImages([]);
         return;
       }
@@ -3696,7 +3733,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
               : null)
         }
         hintTone={hint?.tone ?? (dispatchStorageFailed ? 'error' : undefined)}
-        disabled={dispatching || !dispatchDraftReady}
+        disabled={dispatching}
         subagents={subagents}
         repos={repos}
         commands={

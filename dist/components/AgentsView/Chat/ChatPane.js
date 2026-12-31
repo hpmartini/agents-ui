@@ -4,7 +4,8 @@ import { ArrowLeft, ChevronRight, Cpu, FolderOpen, History, Layers, ListTree, Ma
 import { DEFAULT_AGENT_VIEW_SETTINGS, } from '../../../types';
 import { groupAnswers, initialChatState, initialPrompts, pendingPrompts, prependHistory, agentMessage, reduceChat, } from '../../../utils/chatEvents';
 import { attachableFiles, promptWithAttachments } from '../../../utils/composer';
-import { readLocalDraft, writeLocalDraft } from '../../../utils/localDrafts';
+import { canStoreDraftFiles, peekDraftText, readDraftMedia, readDraftText, readLocalDraft, saveDraftText, writeDraftMedia, } from '../../../utils/localDrafts';
+import { rememberPrompt } from '../../../utils/promptVersions';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
 import { PaneMenu } from '../PaneMenu';
@@ -123,6 +124,14 @@ const reducer = (state, action) => action.type === 'reset'
 const LOAD_OLDER_PX = 400;
 const NO_THREADS = [];
 const NO_ITEMS = [];
+function parsePaneText(raw) {
+    try {
+        return raw ? JSON.parse(raw) : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
 /** Below this pane width the header drops path, model and harness and puts its buttons on a second row, so the name stays readable */
 const NARROW_PANE = 640;
 /** Pane width (px) from which the thread list fits beside the chat */
@@ -152,13 +161,15 @@ export const ChatPane = (props) => {
     const { targets } = useTransport();
     const prefix = [targets?.targetOf(pane.id) ?? '', sessionHarness(pane)];
     const pendingScope = `chat:${JSON.stringify([...prefix, pane.id, pane.startedAt])}`;
-    const draftScope = sessionId ? `chat:${JSON.stringify([...prefix, sessionId])}` : pendingScope;
-    return (_jsx(SessionChatPane, { ...props, draftScope: draftScope, pendingScope: pendingScope }, draftScope));
+    const draftScope = pendingScope;
+    const legacyScope = sessionId ? `chat:${JSON.stringify([...prefix, sessionId])}` : pendingScope;
+    return (_jsx(SessionChatPane, { ...props, draftScope: draftScope, pendingScope: legacyScope }, draftScope));
 };
 const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focused, submitKey, showSteps, onToggleSteps, threadTabs = false, planInChat = false, backgroundInChat = false, onFocus, onClose, onMaximize, onShowTerminal, headerProps, hostActions, contextTokens, handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens, paneView = null, onClosePaneView, rowActions, revealSeq = 0, renderStatus, meta, draftScope, pendingScope, }) => {
     const [state, dispatch] = useReducer(reducer, initialChatState);
     // drafts and open tab of this pane's previous UI view (Terminal view, split change): taken once
     const [kept] = useState(() => paneMemoryOf(pane.id, draftScope));
+    const [bootText] = useState(() => typeof indexedDB === 'undefined' ? undefined : parsePaneText(peekDraftText(draftScope)));
     const [draftReady, setDraftReady] = useState(() => !!kept || typeof indexedDB === 'undefined');
     const [draftStorageFailed, setDraftStorageFailed] = useState(false);
     const { chat, uploads } = useTransport();
@@ -167,7 +178,7 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     const [chatId, setChatId] = useState(null);
     // Bumped when the server forgot the view (restart, orphan timeout): opens it again
     const [generation, setGeneration] = useState(0);
-    const [text, setText] = useState(kept?.text ?? '');
+    const [text, setText] = useState(kept?.text ?? (bootText && bootText.slots[bootText.key]) ?? '');
     const [images, setImages] = useState(kept?.images ?? []);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState(null);
@@ -466,12 +477,16 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         return sendPrompt(quoted ? quoteHeader(quoted.ts, quoted.text) : '', body, files);
     };
     const submit = async (body, recalled) => {
-        if (sending || !connected || !draftReady || (!body.trim() && images.length === 0))
+        if (sending || !connected || (!body.trim() && (recalled || images.length === 0)))
             return false;
         setSending(true);
         // the draft this send takes (text, attachments and quote of one target): the tab may change
         // while uploads or a thread request run
-        const sent = { text: body, images, quote };
+        const sent = {
+            text: body,
+            images: recalled ? [] : images,
+            quote: recalled ? null : quote,
+        };
         const sentKey = latest.current.key;
         promoted.current = null;
         try {
@@ -494,7 +509,7 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         }
     };
     // The open tab: null = the main chat, a thread id, or DRAFT_THREAD (a thread without a task)
-    const [activeTab, setActiveTab] = useState(kept?.activeTab ?? null);
+    const [activeTab, setActiveTab] = useState(kept?.activeTab ?? bootText?.tab ?? null);
     const rowRef = useRef(null);
     const [rowWidth, setRowWidth] = useState(0);
     useEffect(() => {
@@ -537,7 +552,14 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         !!renderStatus?.({ project: firstTask.project, task: firstTask.task }, closeStatus);
     const paneRef = useRef(null);
     // The composer is one, the drafts many: each target keeps its unsent text
-    const drafts = useRef(new Map(kept?.drafts));
+    const drafts = useRef(new Map(kept?.drafts ??
+        (bootText
+            ? Object.entries(bootText.slots)
+                .filter(([key]) => key !== bootText.key)
+                .map(([key, text]) => [key, { text, images: [], quote: null }])
+            : [])));
+    const lastText = useRef(peekDraftText(draftScope));
+    const savedMedia = useRef(undefined);
     const [draftRevision, reviseDrafts] = useReducer((revision) => revision + 1, 0);
     // what is on screen right now: a tab change that waits for a request (open a thread from an
     // answer, send) must save and restore the draft as it is then, not as it was at the click
@@ -556,8 +578,8 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         if (now.key === key) {
             if (now.text === sent.text)
                 setText('');
-            if (now.images === sent.images)
-                setImages([]);
+            if (sent.images.length)
+                setImages(now.images.filter((file) => !sent.images.includes(file)));
             if (now.quote === sent.quote)
                 setQuote(null);
             return;
@@ -567,7 +589,7 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
             return;
         const rest = {
             text: left.text === sent.text ? '' : left.text,
-            images: left.images === sent.images ? [] : left.images,
+            images: left.images.filter((file) => !sent.images.includes(file)),
             quote: left.quote === sent.quote ? null : left.quote,
         };
         if (rest.text || rest.images.length || rest.quote)
@@ -578,8 +600,6 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     };
     const pickTab = (id) => openThreadIn(id);
     const openThreadIn = (id) => {
-        if (!draftReady)
-            return;
         // a tab the user opens uncovers itself below: the question waiting now needs nothing more
         uncoveredFor.current = questionKey;
         const now = latest.current;
@@ -609,17 +629,66 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         if (draftReady)
             return;
         let active = true;
-        void readLocalDraft(draftScope)
-            .then((saved) => {
+        const opening = latest.current;
+        void Promise.all([
+            readDraftText(draftScope),
+            readDraftMedia(draftScope)
+                .then((value) => value ??
+                (draftScope !== pendingScope ? readLocalDraft(pendingScope) : undefined))
+                .catch(() => {
+                if (active)
+                    setDraftStorageFailed(true);
+                return undefined;
+            }),
+        ])
+            .then(([savedText, saved]) => {
             if (!active)
                 return;
-            const restored = saved ?? paneMemoryOf(pane.id, pendingScope);
-            if (restored) {
-                drafts.current = new Map(restored.drafts);
-                setActiveTab(restored.activeTab);
-                setText(restored.text);
-                setImages(restored.images);
-                setQuote(restored.quote);
+            lastText.current = savedText;
+            const journal = parsePaneText(savedText);
+            const target = journal ? journal.tab : saved ? saved.activeTab : opening.activeTab;
+            const key = journal?.key ?? target ?? 'main';
+            const mediaKey = saved?.activeTab ?? 'main';
+            const restored = new Map(saved?.drafts);
+            if (saved && (saved.text || saved.images.length || saved.quote))
+                restored.set(mediaKey, saved);
+            if (journal) {
+                for (const [slot, draft] of restored)
+                    restored.set(slot, { ...draft, text: journal.slots[slot] ?? '' });
+                for (const [slot, text] of Object.entries(journal.slots)) {
+                    if (!restored.has(slot))
+                        restored.set(slot, { text, images: [], quote: null });
+                }
+            }
+            const now = latest.current;
+            const untouched = now.key === opening.key &&
+                now.text === opening.text &&
+                now.images === opening.images &&
+                now.quote === opening.quote &&
+                drafts.current.size ===
+                    (bootText
+                        ? Object.keys(bootText.slots).filter((slot) => slot !== bootText.key).length
+                        : 0);
+            const selected = untouched ? key : now.key;
+            const draft = restored.get(selected);
+            for (const [slot, stored] of restored) {
+                if (slot !== selected && !drafts.current.has(slot))
+                    drafts.current.set(slot, stored);
+            }
+            if (untouched) {
+                setActiveTab(target);
+                setText(draft?.text ?? now.text);
+                setImages(draft?.images ?? now.images);
+                setQuote(draft?.quote ?? now.quote);
+            }
+            else if (draft) {
+                if (draft.text !== now.text && !rememberPrompt(`${draftScope}:${selected}`, draft.text)) {
+                    setDraftStorageFailed(true);
+                }
+                if (opening.images === now.images)
+                    setImages(draft.images);
+                if (opening.quote === now.quote)
+                    setQuote(draft.quote);
             }
             setDraftReady(true);
         })
@@ -632,7 +701,7 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         return () => {
             active = false;
         };
-    }, [draftReady, draftScope, pane.id, pendingScope]);
+    }, [bootText, draftReady, draftScope, pendingScope]);
     useLayoutEffect(() => {
         if (!draftReady)
             return;
@@ -640,8 +709,51 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         keepPaneMemory(pane.id, draftScope, snapshot);
         if (typeof indexedDB === 'undefined')
             return;
-        const hasDraft = text || images.length || quote || snapshot.drafts.size || activeTab;
-        void writeLocalDraft(draftScope, hasDraft ? snapshot : null).catch(() => {
+        const key = latest.current.key;
+        const slots = new Map(snapshot.drafts);
+        slots.set(key, snapshot);
+        const journal = JSON.stringify({
+            tab: activeTab,
+            key,
+            slots: Object.fromEntries(Array.from(slots)
+                .filter(([, draft]) => draft.text)
+                .map(([slot, draft]) => [slot, draft.text])),
+        });
+        const prior = lastText.current;
+        if (journal !== prior) {
+            lastText.current = journal;
+            void saveDraftText(draftScope, journal, prior ?? '', (displaced) => {
+                const previous = parsePaneText(displaced);
+                if (!previous)
+                    return true;
+                return Object.entries(previous.slots).reduce((ok, [slot, body]) => (slots.get(slot)?.text === body || rememberPrompt(`${draftScope}:${slot}`, body)) && ok, true);
+            }).then((saved) => {
+                if (!saved)
+                    setDraftStorageFailed(true);
+            });
+        }
+        const media = new Map();
+        for (const [slot, draft] of slots) {
+            if (draft.images.length || draft.quote)
+                media.set(slot, { images: draft.images, quote: draft.quote, text: '' });
+        }
+        const last = savedMedia.current;
+        if (last &&
+            last.size === media.size &&
+            [...media].every(([slot, draft]) => last.get(slot)?.images === draft.images && last.get(slot)?.quote === draft.quote))
+            return;
+        savedMedia.current = media;
+        if (!canStoreDraftFiles([...media.values()].flatMap((record) => record.images))) {
+            setDraftStorageFailed(true);
+            return;
+        }
+        void writeDraftMedia(draftScope, {
+            activeTab: null,
+            text: '',
+            images: [],
+            quote: null,
+            drafts: media,
+        }).catch(() => {
             setDraftStorageFailed(true);
         });
     }, [draftReady, draftScope, pane.id, activeTab, text, images, quote, draftRevision]);
@@ -1007,7 +1119,7 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                                                     ? threadTitle(openThread.name)
                                                     : activeTab === DRAFT_THREAD
                                                         ? t.newThread
-                                                        : t.tabMain })] })), draftStorageFailed && (_jsx("p", { role: "status", className: "text-xs text-amber-300", children: t.draftStorageFailed })), _jsx(ChatComposer, { chatId: chatId, value: text, onChange: setText, onSubmit: submit, recoveryScope: `${draftScope}:${latest.current.key}`, submitButton: _jsxs("button", { type: "submit", disabled: sending || !connected || !draftReady, className: "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50", "aria-label": t.sendMessage, children: [_jsx(Send, { size: 13, "aria-hidden": true }), _jsx("span", { className: "hidden sm:inline", children: t.send })] }), onStop: stopTurn, busy: busy, disabled: !connected || !draftReady, submitKey: submitKey, history: activeTab ? threadHistory : history, placeholders: composerPlaceholders, commands: state.commands, agents: state.agents, suggestion: suggestion?.text, suggestionCut: suggestion?.truncated, takeSuggestion: () => takePaneSuggestion(pane.id), inputRef: inputRef, pinMax: composerMaxHeight }), uploads && (_jsx(ImageAttachments, { images: images, onChange: setImages, disabled: sending || !connected || !draftReady, files: uploads.attachmentExtensions }))] })] })] }), chatId && (_jsxs("div", { "data-chat-footer": true, 
+                                                        : t.tabMain })] })), draftStorageFailed && (_jsx("p", { role: "status", className: "text-xs text-amber-300", children: t.draftStorageFailed })), _jsx(ChatComposer, { chatId: chatId, value: text, onChange: setText, onSubmit: submit, recoveryScope: `${draftScope}:${latest.current.key}`, submitButton: _jsxs("button", { type: "submit", disabled: sending || !connected || !draftReady, className: "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50", "aria-label": t.sendMessage, children: [_jsx(Send, { size: 13, "aria-hidden": true }), _jsx("span", { className: "hidden sm:inline", children: t.send })] }), onStop: stopTurn, busy: busy, disabled: !connected, submitKey: submitKey, history: activeTab ? threadHistory : history, placeholders: composerPlaceholders, commands: state.commands, agents: state.agents, suggestion: suggestion?.text, suggestionCut: suggestion?.truncated, takeSuggestion: () => takePaneSuggestion(pane.id), inputRef: inputRef, pinMax: composerMaxHeight }), uploads && (_jsx(ImageAttachments, { images: images, onChange: setImages, disabled: sending || !connected || !draftReady, files: uploads.attachmentExtensions }))] })] })] }), chatId && (_jsxs("div", { "data-chat-footer": true, 
                 // under the main chat and the threads panel; empty until the status loads
                 className: "hidden shrink-0 items-end gap-3 border-t border-gray-800 px-2 pb-2 has-[button]:flex has-[[data-chat-status]]:flex", children: [_jsx("div", { className: "flex-1 min-w-0", children: _jsx(ChatStatusLine, { chatId: chatId, turns: turns, visible: active, paused: streamDown, picker: (harness === 'claude' || harness === 'omp') && (_jsx(ModelEffortPicker, { harness: harness, model: "", effort: "", keepLabel: t.keepCurrent, currentModel: state.model, currentEffort: state.effort, placement: "up", disabled: busy || !connected, onPick: switchModel, title: busy
                                     ? t.switchModelBusy

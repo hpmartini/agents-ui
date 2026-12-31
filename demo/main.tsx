@@ -23,7 +23,7 @@ const session = (
   sessionId: `uuid-${id}`,
   kind: 'background',
   cwd,
-  startedAt: now,
+  startedAt: 1760000000000,
   name,
   state:
     displayState === 'completed' ? 'done' : displayState === 'needs-input' ? 'blocked' : 'working',

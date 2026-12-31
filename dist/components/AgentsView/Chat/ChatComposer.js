@@ -7,7 +7,8 @@ import { useLabels } from '../../../labels';
 import { keepCaretInView, useAutoGrowTextarea } from '../../../hooks/useAutoGrowTextarea';
 import { ResizeGrip } from '../../ResizeGrip';
 import { MarkdownMirror } from './MarkdownMirror';
-import { rememberPrompt, removesPromptText, usePromptRecovery } from '../../PromptRecovery';
+import { usePromptRecovery } from '../../PromptRecovery';
+import { rememberPrompt, trackPromptEdit, } from '../../../utils/promptVersions';
 const MAX_HEIGHT = 320;
 // One full line: leading-6 + py-2 + border
 const MIN_HEIGHT = 42;
@@ -119,16 +120,19 @@ export const ChatComposer = ({ chatId, value: draft, onChange, onSubmit, submitB
         pendingCaret.current = text.length;
         onChange(text);
     }, disabled);
-    const change = (text) => {
-        if (text === value)
+    const editTracker = useRef({});
+    const change = (text, edit = {}) => {
+        if (recoveryScope && !trackPromptEdit(editTracker.current, recoveryScope, value, text, edit)) {
+            recovery.setUnavailable(true);
+        }
+        if (text === value && !recall)
             return;
-        const destructive = removesPromptText(value, text);
-        if (destructive && recoveryScope)
-            rememberPrompt(recoveryScope, value);
         if (recall) {
             const edits = browsing.current.edits;
-            if (recoveryScope) {
-                rememberPrompt(recoveryScope, text, destructive ? undefined : edits.get(recall.index));
+            if (recoveryScope &&
+                !edit.composing &&
+                !rememberPrompt(recoveryScope, text, edits.get(recall.index))) {
+                recovery.setUnavailable(true);
             }
             edits.set(recall.index, text);
             setRecall({ index: recall.index, text });
@@ -281,7 +285,13 @@ export const ChatComposer = ({ chatId, value: draft, onChange, onSubmit, submitB
                                             // emptied again: the agent's suggestion shows once more, as in Claude Code
                                             setDropped(e.target.value ? (ghost ?? dropped) : null);
                                             setDismissed(null);
-                                            change(e.target.value);
+                                            const native = e.nativeEvent;
+                                            change(e.target.value, {
+                                                inputType: native.inputType,
+                                                composing: native.isComposing || editTracker.current.compositionStart !== undefined,
+                                            });
                                             setCaret(e.target.selectionStart);
-                                        }, onSelect: (e) => setCaret(e.currentTarget.selectionStart), onKeyDown: onKeyDown, onBlur: () => setDismissed(queryKey), placeholder: placeholder, "aria-label": label ?? t.message, "aria-autocomplete": "list", "aria-controls": open ? listId : undefined, "aria-activedescendant": open ? `${listId}-${highlighted}` : undefined, style: { minHeight: MIN_HEIGHT }, className: "relative block w-full resize-none rounded-md bg-transparent border border-gray-700 px-2.5 py-2 text-sm leading-6 text-transparent caret-gray-100 [font-kerning:none] [font-variant-ligatures:none] placeholder:text-gray-500 selection:bg-blue-500/35 focus:outline-none focus:border-blue-400 disabled:opacity-50" })] })] }), submitButton] })] }));
+                                        }, onCompositionStart: () => {
+                                            editTracker.current = { compositionStart: value };
+                                        }, onCompositionEnd: (e) => change(e.currentTarget.value), onSelect: (e) => setCaret(e.currentTarget.selectionStart), onKeyDown: onKeyDown, onBlur: () => setDismissed(queryKey), placeholder: placeholder, "aria-label": label ?? t.message, "aria-autocomplete": "list", "aria-controls": open ? listId : undefined, "aria-activedescendant": open ? `${listId}-${highlighted}` : undefined, style: { minHeight: MIN_HEIGHT }, className: "relative block w-full resize-none rounded-md bg-transparent border border-gray-700 px-2.5 py-2 text-sm leading-6 text-transparent caret-gray-100 [font-kerning:none] [font-variant-ligatures:none] placeholder:text-gray-500 selection:bg-blue-500/35 focus:outline-none focus:border-blue-400 disabled:opacity-50" })] })] }), submitButton] })] }));
 };

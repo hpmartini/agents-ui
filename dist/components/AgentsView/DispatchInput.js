@@ -1,5 +1,5 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { Send, FolderOpen, PenSquare } from 'lucide-react';
 import { HARNESSES, HARNESS_MODEL_FLAG } from '../../utils/agentSessions';
 import { useLabels } from '../../labels';
@@ -26,6 +26,7 @@ export const DispatchInput = ({ value, onChange, onSubmit, onEscape, onOpenEdito
     const [caret, setCaret] = useState(0);
     const [suggestionsOpen, setSuggestionsOpen] = useState(false);
     const [highlighted, setHighlighted] = useState(0);
+    const composing = useRef(false);
     const recovery = usePromptRecovery(DISPATCH_DRAFT_SCOPE, inputRef, (text) => {
         rememberPrompt(DISPATCH_DRAFT_SCOPE, value);
         onChange(text);
@@ -131,8 +132,17 @@ export const DispatchInput = ({ value, onChange, onSubmit, onEscape, onOpenEdito
     return (_jsxs("div", { className: "relative", children: [showSuggestions && (_jsx("ul", { id: listId, role: "listbox", "aria-label": t.dispatchSuggestions, className: "absolute top-full left-0 right-0 mt-1 max-h-80 overflow-y-auto bg-gray-800 border border-gray-600 rounded-lg shadow-xl z-30", children: suggestions.map((s, index) => (_jsxs("li", { id: `${listId}-${index}`, role: "option", "aria-selected": index === highlighted, onMouseDown: (e) => {
                         e.preventDefault();
                         applySuggestion(s);
-                    }, className: `px-3 py-1.5 text-sm cursor-pointer ${index === highlighted ? 'bg-blue-500/30 text-white' : 'text-gray-100'}`, children: [_jsxs("div", { className: "flex items-center gap-3", children: [_jsx("span", { className: "font-mono text-blue-300", children: s.label }), _jsx("span", { className: "ml-auto text-[10px] text-gray-300", children: s.type })] }), s.description && (_jsx("div", { className: "line-clamp-2 text-xs text-gray-300", children: s.description }))] }, `${s.type}-${s.label}`))) })), _jsx("textarea", { ref: inputRef, value: value, disabled: disabled, onChange: (e) => {
-                    onChange(e.target.value);
+                    }, className: `px-3 py-1.5 text-sm cursor-pointer ${index === highlighted ? 'bg-blue-500/30 text-white' : 'text-gray-100'}`, children: [_jsxs("div", { className: "flex items-center gap-3", children: [_jsx("span", { className: "font-mono text-blue-300", children: s.label }), _jsx("span", { className: "ml-auto text-[10px] text-gray-300", children: s.type })] }), s.description && (_jsx("div", { className: "line-clamp-2 text-xs text-gray-300", children: s.description }))] }, `${s.type}-${s.label}`))) })), _jsx("textarea", { ref: inputRef, value: value, disabled: disabled, onCompositionStart: () => {
+                    composing.current = true;
+                }, onCompositionEnd: (e) => {
+                    composing.current = false;
+                    onChange(e.currentTarget.value);
+                }, onChange: (e) => {
+                    const native = e.nativeEvent;
+                    onChange(e.target.value, {
+                        inputType: native.inputType,
+                        composing: native.isComposing || composing.current,
+                    });
                     setCaret(e.target.selectionStart);
                 }, onSelect: (e) => setCaret(e.target.selectionStart), onKeyDown: handleKeyDown, onBlur: () => setSuggestionsOpen(false), placeholder: isAgent
                     ? variant === 'chat'
