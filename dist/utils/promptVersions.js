@@ -1,6 +1,7 @@
 const KEY = 'agents-ui:prompt-recovery:v2';
 const WEEK = 7 * 86400000;
 const LIMIT = 20;
+const PER_PROMPT = 3; // one prompt never fills the list, however often parts of it are deleted
 export const REDACTED_KEY = '[Schlüssel entfernt]';
 let volatile;
 export const DISPATCH_DRAFT_SCOPE = 'dispatch';
@@ -134,7 +135,7 @@ export function trackPromptEdit(tracker, scope, before, after, edit = {}, onEvic
     if (tracker.scope !== scope || tracker.current !== before) {
         tracker.scope = scope;
         tracker.longest = before;
-        tracker.checkpoint = undefined;
+        tracker.checkpoints = undefined;
     }
     tracker.current = after;
     const longest = (tracker.longest?.length ?? 0) > before.length ? tracker.longest : before;
@@ -142,18 +143,22 @@ export function trackPromptEdit(tracker, scope, before, after, edit = {}, onEvic
     const boundary = !after.trim() ||
         !!replacesPrompt ||
         (before.length > 0 && removed === before.length && !edit.inputType?.startsWith('delete'));
-    const bulkDelete = removed >= 16 && removed * 2 >= before.length && after.length < before.length;
+    // A whole paragraph counts even in a long prompt, where it is far less than half of the text
+    const paragraph = !boundary && removed >= 60 && after.length < before.length;
+    const bulkDelete = paragraph || (removed >= 16 && removed * 2 >= before.length && after.length < before.length);
+    const version = paragraph ? before : longest;
+    const kept = tracker.checkpoints ?? [];
     const saved = !(boundary || bulkDelete) ||
-        longest === tracker.checkpoint ||
-        rememberPrompt(scope, longest, tracker.checkpoint, onEvicted);
+        kept.includes(version) ||
+        rememberPrompt(scope, version, kept.length < PER_PROMPT ? undefined : kept[0], onEvicted);
     if (boundary) {
         tracker.longest = after;
-        tracker.checkpoint = undefined;
+        tracker.checkpoints = undefined;
     }
     else {
         tracker.longest = after.length >= longest.length ? after : longest;
-        if (bulkDelete)
-            tracker.checkpoint = longest;
+        if (bulkDelete && !kept.includes(version))
+            tracker.checkpoints = [...kept, version].slice(-PER_PROMPT);
     }
     return saved;
 }

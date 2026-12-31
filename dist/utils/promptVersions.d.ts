@@ -19,7 +19,7 @@ export interface PromptEditTracker {
     scope?: string;
     current?: string;
     longest?: string;
-    checkpoint?: string;
+    checkpoints?: string[];
 }
 /** Record a prompt at its boundary or at a bulk deletion, irrespective of typing speed. */
 export declare function trackPromptEdit(tracker: PromptEditTracker, scope: string, before: string, after: string, edit?: PromptEdit, onEvicted?: () => void): boolean;

@@ -3,7 +3,12 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { renderWithAgents } from './agents';
 import { ChatComposer } from '../components/AgentsView/Chat/ChatComposer';
-import { rememberPrompt, readPrompts } from '../utils/promptVersions';
+import {
+  rememberPrompt,
+  readPrompts,
+  trackPromptEdit,
+  type PromptEditTracker,
+} from '../utils/promptVersions';
 
 const scope = 'recovery-regression';
 function Composer({ initial = 'a'.repeat(100) }: { initial?: string }) {
@@ -53,6 +58,28 @@ it('keeps an older version through 100 consecutive deletes and IME updates', () 
   const recovery = open();
   expect(recovery.getByRole('button', { name: 'Important older recovery' })).toBeVisible();
   expect(recovery.queryByRole('button', { name: 'k' })).toBeNull();
+});
+
+it('keeps deleted paragraphs of a long prompt without filling the list', () => {
+  const type = (tracker: PromptEditTracker, before: string, after: string, inputType: string) => {
+    trackPromptEdit(tracker, 'long', before, after, { inputType });
+    return after;
+  };
+  rememberPrompt('long', 'older prompt');
+  const tracker: PromptEditTracker = {};
+  const paragraph = 'This paragraph matters and is selected and deleted by mistake. '.repeat(3);
+  const start = 'Some text before it. '.repeat(60);
+  let value = type(tracker, '', start + paragraph, 'insertFromPaste');
+  value = type(tracker, value, start, 'deleteContentBackward');
+  value = type(tracker, value, start + 'A longer replacement. '.repeat(20), 'insertText');
+  value = type(tracker, value, '', 'deleteContentBackward');
+  expect(readPrompts('long')).toContain(start + paragraph);
+  for (let i = 0; i < 30; i++) {
+    value = type(tracker, value, start + `${i} `.repeat(60), 'insertText');
+    value = type(tracker, value, start, 'deleteContentBackward');
+  }
+  expect(readPrompts('long')).toContain('older prompt');
+  expect(readPrompts('long').length).toBeLessThanOrEqual(8);
 });
 
 it('excludes credential-shaped text and expires versions after seven days', () => {
