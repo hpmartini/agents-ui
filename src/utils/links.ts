@@ -220,6 +220,10 @@ function gestureTarget(el: Element, x: number, y: number): GestureTarget | null 
   if (anchor) {
     const href = anchor.getAttribute('href') ?? '';
     if (/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+      // a link that shows the path it names (Cockpit: vscode://file/… behind it) is that path
+      const local = localPathOf(href);
+      if (local && splitPosition(anchor.textContent?.trim() ?? '').path === local.path)
+        return { file: local };
       // a link within the app (its router) keeps the browser's own handling
       const own =
         anchor.target !== '_blank' && /^https?:/i.test(href) && anchor.origin === location.origin;

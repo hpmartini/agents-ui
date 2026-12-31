@@ -377,6 +377,17 @@ describe.each(gestures)('%s', (_name, gesture) => {
     expect(openExternal).toHaveBeenCalledWith(url);
   });
 
+  it('a module’s link that shows the path itself opens it like any path', async () => {
+    // as the Cockpit module renders one
+    show(
+      <a href="vscode://file/w/shop/docs/B%C3%BCro.pdf:9" data-file="/w/shop/docs/Büro.pdf">
+        /w/shop/docs/Büro.pdf:9
+      </a>
+    );
+    fire(at('Büro.pdf', 3), gesture);
+    expect(await openedInSystem('/w/shop/docs/Büro.pdf')).toMatchObject({ line: 9 });
+  });
+
   it('plain words open nothing and keep their click', () => {
     show(<ChatMarkdown text={'Nur ein Satz und/oder zwei.'} />);
     const event = fire(at('und/oder', 4), gesture);
