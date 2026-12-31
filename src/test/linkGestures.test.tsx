@@ -388,6 +388,17 @@ describe.each(gestures)('%s', (_name, gesture) => {
     expect(await openedInSystem('/w/shop/docs/Büro.pdf')).toMatchObject({ line: 9 });
   });
 
+  it('a link whose scheme was removed names itself, it never opens the app’s own page', () => {
+    // markdown empties the href, which resolves to the page itself: file://…/index.html when packaged
+    show(<ChatMarkdown text={'Die [Einstellungen](x-apple.systempreferences:x) hier'} />);
+    const link = at('Einstellungen', 3);
+    expect(link.closest('a')?.getAttribute('href')).toBe('');
+    fire(link, gesture);
+    expect(openFile).not.toHaveBeenCalled();
+    expect(openExternal).not.toHaveBeenCalled();
+    expect(host.toast.error).toHaveBeenCalledWith(expect.stringContaining('Einstellungen'));
+  });
+
   it('plain words open nothing and keep their click', () => {
     show(<ChatMarkdown text={'Nur ein Satz und/oder zwei.'} />);
     const event = fire(at('und/oder', 4), gesture);

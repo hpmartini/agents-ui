@@ -229,7 +229,12 @@ function gestureTarget(el: Element, x: number, y: number): GestureTarget | null 
         anchor.target !== '_blank' && /^https?:/i.test(href) && anchor.origin === location.origin;
       return own ? null : { url: href };
     }
-    if (anchor.target === '_blank') return { url: anchor.href };
+    // relative to the page: a web address, but the app's own file when packaged. An empty one had a
+    // scheme markdown refuses; what it says goes to the reader as the link that opens nowhere
+    if (anchor.target === '_blank')
+      return {
+        url: href && /^https?:/i.test(anchor.href) ? anchor.href : anchor.textContent || href,
+      };
     const file = anchor.hasAttribute('data-file-link') ? pathOfHref(href) : null;
     return file && { file };
   }
