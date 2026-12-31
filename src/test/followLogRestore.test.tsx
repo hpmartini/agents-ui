@@ -4,7 +4,7 @@
 import { useLayoutEffect } from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { useFollowLog } from '../hooks/useFollowLog';
+import { useFollowLog, type LogPlace } from '../hooks/useFollowLog';
 
 const originalRect = Element.prototype.getBoundingClientRect;
 afterEach(() => {
@@ -118,5 +118,36 @@ describe('useFollowLog: size changes right after the mount', () => {
     });
     vi.unstubAllGlobals();
     expect(beforePaint).toEqual([l.list, l.content]);
+  });
+});
+
+describe('useFollowLog: the place after a jump', () => {
+  it('names the reader’s character once the rows it jumped to are drawn', async () => {
+    const l = log(20);
+    for (const row of l.content.children) row.textContent = 'one two three';
+    const saved: (LogPlace | null)[] = [];
+    const listRef = { current: l.list };
+    const contentRef = { current: l.content };
+    const { result } = renderHook(() =>
+      useFollowLog(listRef, contentRef, 'm1', { initial: null, save: (p) => saved.push(p) })
+    );
+    // rows out of view have no text layout (content-visibility) until a frame has drawn them
+    let drawn = false;
+    const doc = document as unknown as { caretRangeFromPoint?: unknown };
+    doc.caretRangeFromPoint = () => {
+      if (!drawn) return null;
+      const range = document.createRange();
+      range.setStart(l.content.children[5].firstChild!, 4);
+      return range;
+    };
+    Range.prototype.getBoundingClientRect = () => new DOMRect(0, 3, 8, 16);
+    l.list.dispatchEvent(new Event('pointerdown'));
+    l.list.scrollTop = 550;
+    act(() => result.current.onScroll());
+    expect(saved.at(-1)).toMatchObject({ key: 'r5', char: 0 });
+    drawn = true;
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(saved.at(-1)).toMatchObject({ key: 'r5', char: 4, dy: 3 });
+    delete doc.caretRangeFromPoint;
   });
 });

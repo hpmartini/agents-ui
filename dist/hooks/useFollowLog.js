@@ -7,6 +7,8 @@ const READER_MS = 1500;
 const WHEEL_MS = 250;
 /** A reconnect's history replays within this; the reader's place waits for it no longer */
 const REPLAY_MS = 5000;
+/** Frames a jumped-to row gets to lay out its text */
+const DRAWN_FRAMES = 10;
 const SCROLL_KEYS = new Set(['PageUp', 'ArrowUp', 'Home', ' ']);
 /**
  * The newest message row of a log's content: its key and text length ('' when none). Held (queued)
@@ -126,6 +128,27 @@ export function useFollowLog(listRef, contentRef, mount, memory) {
         last.current = { top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight };
         tail.current = tailOf(contentRef.current);
     }, [contentRef]);
+    // a jump (page keys, scrollbar) lands on rows whose text is not laid out yet (content-visibility):
+    // the place is then only as exact as the message, until a frame has drawn it
+    const redraw = useRef(0);
+    const recordRef = useRef(undefined);
+    const whenDrawn = useCallback((el) => {
+        cancelAnimationFrame(redraw.current);
+        const from = anchor.current;
+        const look = (frames) => {
+            redraw.current = requestAnimationFrame(() => {
+                // a scroll or a new anchor meanwhile: that one looks for itself
+                if (anchor.current !== from || Math.abs(el.scrollTop - last.current.top) > 1)
+                    return;
+                const { top, bottom } = el.getBoundingClientRect();
+                if (from && textAnchor(from.row, top, bottom))
+                    recordRef.current?.(el);
+                else if (frames > 1)
+                    look(frames - 1);
+            });
+        };
+        look(DRAWN_FRAMES);
+    }, []);
     const record = useCallback((el) => {
         look(el);
         corrected.current = null;
@@ -141,6 +164,8 @@ export function useFollowLog(listRef, contentRef, mount, memory) {
             if (box.bottom > top) {
                 const text = textAnchor(row, top, bottom);
                 anchor.current = { row, offset: box.top - top, text };
+                if (!text)
+                    whenDrawn(el);
                 const key = row.getAttribute('data-chat-key');
                 if (key && save.current)
                     save.current({
@@ -152,7 +177,8 @@ export function useFollowLog(listRef, contentRef, mount, memory) {
                 return;
             }
         }
-    }, [contentRef, look]);
+    }, [contentRef, look, whenDrawn]);
+    recordRef.current = record;
     /** The reader's move since it started took them out of the zone: let go of the end */
     const judge = useCallback((el) => {
         const m = moving.current;
@@ -395,6 +421,7 @@ export function useFollowLog(listRef, contentRef, mount, memory) {
     useEffect(() => () => {
         clearTimeout(wheelEnd.current);
         clearTimeout(replayEnd.current);
+        cancelAnimationFrame(redraw.current);
     }, []);
     // before the first paint: an input that grows right after the mount must not show a gap below the
     // end until a passive effect gets its turn (200 ms on a busy machine)
