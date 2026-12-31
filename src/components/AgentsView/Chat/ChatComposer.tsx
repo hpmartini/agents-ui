@@ -30,9 +30,9 @@ interface ChatComposerProps {
   chatId: string | null;
   value: string;
   onChange: (value: string) => void;
-  onSubmit: (text: string, recalled: boolean) => Promise<boolean>;
-  submitButton: React.ReactNode;
-  recoveryScope: string;
+  onSubmit: (text: string, recalled: boolean) => void | Promise<boolean>;
+  submitButton?: React.ReactNode;
+  recoveryScope?: string;
   onStop: () => void;
   busy: boolean;
   disabled: boolean;
@@ -84,7 +84,14 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 }) => {
   const t = useLabels().terminal;
   const [recall, setRecall] = useState<{ index: number; text: string } | null>(null);
-  const browsing = useRef({ history, edits: new Map<number, string>() });
+  const [recallScope, setRecallScope] = useState(recoveryScope);
+  if (recallScope !== recoveryScope) {
+    setRecallScope(recoveryScope);
+    setRecall(null);
+  }
+  const browsing = useRef({ scope: recoveryScope, history, edits: new Map<number, string>() });
+  const scopeRef = useRef(recoveryScope);
+  scopeRef.current = recoveryScope;
   const value = recall?.text ?? draft;
   // The suggestion the user typed over or took; a new one shows again
   const [dropped, setDropped] = useState<string | null>(null);
@@ -116,7 +123,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       setCaret(pendingCaret.current);
       pendingCaret.current = null;
     }
-  });
+  }, [value, recall, inputRef]);
 
   // an empty field fits its placeholder: a long suggestion wraps over several rows
   const { handleProps } = useAutoGrowTextarea(inputRef, value || placeholder, {
@@ -184,10 +191,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   }, [highlighted]);
 
   const recovery = usePromptRecovery(
-    recoveryScope,
+    recoveryScope ?? '',
     inputRef,
     (text) => {
-      rememberPrompt(recoveryScope, draft);
+      if (recoveryScope) rememberPrompt(recoveryScope, draft);
       setRecall(null);
       pendingCaret.current = text.length;
       onChange(text);
@@ -198,10 +205,12 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const change = (text: string) => {
     if (text === value) return;
     const destructive = removesPromptText(value, text);
-    if (destructive) rememberPrompt(recoveryScope, value);
+    if (destructive && recoveryScope) rememberPrompt(recoveryScope, value);
     if (recall) {
       const edits = browsing.current.edits;
-      rememberPrompt(recoveryScope, text, destructive ? undefined : edits.get(recall.index));
+      if (recoveryScope) {
+        rememberPrompt(recoveryScope, text, destructive ? undefined : edits.get(recall.index));
+      }
       edits.set(recall.index, text);
       setRecall({ index: recall.index, text });
     } else {
@@ -233,7 +242,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     const pos = el.selectionStart;
     const collapsed = pos === el.selectionEnd;
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
-    if (recovery.handleKeyDown(e)) return;
+    if (recoveryScope && recovery.handleKeyDown(e)) return;
 
     if (open && current) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -266,7 +275,13 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         const cut = ghost;
         void takeSuggestion().then((full) => {
           // only while the field still holds the cut text untouched
-          if (!full || valueRef.current !== cut || inputRef.current !== el) return;
+          if (
+            !full ||
+            valueRef.current !== cut ||
+            inputRef.current !== el ||
+            scopeRef.current !== recoveryScope
+          )
+            return;
           pendingCaret.current = full.length;
           onChange(full);
         });
@@ -323,10 +338,11 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       if (
         !recall &&
         direction === 'up' &&
-        (browsing.current.history.length !== history.length ||
+        (browsing.current.scope !== recoveryScope ||
+          browsing.current.history.length !== history.length ||
           browsing.current.history.some((entry, i) => entry !== history[i]))
       ) {
-        browsing.current = { history, edits: new Map() };
+        browsing.current = { scope: recoveryScope, history, edits: new Map() };
       }
       const step = browseHistory(browsing.current.history, recall?.index ?? -1, draft, direction);
       if (!step) return;
@@ -347,7 +363,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         void submit();
       }}
     >
-      {recovery.control}
+      {recoveryScope && recovery.control}
       <div className="flex items-end gap-2">
         <div className="relative flex-1 min-w-0">
           {open && current && (

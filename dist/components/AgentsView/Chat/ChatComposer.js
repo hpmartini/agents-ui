@@ -7,16 +7,27 @@ import { useLabels } from '../../../labels';
 import { keepCaretInView, useAutoGrowTextarea } from '../../../hooks/useAutoGrowTextarea';
 import { ResizeGrip } from '../../ResizeGrip';
 import { MarkdownMirror } from './MarkdownMirror';
+import { rememberPrompt, removesPromptText, usePromptRecovery } from '../../PromptRecovery';
 const MAX_HEIGHT = 320;
 // One full line: leading-6 + py-2 + border
 const MIN_HEIGHT = 42;
 export const CHAT_COMPOSER_HEIGHT_KEY = 'devOrbitChatComposerHeight';
 /** Chat input: grows with its content, TUI-like keys, `/` and `@` picker with details */
-export const ChatComposer = ({ chatId, value, onChange, onSubmit, onStop, busy, disabled, submitKey, history, commands, agents, suggestion, suggestionCut, takeSuggestion, inputRef, label, placeholders, heightKey = CHAT_COMPOSER_HEIGHT_KEY, pinMax, }) => {
+export const ChatComposer = ({ chatId, value: draft, onChange, onSubmit, submitButton, recoveryScope, onStop, busy, disabled, submitKey, history, commands, agents, suggestion, suggestionCut, takeSuggestion, inputRef, label, placeholders, heightKey = CHAT_COMPOSER_HEIGHT_KEY, pinMax, }) => {
     const t = useLabels().terminal;
+    const [recall, setRecall] = useState(null);
+    const [recallScope, setRecallScope] = useState(recoveryScope);
+    if (recallScope !== recoveryScope) {
+        setRecallScope(recoveryScope);
+        setRecall(null);
+    }
+    const browsing = useRef({ scope: recoveryScope, history, edits: new Map() });
+    const scopeRef = useRef(recoveryScope);
+    scopeRef.current = recoveryScope;
+    const value = recall?.text ?? draft;
     // The suggestion the user typed over or took; a new one shows again
     const [dropped, setDropped] = useState(null);
-    const ghost = !disabled && !value && suggestion && suggestion !== dropped ? suggestion : null;
+    const ghost = !disabled && !recall && !value && suggestion && suggestion !== dropped ? suggestion : null;
     const placeholder = ghost
         ? `${ghost}${suggestionCut ? '…' : ''}  ⇥ Tab`
         : disabled
@@ -28,8 +39,6 @@ export const ChatComposer = ({ chatId, value, onChange, onSubmit, onStop, busy, 
     valueRef.current = value;
     const [caret, setCaret] = useState(0);
     const pendingCaret = useRef(null);
-    const historyIndex = useRef(-1);
-    const draft = useRef('');
     const [files, setFiles] = useState([]);
     const [dirs, setDirs] = useState([]);
     const [highlighted, setHighlighted] = useState(0);
@@ -45,7 +54,7 @@ export const ChatComposer = ({ chatId, value, onChange, onSubmit, onStop, busy, 
             setCaret(pendingCaret.current);
             pendingCaret.current = null;
         }
-    }, [value, inputRef]);
+    }, [value, recall, inputRef]);
     // an empty field fits its placeholder: a long suggestion wraps over several rows
     const { handleProps } = useAutoGrowTextarea(inputRef, value || placeholder, {
         min: MIN_HEIGHT,
@@ -103,9 +112,39 @@ export const ChatComposer = ({ chatId, value, onChange, onSubmit, onStop, busy, 
             ?.querySelector(`[data-index="${highlighted}"]`)
             ?.scrollIntoView({ block: 'nearest' });
     }, [highlighted]);
+    const recovery = usePromptRecovery(recoveryScope ?? '', inputRef, (text) => {
+        if (recoveryScope)
+            rememberPrompt(recoveryScope, draft);
+        setRecall(null);
+        pendingCaret.current = text.length;
+        onChange(text);
+    }, disabled);
+    const change = (text) => {
+        if (text === value)
+            return;
+        const destructive = removesPromptText(value, text);
+        if (destructive && recoveryScope)
+            rememberPrompt(recoveryScope, value);
+        if (recall) {
+            const edits = browsing.current.edits;
+            if (recoveryScope) {
+                rememberPrompt(recoveryScope, text, destructive ? undefined : edits.get(recall.index));
+            }
+            edits.set(recall.index, text);
+            setRecall({ index: recall.index, text });
+        }
+        else {
+            onChange(text);
+        }
+    };
     const apply = (edit) => {
         pendingCaret.current = edit.caret;
-        onChange(edit.value);
+        change(edit.value);
+    };
+    const submit = async () => {
+        if (await onSubmit(value, recall !== null)) {
+            setRecall((current) => (current === recall ? null : current));
+        }
     };
     const pick = (s) => {
         if (!query)
@@ -122,6 +161,8 @@ export const ChatComposer = ({ chatId, value, onChange, onSubmit, onStop, busy, 
         const pos = el.selectionStart;
         const collapsed = pos === el.selectionEnd;
         const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+        if (recoveryScope && recovery.handleKeyDown(e))
+            return;
         if (open && current) {
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 e.preventDefault();
@@ -153,7 +194,10 @@ export const ChatComposer = ({ chatId, value, onChange, onSubmit, onStop, busy, 
                 const cut = ghost;
                 void takeSuggestion().then((full) => {
                     // only while the field still holds the cut text untouched
-                    if (!full || valueRef.current !== cut)
+                    if (!full ||
+                        valueRef.current !== cut ||
+                        inputRef.current !== el ||
+                        scopeRef.current !== recoveryScope)
                         return;
                     pendingCaret.current = full.length;
                     onChange(full);
@@ -168,8 +212,7 @@ export const ChatComposer = ({ chatId, value, onChange, onSubmit, onStop, busy, 
         }
         if (isSubmitKey(e.nativeEvent, submitKey)) {
             e.preventDefault();
-            historyIndex.current = -1;
-            onSubmit();
+            void submit();
             return;
         }
         // Any Enter that did not send inserts a newline (Shift+Enter in both submit modes)
@@ -210,27 +253,35 @@ export const ChatComposer = ({ chatId, value, onChange, onSubmit, onStop, busy, 
             const direction = e.key === 'ArrowUp' ? 'up' : 'down';
             if (!historyStep(value, pos, direction))
                 return;
-            if (historyIndex.current === -1)
-                draft.current = value;
-            const step = browseHistory(history, historyIndex.current, draft.current, direction);
+            if (!recall &&
+                direction === 'up' &&
+                (browsing.current.scope !== recoveryScope ||
+                    browsing.current.history.length !== history.length ||
+                    browsing.current.history.some((entry, i) => entry !== history[i]))) {
+                browsing.current = { scope: recoveryScope, history, edits: new Map() };
+            }
+            const step = browseHistory(browsing.current.history, recall?.index ?? -1, draft, direction);
             if (!step)
                 return;
             e.preventDefault();
-            historyIndex.current = step.index;
-            apply({ value: step.text, caret: direction === 'up' ? 0 : step.text.length });
+            const text = browsing.current.edits.get(step.index) ?? step.text;
+            pendingCaret.current = direction === 'up' ? 0 : text.length;
+            setRecall(step.index === -1 ? null : { index: step.index, text });
         }
     };
     const domId = useId();
     const listId = `chat-suggestions-${domId}`;
-    return (_jsxs("div", { className: "relative flex-1 min-w-0", children: [open && current && (_jsxs("div", { className: "absolute bottom-full left-0 right-0 mb-1 flex max-h-72 overflow-hidden rounded-lg border border-gray-700 bg-gray-900 shadow-xl z-30", children: [_jsx("ul", { ref: listRef, id: listId, role: "listbox", "aria-label": query?.trigger === '/' ? t.commands : t.filesAndAgents, className: "w-1/2 min-w-0 overflow-y-auto py-1", children: suggestions.map((s, i) => (_jsxs("li", { id: `${listId}-${i}`, "data-index": i, role: "option", "aria-selected": s === current, onMouseDown: (e) => {
-                                e.preventDefault();
-                                pick(s);
-                            }, onMouseEnter: () => setHighlighted(i), className: `flex items-center gap-2 px-2.5 py-1 text-sm cursor-pointer ${s === current ? 'bg-blue-500/25 text-white' : 'text-gray-200'}`, children: [_jsx("span", { className: "font-mono text-blue-300 truncate min-w-0", children: s.label }), _jsx("span", { className: "ml-auto shrink-0 text-[10px] text-gray-500", children: t.suggestionKind(s.kind) })] }, `${s.kind}:${s.label}`))) }), _jsxs("div", { className: "w-1/2 min-w-0 overflow-y-auto border-l border-gray-800 p-3 text-xs", "aria-live": "polite", children: [_jsx("div", { className: "font-mono text-sm text-blue-200 break-all", children: current.label }), current.hint && (_jsxs("div", { className: "mt-1.5 text-gray-400", children: [_jsx("span", { className: "text-gray-500", children: t.arguments }), _jsx("span", { className: "font-mono text-gray-200 [overflow-wrap:anywhere]", children: current.hint })] })), current.kind !== 'file' && (_jsx("p", { className: "mt-2 text-gray-300 whitespace-pre-wrap leading-relaxed", children: current.description || t.noDescription })), _jsx("p", { className: "mt-3 text-[11px] text-gray-500", children: current.kind === 'dir' ? t.pickerHintDir : t.pickerHint })] })] })), _jsxs("div", { className: `relative rounded-md ${disabled ? 'bg-gray-900/50' : 'bg-gray-900'}`, children: [_jsx(ResizeGrip, { ...handleProps }), _jsx(MarkdownMirror, { value: value, inputRef: inputRef, disabled: disabled }), _jsx("textarea", { id: `chat-input-${domId}`, ref: inputRef, value: value, disabled: disabled, rows: 1, onChange: (e) => {
-                            // emptied again: the agent's suggestion shows once more, as in Claude Code
-                            setDropped(e.target.value ? (ghost ?? dropped) : null);
-                            historyIndex.current = -1;
-                            setDismissed(null);
-                            onChange(e.target.value);
-                            setCaret(e.target.selectionStart);
-                        }, onSelect: (e) => setCaret(e.currentTarget.selectionStart), onKeyDown: onKeyDown, onBlur: () => setDismissed(queryKey), placeholder: placeholder, "aria-label": label ?? t.message, "aria-autocomplete": "list", "aria-controls": open ? listId : undefined, "aria-activedescendant": open ? `${listId}-${highlighted}` : undefined, style: { minHeight: MIN_HEIGHT }, className: "relative block w-full resize-none rounded-md bg-transparent border border-gray-700 px-2.5 py-2 text-sm leading-6 text-transparent caret-gray-100 [font-kerning:none] [font-variant-ligatures:none] placeholder:text-gray-500 selection:bg-blue-500/35 focus:outline-none focus:border-blue-400 disabled:opacity-50" })] })] }));
+    return (_jsxs("form", { onSubmit: (event) => {
+            event.preventDefault();
+            void submit();
+        }, children: [recoveryScope && recovery.control, _jsxs("div", { className: "flex items-end gap-2", children: [_jsxs("div", { className: "relative flex-1 min-w-0", children: [open && current && (_jsxs("div", { className: "absolute bottom-full left-0 right-0 mb-1 flex max-h-72 overflow-hidden rounded-lg border border-gray-700 bg-gray-900 shadow-xl z-30", children: [_jsx("ul", { ref: listRef, id: listId, role: "listbox", "aria-label": query?.trigger === '/' ? t.commands : t.filesAndAgents, className: "w-1/2 min-w-0 overflow-y-auto py-1", children: suggestions.map((s, i) => (_jsxs("li", { id: `${listId}-${i}`, "data-index": i, role: "option", "aria-selected": s === current, onMouseDown: (e) => {
+                                                e.preventDefault();
+                                                pick(s);
+                                            }, onMouseEnter: () => setHighlighted(i), className: `flex items-center gap-2 px-2.5 py-1 text-sm cursor-pointer ${s === current ? 'bg-blue-500/25 text-white' : 'text-gray-200'}`, children: [_jsx("span", { className: "font-mono text-blue-300 truncate min-w-0", children: s.label }), _jsx("span", { className: "ml-auto shrink-0 text-[10px] text-gray-500", children: t.suggestionKind(s.kind) })] }, `${s.kind}:${s.label}`))) }), _jsxs("div", { className: "w-1/2 min-w-0 overflow-y-auto border-l border-gray-800 p-3 text-xs", "aria-live": "polite", children: [_jsx("div", { className: "font-mono text-sm text-blue-200 break-all", children: current.label }), current.hint && (_jsxs("div", { className: "mt-1.5 text-gray-400", children: [_jsx("span", { className: "text-gray-500", children: t.arguments }), _jsx("span", { className: "font-mono text-gray-200 [overflow-wrap:anywhere]", children: current.hint })] })), current.kind !== 'file' && (_jsx("p", { className: "mt-2 text-gray-300 whitespace-pre-wrap leading-relaxed", children: current.description || t.noDescription })), _jsx("p", { className: "mt-3 text-[11px] text-gray-500", children: current.kind === 'dir' ? t.pickerHintDir : t.pickerHint })] })] })), _jsxs("div", { className: `relative rounded-md ${disabled ? 'bg-gray-900/50' : 'bg-gray-900'}`, children: [_jsx(ResizeGrip, { ...handleProps }), _jsx(MarkdownMirror, { value: value, inputRef: inputRef, disabled: disabled }), _jsx("textarea", { id: `chat-input-${domId}`, ref: inputRef, value: value, disabled: disabled, rows: 1, onChange: (e) => {
+                                            // emptied again: the agent's suggestion shows once more, as in Claude Code
+                                            setDropped(e.target.value ? (ghost ?? dropped) : null);
+                                            setDismissed(null);
+                                            change(e.target.value);
+                                            setCaret(e.target.selectionStart);
+                                        }, onSelect: (e) => setCaret(e.currentTarget.selectionStart), onKeyDown: onKeyDown, onBlur: () => setDismissed(queryKey), placeholder: placeholder, "aria-label": label ?? t.message, "aria-autocomplete": "list", "aria-controls": open ? listId : undefined, "aria-activedescendant": open ? `${listId}-${highlighted}` : undefined, style: { minHeight: MIN_HEIGHT }, className: "relative block w-full resize-none rounded-md bg-transparent border border-gray-700 px-2.5 py-2 text-sm leading-6 text-transparent caret-gray-100 [font-kerning:none] [font-variant-ligatures:none] placeholder:text-gray-500 selection:bg-blue-500/35 focus:outline-none focus:border-blue-400 disabled:opacity-50" })] })] }), submitButton] })] }));
 };

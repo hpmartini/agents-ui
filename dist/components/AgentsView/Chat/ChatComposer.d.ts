@@ -6,7 +6,9 @@ interface ChatComposerProps {
     chatId: string | null;
     value: string;
     onChange: (value: string) => void;
-    onSubmit: () => void;
+    onSubmit: (text: string, recalled: boolean) => void | Promise<boolean>;
+    submitButton?: React.ReactNode;
+    recoveryScope?: string;
     onStop: () => void;
     busy: boolean;
     disabled: boolean;

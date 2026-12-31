@@ -25,6 +25,8 @@ import { PullRequestModal } from './PullRequestModal';
 import { PullRequestsDataContext } from './PullRequestsPage';
 import { ServersPanel } from './ServersPanel';
 import { TaskComposerModal } from '../CommandPalette/TaskComposerModal';
+import { DISPATCH_DRAFT_SCOPE, rememberPrompt, removesPromptText } from '../PromptRecovery';
+import { readLocalDraft, writeLocalDraft } from '../../utils/localDrafts';
 import { isMac } from '../../utils/platform';
 import { CloudSessionBar } from './CloudSessionBar';
 import { PeekPanel } from './PeekPanel';
@@ -141,7 +143,8 @@ async function briefSession(messaging, session, text) {
  */
 export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenView = noop, children, railOutlet = false, tabsOutlet, selectedId, onSelectedIdChange, prefill: prefillProp, onPrefillConsumed, canStop, confirmStop = false, className = '', }) => {
     const host = useHost();
-    const t = useLabels().shell;
+    const labels = useLabels();
+    const t = labels.shell;
     const { toast, openCode, openBoard, openMode, openPulls, openProjectSettings, fetchRepoPath, renderIssueModal, renderIssueCreate, onQuickPrompt, onQuickChat, onAttention, } = host;
     const transport = useTransport();
     const { agents: agentsApi, manage, messaging, orchestrator, discovery, cloud, uploads, history, } = transport;
@@ -158,7 +161,23 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     const contexts = useAgentContexts(true, listed);
     // Every harness gets the PRs of its branch, not only Claude jobs that report links
     const sessions = useMemo(() => sessionsWithBranchPullRequests(listed, contexts), [listed, contexts]);
-    const [input, setInput] = useState('');
+    const [input, setInputState] = useState('');
+    const currentInput = useRef('');
+    const inputEdited = useRef(false);
+    const setInput = useCallback((next) => {
+        inputEdited.current = true;
+        if (removesPromptText(currentInput.current, next)) {
+            rememberPrompt(DISPATCH_DRAFT_SCOPE, currentInput.current);
+        }
+        currentInput.current = next;
+        try {
+            localStorage.setItem('agents-ui:dispatch-text', next);
+        }
+        catch {
+            // IndexedDB also stores the draft, including attachments.
+        }
+        setInputState(next);
+    }, []);
     const [hint, setHint] = useState(null);
     const [selectedKey, setSelectedKey] = useState(null);
     const [peekId, setPeekId] = useState(null);
@@ -197,6 +216,51 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             .catch(() => { });
     }, [discovery]);
     const [composerImages, setComposerImages] = useState([]);
+    const [dispatchDraftReady, setDispatchDraftReady] = useState(() => typeof indexedDB === 'undefined');
+    const [dispatchStorageFailed, setDispatchStorageFailed] = useState(false);
+    useEffect(() => {
+        if (typeof indexedDB === 'undefined')
+            return;
+        let active = true;
+        void readLocalDraft(DISPATCH_DRAFT_SCOPE)
+            .then((draft) => {
+            if (!active)
+                return;
+            let savedText = draft?.text ?? '';
+            try {
+                savedText = localStorage.getItem('agents-ui:dispatch-text') ?? savedText;
+            }
+            catch {
+                // Use the IndexedDB snapshot when localStorage is unavailable.
+            }
+            if (!inputEdited.current) {
+                currentInput.current = savedText;
+                setInputState(savedText);
+            }
+            else if (draft?.text && draft.text !== currentInput.current) {
+                rememberPrompt(DISPATCH_DRAFT_SCOPE, draft.text);
+            }
+            if (draft) {
+                setComposerImages((images) => [...draft.images, ...images]);
+            }
+            setDispatchDraftReady(true);
+        })
+            .catch(() => {
+            if (!active)
+                return;
+            setDispatchStorageFailed(true);
+            setDispatchDraftReady(true);
+        });
+        return () => {
+            active = false;
+        };
+    }, []);
+    useLayoutEffect(() => {
+        if (!dispatchDraftReady || typeof indexedDB === 'undefined')
+            return;
+        const snapshot = input || composerImages.length ? { text: input, images: composerImages } : null;
+        void writeLocalDraft(DISPATCH_DRAFT_SCOPE, snapshot).catch(() => setDispatchStorageFailed(true));
+    }, [composerImages, dispatchDraftReady, input]);
     // Model of the next agent or chat (#19 AK-2); '' = the default (settings.dispatch.model)
     const [composerModel, setComposerModel] = useState('');
     // Effort picked in the model × effort matrix, '' = default
@@ -509,7 +573,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             setInput(text);
             openComposer('chat', chatsDir);
         })
-        : undefined, [canSpawn, onQuickPrompt, onOpenView, openComposer, chatsDir]);
+        : undefined, [canSpawn, onQuickPrompt, onOpenView, openComposer, chatsDir, setInput]);
     // What the composer shows is what every start path uses
     const composerCwd = composerStartCwd(composerMode, {
         picked: pickedCwd,
@@ -819,7 +883,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         if (harness)
             setComposerHarness(harness);
         onPrefillConsumed?.();
-    }, [prefill, onPrefillConsumed, openComposer, pickDispatchCwd, chatsDir, discovered]);
+    }, [prefill, onPrefillConsumed, openComposer, pickDispatchCwd, chatsDir, discovered, setInput]);
     const openCloud = useCallback(async (target) => {
         if (!cloud)
             return;
@@ -1140,6 +1204,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         openInteractiveClaude,
         t,
         canSpawn,
+        setInput,
     ]);
     const handleCommand = useCallback(async (command, args, raw, attachAfter) => {
         switch (command) {
@@ -1182,7 +1247,17 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                 // Skills / custom commands are sent as the prompt
                 await doDispatch({ prompt: raw.trim() }, attachAfter);
         }
-    }, [doDispatch, updateSettings, settings.dispatch, showHint, guardCopy, sessions, history, t]);
+    }, [
+        doDispatch,
+        updateSettings,
+        settings.dispatch,
+        showHint,
+        guardCopy,
+        sessions,
+        history,
+        t,
+        setInput,
+    ]);
     /** Stores the composer attachments on the server; null when an upload failed (hint shown) */
     const uploadComposerImages = useCallback(async () => {
         if (composerImages.length === 0 || !uploads)
@@ -1370,6 +1445,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         composerImages.length,
         uploadComposerImages,
         input,
+        setInput,
         subagents,
         repos,
         sessions,
@@ -1759,6 +1835,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         return () => document.removeEventListener('keydown', handler, { capture: true });
     }, [
         openComposer,
+        setInput,
         active,
         showSettings,
         showHelp,
@@ -2517,7 +2594,12 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                     // model names differ per CLI: a new harness starts from its default
                     setComposerModel('');
                     setComposerEffort('');
-                }, harnessInstalled: harnessInstalled, model: composerModel, onModelChange: setComposerModel, effort: composerEffort, onEffortChange: setComposerEffort, orchestrator: composerOrchestrator, onOrchestratorChange: setComposerOrchestrator, defaultModel: composerHarness === 'claude' ? settings.dispatch.model || null : null, images: composerImages, onImagesChange: setComposerImages, hint: hint?.text || (dispatching ? t.dispatching : null), hintTone: hint?.tone, disabled: dispatching, subagents: subagents, repos: repos, commands: composerHarness === 'omp' ? ompCommands : composerHarness === 'claude' ? commands : [], inputRef: inputRef }), pendingCopy && (_jsx(CopyWarningDialog, { holder: pendingCopy.holder, handover: pendingCopy.handover, onClose: () => setPendingCopy(null), onConfirm: () => {
+                }, harnessInstalled: harnessInstalled, model: composerModel, onModelChange: setComposerModel, effort: composerEffort, onEffortChange: setComposerEffort, orchestrator: composerOrchestrator, onOrchestratorChange: setComposerOrchestrator, defaultModel: composerHarness === 'claude' ? settings.dispatch.model || null : null, images: composerImages, onImagesChange: setComposerImages, hint: hint?.text ||
+                    (dispatching
+                        ? t.dispatching
+                        : dispatchStorageFailed
+                            ? labels.terminal.draftStorageFailed
+                            : null), hintTone: hint?.tone ?? (dispatchStorageFailed ? 'error' : undefined), disabled: dispatching || !dispatchDraftReady, subagents: subagents, repos: repos, commands: composerHarness === 'omp' ? ompCommands : composerHarness === 'claude' ? commands : [], inputRef: inputRef }), pendingCopy && (_jsx(CopyWarningDialog, { holder: pendingCopy.holder, handover: pendingCopy.handover, onClose: () => setPendingCopy(null), onConfirm: () => {
                     setPendingCopy(null);
                     pendingCopy.run();
                 } })), confirmingStop && (_jsx(ConfirmDialog, { title: t.stopAgentTitle, body: t.stopAgentBody(confirmingStop.session.name), confirm: t.stop, onCancel: () => setConfirmingStop(null), onConfirm: () => {

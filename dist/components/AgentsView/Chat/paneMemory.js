@@ -13,8 +13,9 @@ export function keepPanePlace(paneId, log, place) {
         places.delete(placeKey(paneId, log));
 }
 /** The memory a pane left behind (read while its next UI view mounts) */
-export function paneMemoryOf(paneId) {
-    return memory.get(paneId) ?? null;
+export function paneMemoryOf(paneId, scope) {
+    const kept = memory.get(paneId);
+    return kept?.scope === scope ? kept.draft : null;
 }
 /** Closed panes: only the panes still open keep their memory */
 export function prunePaneMemory(open) {
@@ -25,12 +26,8 @@ export function prunePaneMemory(open) {
         if (!open.includes(key.split('\n')[0]))
             places.delete(key);
 }
-export function keepPaneMemory(paneId, kept) {
-    const empty = !kept.text && !kept.images.length && !kept.quote && !kept.activeTab && !kept.drafts.size;
-    if (empty)
-        memory.delete(paneId);
-    else
-        memory.set(paneId, kept);
+export function keepPaneMemory(paneId, scope, draft) {
+    memory.set(paneId, { scope, draft });
 }
 /** Tests: panes of one id in several tests are not one pane */
 export function forgetAllPaneMemory() {

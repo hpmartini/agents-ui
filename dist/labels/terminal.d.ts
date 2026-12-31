@@ -175,6 +175,9 @@ export interface TerminalLabels {
     copyPath: string;
     composerDisconnected: string;
     composerPlaceholderEnter: string;
+    restorePrompt: string;
+    noPromptVersions: string;
+    draftStorageFailed: string;
     composerPlaceholderModEnter: string;
     commands: string;
     filesAndAgents: string;

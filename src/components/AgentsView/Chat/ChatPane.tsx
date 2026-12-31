@@ -1930,7 +1930,6 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
               </p>
             )}
             <ChatComposer
-              key={latest.current.key}
               chatId={chatId}
               value={text}
               onChange={setText}

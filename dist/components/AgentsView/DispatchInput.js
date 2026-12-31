@@ -8,6 +8,7 @@ import { submitIntent } from '../../utils/composer';
 import { useAutoGrowTextarea } from '../../hooks/useAutoGrowTextarea';
 import { Choice } from '../Choice';
 import { ModelEffortPicker } from './ModelEffortPicker';
+import { DISPATCH_DRAFT_SCOPE, rememberPrompt, usePromptRecovery } from '../PromptRecovery';
 const MIN_HEIGHT = 96;
 const MAX_HEIGHT = 288;
 /**
@@ -25,6 +26,11 @@ export const DispatchInput = ({ value, onChange, onSubmit, onEscape, onOpenEdito
     const [caret, setCaret] = useState(0);
     const [suggestionsOpen, setSuggestionsOpen] = useState(false);
     const [highlighted, setHighlighted] = useState(0);
+    const recovery = usePromptRecovery(DISPATCH_DRAFT_SCOPE, inputRef, (text) => {
+        rememberPrompt(DISPATCH_DRAFT_SCOPE, value);
+        onChange(text);
+        requestAnimationFrame(() => inputRef.current?.setSelectionRange(text.length, text.length));
+    }, disabled);
     const suggestionState = useMemo(() => computeSuggestions(value, caret, 
     // `@agent` and `@repo` are Claude syntax; the caller hands each harness its own commands
     otherHarness ? { subagents: [], repos: [], commands } : { subagents, repos, commands }), [otherHarness, value, caret, subagents, repos, commands]);
@@ -64,6 +70,8 @@ export const DispatchInput = ({ value, onChange, onSubmit, onEscape, onOpenEdito
         });
     }, [value, suggestionState, onChange, inputRef]);
     const handleKeyDown = (e) => {
+        if (recovery.handleKeyDown(e))
+            return;
         if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
             // Tab only completes while there is something to complete; otherwise it moves focus on
             if (showSuggestions) {
@@ -132,7 +140,7 @@ export const DispatchInput = ({ value, onChange, onSubmit, onEscape, onOpenEdito
                             ? t.dispatchChatHarness
                             : t.dispatchChatClaude
                         : t.dispatchAgentPrompt
-                    : t.dispatchTaskPrompt, "aria-label": t.dispatchTaskLabel, "aria-autocomplete": "list", "aria-controls": showSuggestions ? listId : undefined, "aria-activedescendant": showSuggestions ? `${listId}-${highlighted}` : undefined, style: { minHeight: MIN_HEIGHT }, className: "block w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-50 placeholder-gray-400 resize-none outline-none font-mono leading-6 focus:border-blue-400 focus:ring-2 focus:ring-blue-400/40", spellCheck: false }), attachments, _jsxs("div", { className: "flex flex-wrap items-center gap-2 mt-3", children: [harness !== undefined && (_jsxs("div", { className: "flex items-center gap-1.5 text-xs text-gray-200", children: [_jsx("span", { "aria-hidden": true, children: t.dispatchHarness }), _jsx(Choice, { label: t.dispatchHarness, value: harness, onChange: (h) => onHarnessChange?.(h), disabled: disabled, title: t.dispatchHarnessTitle, options: HARNESSES.map((h) => ({
+                    : t.dispatchTaskPrompt, "aria-label": t.dispatchTaskLabel, "aria-autocomplete": "list", "aria-controls": showSuggestions ? listId : undefined, "aria-activedescendant": showSuggestions ? `${listId}-${highlighted}` : undefined, style: { minHeight: MIN_HEIGHT }, className: "block w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-50 placeholder-gray-400 resize-none outline-none font-mono leading-6 focus:border-blue-400 focus:ring-2 focus:ring-blue-400/40", spellCheck: false }), attachments, _jsxs("div", { className: "flex flex-wrap items-center gap-2 mt-3", children: [recovery.control, harness !== undefined && (_jsxs("div", { className: "flex items-center gap-1.5 text-xs text-gray-200", children: [_jsx("span", { "aria-hidden": true, children: t.dispatchHarness }), _jsx(Choice, { label: t.dispatchHarness, value: harness, onChange: (h) => onHarnessChange?.(h), disabled: disabled, title: t.dispatchHarnessTitle, options: HARNESSES.map((h) => ({
                                     value: h.id,
                                     label: `${h.label}${harnessInstalled[h.id] === false ? t.dispatchNotInstalled : ''}`,
                                     disabled: harnessInstalled[h.id] === false,

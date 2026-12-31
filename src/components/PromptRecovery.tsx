@@ -53,7 +53,9 @@ export function usePromptRecovery(
   disabled?: boolean
 ) {
   const t = useLabels().terminal;
-  const [open, setOpen] = useState(false);
+  const [openScope, setOpenScope] = useState<string | null>(null);
+  const open = openScope === scope;
+  const setOpen = (next: boolean) => setOpenScope(next ? scope : null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
 

@@ -396,6 +396,11 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       rememberPrompt(DISPATCH_DRAFT_SCOPE, currentInput.current);
     }
     currentInput.current = next;
+    try {
+      localStorage.setItem('agents-ui:dispatch-text', next);
+    } catch {
+      // IndexedDB also stores the draft, including attachments.
+    }
     setInputState(next);
   }, []);
   const [hint, setHint] = useState<{ text: string; tone: 'info' | 'error' | 'success' } | null>(
@@ -462,13 +467,19 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     void readLocalDraft<{ text: string; images: File[] }>(DISPATCH_DRAFT_SCOPE)
       .then((draft) => {
         if (!active) return;
+        let savedText = draft?.text ?? '';
+        try {
+          savedText = localStorage.getItem('agents-ui:dispatch-text') ?? savedText;
+        } catch {
+          // Use the IndexedDB snapshot when localStorage is unavailable.
+        }
+        if (!inputEdited.current) {
+          currentInput.current = savedText;
+          setInputState(savedText);
+        } else if (draft?.text && draft.text !== currentInput.current) {
+          rememberPrompt(DISPATCH_DRAFT_SCOPE, draft.text);
+        }
         if (draft) {
-          if (!inputEdited.current) {
-            currentInput.current = draft.text;
-            setInputState(draft.text);
-          } else if (draft.text !== currentInput.current) {
-            rememberPrompt(DISPATCH_DRAFT_SCOPE, draft.text);
-          }
           setComposerImages((images) => [...draft.images, ...images]);
         }
         setDispatchDraftReady(true);
@@ -873,7 +884,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             openComposer('chat', chatsDir);
           })
         : undefined,
-    [canSpawn, onQuickPrompt, onOpenView, openComposer, chatsDir]
+    [canSpawn, onQuickPrompt, onOpenView, openComposer, chatsDir, setInput]
   );
   // What the composer shows is what every start path uses
   const composerCwd = composerStartCwd(composerMode, {
@@ -1206,7 +1217,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     const harness = HARNESSES.find((h) => h.id === prefill.harness)?.id;
     if (harness) setComposerHarness(harness);
     onPrefillConsumed?.();
-  }, [prefill, onPrefillConsumed, openComposer, pickDispatchCwd, chatsDir, discovered]);
+  }, [prefill, onPrefillConsumed, openComposer, pickDispatchCwd, chatsDir, discovered, setInput]);
 
   const openCloud = useCallback(
     async (target?: string) => {
@@ -1614,6 +1625,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       openInteractiveClaude,
       t,
       canSpawn,
+      setInput,
     ]
   );
 
@@ -1657,7 +1669,17 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           await doDispatch({ prompt: raw.trim() }, attachAfter);
       }
     },
-    [doDispatch, updateSettings, settings.dispatch, showHint, guardCopy, sessions, history, t]
+    [
+      doDispatch,
+      updateSettings,
+      settings.dispatch,
+      showHint,
+      guardCopy,
+      sessions,
+      history,
+      t,
+      setInput,
+    ]
   );
 
   /** Stores the composer attachments on the server; null when an upload failed (hint shown) */
@@ -1867,6 +1889,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       composerImages.length,
       uploadComposerImages,
       input,
+      setInput,
       subagents,
       repos,
       sessions,
@@ -2292,6 +2315,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     return () => document.removeEventListener('keydown', handler, { capture: true });
   }, [
     openComposer,
+    setInput,
     active,
     showSettings,
     showHelp,

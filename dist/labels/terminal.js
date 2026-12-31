@@ -180,6 +180,9 @@ export const terminalEn = {
     // ChatComposer
     composerDisconnected: 'Terminal not connected',
     composerPlaceholderEnter: 'Message · Enter sends · / commands · @ files',
+    restorePrompt: 'Restore prompt',
+    noPromptVersions: 'No previous prompt versions.',
+    draftStorageFailed: 'The browser could not save this draft locally.',
     composerPlaceholderModEnter: 'Message · Cmd/Ctrl+Enter sends · / commands · @ files',
     commands: 'Commands',
     filesAndAgents: 'Files and agents',
@@ -573,6 +576,9 @@ export const terminalDe = {
     // ChatComposer
     composerDisconnected: 'Terminal nicht verbunden',
     composerPlaceholderEnter: 'Nachricht · Enter sendet · / Befehle · @ Dateien',
+    restorePrompt: 'Eingabe wiederherstellen',
+    noPromptVersions: 'Keine früheren Eingabestände.',
+    draftStorageFailed: 'Der Browser konnte diesen Entwurf nicht lokal speichern.',
     composerPlaceholderModEnter: 'Nachricht · Cmd/Ctrl+Enter sendet · / Befehle · @ Dateien',
     commands: 'Befehle',
     filesAndAgents: 'Dateien und Agents',
