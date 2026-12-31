@@ -8,9 +8,9 @@ Messungen, GIFs und die Probe in der gepackten App liegen im [Orkumo-PR 429](htt
 | AC-1 | `NODE_ENV=test npx vitest run src/test/linkGestures.test.tsx src/test/links.test.ts` | erfüllt: Fundorte Chat, Codeblock, Werkzeugausgabe, Terminal, Dateiliste, Cockpit. Auf altem Code 33 rot |
 | AC-2 | dieselben Tests | erfüllt: gesperrte Schemata und fehlende Dateien öffnen nichts und melden sich |
 | AC-3 | Orkumo `NACHWEISE.md`, „Auslöser“ | erfüllt |
-| AC-4 | `NODE_ENV=test npx vitest run src/test/chatReplay.test.tsx`, Orkumo `scripts/review/ansicht.sh` | erfüllt: nachher 31 von 31 |
+| AC-4 | `NODE_ENV=test npx vitest run src/test/chatReplay.test.tsx`, Orkumo `scripts/review/ansicht.sh` | erfüllt: nachher 33 von 33 |
 | AC-5 | `NODE_ENV=test npx vitest run src/test/followLogRestore.test.tsx`, Orkumo `scripts/review/ansicht.sh` | erfüllt |
-| AC-6 | `bun run test`, `npx tsc --noEmit`, `bun run lint`, `bun run build` | erfüllt: Typen, Lint und Build sauber. 1387 grün, 1 Zeitüberschreitung unter Last, einzeln grün |
+| AC-6 | `bun run test`, `npx tsc --noEmit`, `bun run lint`, `bun run build` | erfüllt: Typen, Lint und Build sauber. 1399 von 1399 Tests grün |
 
 ---
 
