@@ -347,17 +347,22 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         // eslint-disable-next-line react-hooks/exhaustive-deps -- toEnd/replay only read refs; a new session changes chatId
     }, [chat, chatId]);
     // Older turns load page by page near the top; the view keeps its place while they go in front
-    const [loadingOlder, setLoadingOlder] = useState(false);
-    const loadingRef = useRef(false);
+    // the view whose page is on its way: one of a session shown before holds up nothing here
+    const [loadingFor, setLoadingFor] = useState(null);
+    const loadingOlder = loadingFor !== null && loadingFor === chatId;
+    const loadingRef = useRef(null);
     const chatIdRef = useRef(chatId);
     chatIdRef.current = chatId;
     const loadOlder = useCallback(() => {
         const older = state.older;
         const el = listRef.current;
-        if (!chat || !chatId || !older?.more || loadingRef.current || !el)
+        if (!chat || !chatId || !older?.more || loadingRef.current === chatId || !el)
             return;
-        loadingRef.current = true;
-        setLoadingOlder(true);
+        // the log still shows the session before: its cursor means nothing in this one
+        if (openedFor.current !== (sessionId ?? null))
+            return;
+        loadingRef.current = chatId;
+        setLoadingFor(chatId);
         // the log keeps the reader's first message in place while the page goes in front
         const load = async (before) => {
             const page = await chat.fetchChatHistory(chatId, before);
@@ -371,12 +376,14 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                 await load(page.before);
         };
         load(older.before)
-            .catch((e) => setError(e.message))
+            .catch((e) => chatIdRef.current === chatId && setError(e.message))
             .finally(() => {
-            loadingRef.current = false;
-            setLoadingOlder(false);
+            if (loadingRef.current !== chatId)
+                return;
+            loadingRef.current = null;
+            setLoadingFor(null);
         });
-    }, [chat, chatId, state.older]);
+    }, [chat, chatId, sessionId, state.older]);
     // A short tail that does not fill the view cannot be scrolled: load on until it does
     useEffect(() => {
         const el = listRef.current;

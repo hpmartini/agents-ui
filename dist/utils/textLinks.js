@@ -5,7 +5,8 @@
  */
 import { findFilePaths } from './fileLinks';
 // any scheme: one that may not open is refused aloud (`openLink`), not passed over in silence
-const URL_RE = /\b(?:[a-z][a-z0-9+.-]*:\/\/|mailto:)[^\s<>"'`]+/gi;
+// (without slashes only the known ones: `note:this` is prose, `data:null` a field)
+const URL_RE = /\b(?:[a-z][a-z0-9+.-]*:\/\/|(?:mailto|javascript|vbscript|blob|about|tel|sms|facetime):|data:(?=,|[\w.+-]+\/)|file:(?=\/))[^\s<>"'`]+/gi;
 // a dev server as agents write it, without its scheme
 const LOCAL_RE = /(?<![\w./@-])(?:localhost|127\.0\.0\.1):\d{2,5}(?:\/[^\s<>"'`]*)?/gi;
 const TAIL = /[.,;:!?*]+$/;
@@ -73,23 +74,36 @@ const STARTS = /(?<=^|[\s'"`([<=:])(?:(?:~|\.{1,2})?\/(?=[^\s/])|[\p{L}\p{N}_.@-
 /** Starts like a path or ends like a file: `and/or two` is neither */
 const pathLike = (path) => /^(?:~|\.{1,2})?\//.test(path) || /\.\w{1,10}$/.test(path);
 /** The quoted text around `index` as one path (`"My Folder/a.md"`), if it can be one */
-function quotedReading(text, index) {
+function quotedReading(text, index, folders = false) {
     for (const m of text.matchAll(/(["'\x60])([^"'\x60]+)\1/g)) {
         if (m.index >= index || index >= m.index + m[0].length - 1)
             continue;
         const at = splitPosition(m[2].trim());
-        return at.path.includes(' ') && at.path.includes('/') && pathLike(at.path) ? [at] : [];
+        return at.path.includes(' ') && at.path.includes('/') && (folders || pathLike(at.path))
+            ? [at]
+            : [];
     }
     return [];
 }
-/** Readings with spaces that start at `start` and reach past `past`, longest first */
-function spacedReadings(text, start, past) {
+// a relative folder has neither a leading slash nor an ending: its name is a few words at most
+const FOLDER_WORDS = 4;
+/**
+ * Readings with spaces that start at `start` and reach past `past`, longest first. `folders`: also
+ * those that look like plain words (`docs/My Folder`), only for a guess, whose miss stays silent
+ */
+function spacedReadings(text, start, past, folders = false) {
     const rest = text.slice(start).split(/["'`<>|*?\t\n]|: |https?:/, 1)[0];
     const ends = [...rest.matchAll(/ +|$/g)].map((m) => m.index).slice(0, MAX_WORDS);
     return ends
-        .filter((end) => rest.slice(0, end).includes(' ') && start + end > past)
-        .map((end) => splitPosition(rest.slice(0, end).replace(/[.,;:!?)\]}]+$/, '')))
-        .filter((at) => pathLike(at.path))
+        .map((end, i) => ({
+        end,
+        // a sentence goes on behind a comma, a folder's name does not
+        few: folders && i < FOLDER_WORDS && !/[,;!?.] /.test(rest.slice(0, end)),
+        at: splitPosition(rest.slice(0, end).replace(/[.,;:!?)\]}]+$/, '')),
+    }))
+        .filter(({ end }) => rest.slice(0, end).includes(' ') && start + end > past)
+        .filter(({ at, few }) => few || pathLike(at.path))
+        .map(({ at }) => at)
         .reverse();
 }
 /** The link that covers character `index` of a line of text, null for plain words */
@@ -115,30 +129,29 @@ export function readTextLink(text, index) {
         return candidates.length ? { ...hit, candidates } : hit;
     }
     // a later word of a path with spaces: only the file system can tell, so a miss stays silent
-    const readings = quotedReading(text, index);
+    const readings = quotedReading(text, index, true);
     let start = readings.length ? index : -1;
     for (const m of text.matchAll(STARTS)) {
         if (m.index > index)
             break;
-        const found = spacedReadings(text, m.index, index);
+        const found = spacedReadings(text, m.index, index, true);
         if (found.length && start < 0)
             start = m.index;
         readings.push(...found);
     }
     if (!hit && !readings.length)
         return null;
-    const [first, ...more] = hit ? [...readings, hit] : readings;
+    // the server tries the candidates first and `path` last: that is the shortest reading
+    const all = hit ? [...readings, hit] : readings;
+    const { path, line, col } = all.at(-1);
+    const candidates = all.slice(0, -1).slice(0, 12);
     return {
         kind: 'path',
         guess: true,
         start: hit?.start ?? start,
         end: hit?.end ?? index + 1,
-        path: first.path,
-        line: first.line,
-        col: first.col,
-        ...(more.length
-            ? { candidates: more.map(({ path, line, col }) => ({ path, line, col })).slice(0, 12) }
-            : {}),
+        ...{ path, line, col },
+        ...(candidates.length ? { candidates } : {}),
     };
 }
 /** A `file://` or `vscode://file/` URL's path on this machine, null for anything else */

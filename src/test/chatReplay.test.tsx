@@ -264,6 +264,22 @@ describe('a replay after a reconnect', () => {
       'msg_51',
     ]);
   });
+
+  it('a pending page of the old session does not hold up older turns of the new one', async () => {
+    const s = setup();
+    let arrive!: (page: unknown) => void;
+    s.fetchChatHistory.mockReturnValueOnce(new Promise((r) => (arrive = r)));
+    await s.open([page(60), ...turns(20, 22), END]);
+    s.rerender({ sessionId: 's2' });
+    await waitFor(() => expect(s.handlers).toHaveLength(2));
+    s.fetchChatHistory.mockResolvedValueOnce({ events: turns(45, 50), before: 0, more: false });
+    await s.open([page(40), ...turns(50, 52), END]);
+    await waitFor(() => expect(s.fetchChatHistory).toHaveBeenCalledWith('c2', 40));
+    expect(s.fetchChatHistory).not.toHaveBeenCalledWith('c2', 60); // the old session's cursor
+    await waitFor(() => expect(rows()).toHaveLength(14));
+    await act(async () => arrive({ events: turns(10, 20), before: 0, more: false }));
+    expect(rows()).toHaveLength(14);
+  });
 });
 
 describe('mergeReplay', () => {

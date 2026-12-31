@@ -431,6 +431,42 @@ describe.each(gestures)('%s', (_name, gesture) => {
     expect(openFile.mock.calls[0][0]).toBe('Büro/Plan.md');
   });
 
+  it('a relative folder with spaces: a click on either word means the whole folder', async () => {
+    show(<ChatMarkdown text={'Ablage docs/Mein Büro ist fertig'} />);
+    for (const word of ['docs/Mein', 'Büro']) {
+      openFile.mockClear();
+      fire(at(word, 2), gesture);
+      await waitFor(() => expect(openFile).toHaveBeenCalledTimes(1));
+      const [path, , options] = openFile.mock.calls[0] as unknown as [
+        string,
+        unknown,
+        { candidates?: { path: string }[] },
+      ];
+      // tried in this order, `path` last
+      const readings = [...(options.candidates ?? []).map((c) => c.path), path];
+      expect(readings).toContain('docs/Mein Büro');
+      expect(readings.at(-1)).toBe(word === 'Büro' ? 'docs/Mein Büro' : 'docs/Mein');
+    }
+  });
+
+  it.each(['data:text/plain,Hallo', 'javascript:alert(1)'])(
+    'a blocked scheme without slashes is refused aloud: %s',
+    (url) => {
+      show(<ChatMarkdown text={`Adresse ${url} hier`} />);
+      fire(at(url, 8), gesture);
+      expect(openExternal).not.toHaveBeenCalled();
+      expect(openFile).not.toHaveBeenCalled();
+      expect(host.toast.error).toHaveBeenCalledWith(expect.stringContaining(url));
+    }
+  );
+
+  it('a word with a colon is no address', () => {
+    show(<ChatMarkdown text={'Feld data:null und javascript: aus'} />);
+    fire(at('data:null', 6), gesture);
+    fire(at('javascript:', 4), gesture);
+    expect(host.toast.error).not.toHaveBeenCalled();
+  });
+
   it('a blocked scheme in plain text is refused aloud', () => {
     show(<ChatMarkdown text={'Freigabe smb://server/share hier'} />);
     fire(at('smb://server/share', 8), gesture);
