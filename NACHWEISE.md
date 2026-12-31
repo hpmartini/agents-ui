@@ -10,7 +10,7 @@ Messungen, GIFs und die Probe in der gepackten App liegen im [Orkumo-PR 429](htt
 | AC-3 | Orkumo `NACHWEISE.md`, „Auslöser“ | erfüllt |
 | AC-4 | `NODE_ENV=test npx vitest run src/test/chatReplay.test.tsx`, Orkumo `scripts/review/ansicht.sh` | erfüllt: nachher 33 von 33 |
 | AC-5 | `NODE_ENV=test npx vitest run src/test/followLogRestore.test.tsx`, Orkumo `scripts/review/ansicht.sh` | erfüllt |
-| AC-6 | `bun run test`, `npx tsc --noEmit`, `bun run lint`, `bun run build` | erfüllt: Typen, Lint und Build sauber. 1399 von 1399 Tests grün |
+| AC-6 | `bun run test`, `npx tsc --noEmit`, `bun run lint`, `bun run build` | erfüllt: Typen, Lint und Build sauber. 1408 von 1408 Tests grün |
 
 ---
 
