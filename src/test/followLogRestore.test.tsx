@@ -1,7 +1,8 @@
 // "New messages" means content arrived below a scrolled-up reader. The jump back to a remounted log's place
 // (split change) and a reflow (pane width) are no new content: the pill must not show for them (review R1 of
 // the scroll fix: it came after every split and width change).
-import { describe, it, expect, afterEach } from 'vitest';
+import { useLayoutEffect } from 'react';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { useFollowLog } from '../hooks/useFollowLog';
 
@@ -94,5 +95,28 @@ describe('useFollowLog: "New messages" only for new content', () => {
     l.content.insertBefore(row, held);
     act(() => result.current.keep());
     expect(result.current.unseen).toBe(true);
+  });
+});
+
+describe('useFollowLog: size changes right after the mount', () => {
+  it('watches the log before the first paint, not only once passive effects run', () => {
+    const l = log(20);
+    const watched = new Set<Element>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = (el: Element) => void watched.add(el);
+        disconnect() {}
+      }
+    );
+    let beforePaint: Element[] = [];
+    const listRef = { current: l.list };
+    const contentRef = { current: l.content };
+    renderHook(() => {
+      useFollowLog(listRef, contentRef, 'm1');
+      useLayoutEffect(() => void (beforePaint = [...watched]), []);
+    });
+    vi.unstubAllGlobals();
+    expect(beforePaint).toEqual([l.list, l.content]);
   });
 });

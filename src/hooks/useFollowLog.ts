@@ -440,7 +440,9 @@ export function useFollowLog(
     },
     []
   );
-  useEffect(() => {
+  // before the first paint: an input that grows right after the mount must not show a gap below the
+  // end until a passive effect gets its turn (200 ms on a busy machine)
+  useLayoutEffect(() => {
     const list = listRef.current;
     const content = contentRef.current;
     if (!list || typeof ResizeObserver === 'undefined') return;
