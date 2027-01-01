@@ -58,6 +58,9 @@ export interface ChatPill {
 }
 /** The word that says where a pill stands: "running", "working", "done", "failed" */
 export type PillStatus = ChatPill['status'];
+/** The last words of a sub-agent: its final answer */
+/** Newest text of a sub-agent, '' while it has written none */
+export declare function lastText(blocks: ChatBlock[]): string;
 /**
  * The background work of a chat as pills: what runs, what finished. A shell is a background Bash
  * call (the id the CLI reports), a sub-agent an Agent or Task call (its tool id). A finished pill

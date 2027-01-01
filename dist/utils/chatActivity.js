@@ -138,7 +138,8 @@ export function chatSubagents(messages, ended = []) {
     }));
 }
 /** The last words of a sub-agent: its final answer */
-function lastText(blocks) {
+/** Newest text of a sub-agent, '' while it has written none */
+export function lastText(blocks) {
     for (let i = blocks.length - 1; i >= 0; i--) {
         const b = blocks[i];
         if (b?.type === 'text' && b.text.trim())

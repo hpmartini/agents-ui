@@ -38,6 +38,8 @@ interface AgentTerminalProps {
 }
 /** Whether pane `id`'s PTY is connected, so its UI view can type into it */
 export declare function usePaneConnected(id: string): boolean;
+/** Exit code of pane `id`'s agent when it failed right after its start, else null */
+export declare function usePaneStartFailure(id: string): string | null;
 /**
  * Types a message into pane `id`'s agent as a bracketed paste followed by Enter (the UI view's
  * input), so a multi-line message stays one message. Bracketed always, not by xterm's mode: a TUI

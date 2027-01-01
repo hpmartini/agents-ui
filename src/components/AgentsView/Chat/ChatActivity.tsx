@@ -16,7 +16,13 @@ import {
 } from 'lucide-react';
 import type { ChatBlock, ChatMessage } from '../../../utils/chatEvents';
 import { toolSummary } from '../../../utils/chatEvents';
-import { chatPills, chatPlan, turnSteps, type ChatPill } from '../../../utils/chatActivity';
+import {
+  chatPills,
+  chatPlan,
+  lastText,
+  turnSteps,
+  type ChatPill,
+} from '../../../utils/chatActivity';
 import { hhmm } from '../../../utils/chatThreads';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
@@ -432,7 +438,7 @@ export const ChatActivity = React.memo(function ChatActivity({
                 </>
               )}
             </dl>
-            {open.blocks.length > 0 && (
+            {open.steps > 0 && (
               <>
                 <div className="mt-1.5 text-[10px] text-gray-500">{t.pillSteps}</div>
                 <ul className="mt-0.5 space-y-0.5 text-xs text-gray-300">
@@ -446,6 +452,11 @@ export const ChatActivity = React.memo(function ChatActivity({
                     ))}
                 </ul>
               </>
+            )}
+            {!open.result && (lastText(open.blocks) || open.steps === 0) && (
+              <p className="mt-1.5 line-clamp-6 text-xs text-gray-300 [overflow-wrap:anywhere]">
+                {lastText(open.blocks) || t.noSubagentOutput}
+              </p>
             )}
             {open.result && (
               <>

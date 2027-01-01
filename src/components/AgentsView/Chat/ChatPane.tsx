@@ -161,6 +161,7 @@ import {
   reattachPane,
   typeIntoPane,
   usePaneConnected,
+  usePaneStartFailure,
 } from '../AgentTerminal';
 
 /** Sessions whose view shows only the user's prompts (answers hidden) */
@@ -479,6 +480,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
   });
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const connected = usePaneConnected(pane.id);
+  const startFailure = usePaneStartFailure(pane.id);
   const harness = sessionHarness(pane);
   const harnessName = harnessLabel(harness);
   // Threads of an orchestrator chat: a slice of this session, routed by tag (utils/chatThreads)
@@ -1987,9 +1989,11 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
                 )}
                 {state.messages.length === 0 && (
                   <div className="h-full flex items-center justify-center text-sm text-gray-500">
-                    {sessionId
-                      ? t.emptyChat(harnessName, !!uploads)
-                      : t.waitingForSession(harnessName)}
+                    {startFailure
+                      ? t.startFailed(harnessName, startFailure)
+                      : sessionId
+                        ? t.emptyChat(harnessName, !!uploads)
+                        : t.waitingForSession(harnessName)}
                   </div>
                 )}
                 <ChatFileContext.Provider value={pane.cwd}>
