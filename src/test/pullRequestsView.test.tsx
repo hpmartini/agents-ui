@@ -415,3 +415,17 @@ describe('/pulls repo tree', () => {
     );
   });
 });
+
+describe('without agents', () => {
+  it('says that there are no pull requests instead of loading forever; loading stays for agents', () => {
+    const props = { ...listProps, rows: [], contexts: {}, onClose: vi.fn() };
+    const { unmount } = render(<PullRequestsPanel {...props} sessions={[]} />);
+    expect(
+      screen.getByText(/No open pull requests in the repositories of your agents/)
+    ).toBeTruthy();
+    expect(screen.queryByText(/Loading/)).toBeNull();
+    unmount();
+    render(<PullRequestsPanel {...props} sessions={[{ id: 'a' } as AgentSession]} />);
+    expect(screen.getByText(/Loading pull requests/)).toBeTruthy();
+  });
+});
