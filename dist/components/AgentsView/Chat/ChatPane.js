@@ -161,6 +161,9 @@ const NewMessages = ({ onClick }) => {
     // zero height: the log above keeps its size, so the reader's place does not move
     _jsx("div", { className: "relative h-0 shrink-0", children: _jsxs("button", { type: "button", onClick: onClick, className: "absolute bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-blue-400/40 bg-blue-600 px-3 py-1 text-xs font-medium text-white shadow-lg hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-blue-300", children: [_jsx("span", { "aria-hidden": true, children: "\u2193 " }), t.newMessages] }) }));
 };
+/** First and longest wait before the transcript view is opened again after a failure */
+const OPEN_RETRY_MS = 3_000;
+const OPEN_RETRY_MAX_MS = 30_000;
 /**
  * UI view of an agent pane (#189): renders the agent's transcript and types into the pane's
  * terminal. The terminal process is the agent; this view never starts or stops a process.
@@ -202,6 +205,7 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     const [error, setError] = useState(null);
     // The transcript view could not open (e.g. a peer's relay): reason and a retry, this pane only
     const [openError, setOpenError] = useState(null);
+    const openFailures = useRef(0);
     const listRef = useRef(null);
     const contentRef = useRef(null);
     const mainLog = useFollowLog(listRef, contentRef, undefined, {
@@ -224,9 +228,16 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         if (!sessionId || !chat)
             return;
         let cancelled = false;
+        let again;
         chat
             .openTranscriptView(pane.id, { harness, sessionId, cwd: cwdRef.current, name: pane.name })
-            .then((view) => !cancelled && (setOpenError(null), setChatId(view.id)))
+            .then((view) => {
+            if (cancelled)
+                return;
+            openFailures.current = 0;
+            setOpenError(null);
+            setChatId(view.id);
+        })
             .catch((e) => {
             if (cancelled)
                 return;
@@ -235,10 +246,14 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
             // what is shown belongs to the session before
             if (openedFor.current !== sessionId)
                 dispatch({ type: 'reset' });
+            // most reasons pass (server busy, a peer that is away): without this the log stays empty
+            const delay = Math.min(OPEN_RETRY_MS * 2 ** openFailures.current++, OPEN_RETRY_MAX_MS);
+            again = setTimeout(() => setGeneration((g) => g + 1), delay);
         });
         // the shown view stays until the next one is open: the log is not emptied in between
         return () => {
             cancelled = true;
+            clearTimeout(again);
         };
         // the name only labels the view, the directory only finds it: neither opens another one
         // eslint-disable-next-line react-hooks/exhaustive-deps

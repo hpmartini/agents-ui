@@ -388,6 +388,10 @@ const NewMessages: React.FC<{ onClick: () => void }> = ({ onClick }) => {
   );
 };
 
+/** First and longest wait before the transcript view is opened again after a failure */
+const OPEN_RETRY_MS = 3_000;
+const OPEN_RETRY_MAX_MS = 30_000;
+
 /**
  * UI view of an agent pane (#189): renders the agent's transcript and types into the pane's
  * terminal. The terminal process is the agent; this view never starts or stops a process.
@@ -472,6 +476,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
   const [error, setError] = useState<string | null>(null);
   // The transcript view could not open (e.g. a peer's relay): reason and a retry, this pane only
   const [openError, setOpenError] = useState<string | null>(null);
+  const openFailures = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const mainLog = useFollowLog(listRef, contentRef, undefined, {
@@ -501,19 +506,29 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
   useEffect(() => {
     if (!sessionId || !chat) return;
     let cancelled = false;
+    let again: ReturnType<typeof setTimeout> | undefined;
     chat
       .openTranscriptView(pane.id, { harness, sessionId, cwd: cwdRef.current, name: pane.name })
-      .then((view) => !cancelled && (setOpenError(null), setChatId(view.id)))
+      .then((view) => {
+        if (cancelled) return;
+        openFailures.current = 0;
+        setOpenError(null);
+        setChatId(view.id);
+      })
       .catch((e: Error) => {
         if (cancelled) return;
         setOpenError(e.message);
         setChatId(null);
         // what is shown belongs to the session before
         if (openedFor.current !== sessionId) dispatch({ type: 'reset' });
+        // most reasons pass (server busy, a peer that is away): without this the log stays empty
+        const delay = Math.min(OPEN_RETRY_MS * 2 ** openFailures.current++, OPEN_RETRY_MAX_MS);
+        again = setTimeout(() => setGeneration((g) => g + 1), delay);
       });
     // the shown view stays until the next one is open: the log is not emptied in between
     return () => {
       cancelled = true;
+      clearTimeout(again);
     };
     // the name only labels the view, the directory only finds it: neither opens another one
     // eslint-disable-next-line react-hooks/exhaustive-deps
