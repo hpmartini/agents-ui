@@ -206,8 +206,6 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     const [composerOpen, setComposerOpen] = useState(false);
     /** Text the composer was closed with: selected on reopening, so typing replaces it */
     const composerLeftover = useRef('');
-    /** Jobs this view started that no list has named yet, with the time their tab is kept for them */
-    const startedJobs = useRef(new Map());
     // 'agent' = New agent (#105): interactive session in composerCwd, attached right away
     // 'chat' = New chat (#189): the same agent, shown in the UI view
     const [composerMode, setComposerMode] = useState('task');
@@ -329,6 +327,22 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     const [defaultCwd, setDefaultCwd] = useState(null);
     // Cloud/remote PTY tabs live client-side only (not in the `claude agents` list)
     const [cloudSessions, setCloudSessions] = useState([]);
+    // Jobs this view just started: a list fetched before does not name them yet, so this row stands in
+    // for the job's pane and keeps its tab until a list does (or STARTED_JOB_MS passed)
+    const [startedJobs, setStartedJobs] = useState([]);
+    useEffect(() => {
+        if (startedJobs.length === 0)
+            return;
+        const listed = new Set(sessions.map((s) => s.id));
+        const drop = () => setStartedJobs((prev) => {
+            const next = prev.filter((s) => !listed.has(s.id) && Date.now() - s.startedAt < STARTED_JOB_MS);
+            return next.length === prev.length ? prev : next;
+        });
+        drop();
+        const oldest = Math.min(...startedJobs.map((s) => s.startedAt));
+        const timer = setTimeout(drop, Math.max(0, oldest + STARTED_JOB_MS - Date.now()) + 50);
+        return () => clearTimeout(timer);
+    }, [startedJobs, sessions]);
     // #220: panes opened on another instance stay renderable (and unpruned) after the picker
     // switches; `seen` keeps the last known copy of every session
     const agentTarget = targets.useAgentTarget();
@@ -356,11 +370,13 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     // their session (omp: from its session store, matched to the pane that runs it)
     const listedSessions = useMemo(() => {
         const claimed = new Set(sessions.map((s) => s.paneId).filter(Boolean));
+        const listed = new Set(sessions.map((s) => s.id));
         return [
             ...sessions,
+            ...startedJobs.filter((s) => !listed.has(s.id)),
             ...cloudSessions.filter((s) => sessionHarness(s) !== 'claude' && !claimed.has(s.id)),
         ];
-    }, [sessions, cloudSessions]);
+    }, [sessions, cloudSessions, startedJobs]);
     // After a reload the client rows of panes are gone while their agents still run (closing or
     // reloading only detaches): the server rows that name a pane stand in for it, so it reattaches
     const paneStandIns = useMemo(() => {
@@ -720,16 +736,17 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     useEffect(() => {
         if (loading || !listIsCurrent || sessions.length === 0)
             return;
-        const existing = new Set([...sessions, ...cloudSessions, ...paneStandIns, ...foreignPanes].map((s) => s.id));
-        // A list fetched before a job started does not name it yet: its tab stays until one does
-        startedJobs.current.forEach((until, id) => {
-            if (existing.has(id) || Date.now() > until)
-                startedJobs.current.delete(id);
-            else
-                existing.add(id);
-        });
-        pruneMissing(existing);
-    }, [sessions, cloudSessions, paneStandIns, foreignPanes, loading, listIsCurrent, pruneMissing]);
+        pruneMissing(new Set([...sessions, ...startedJobs, ...cloudSessions, ...paneStandIns, ...foreignPanes].map((s) => s.id)));
+    }, [
+        sessions,
+        startedJobs,
+        cloudSessions,
+        paneStandIns,
+        foreignPanes,
+        loading,
+        listIsCurrent,
+        pruneMissing,
+    ]);
     // Forget open row details of removed sessions; a scoped (--cwd) or failed list is incomplete
     const { pruneExpandedSessions } = rail;
     useEffect(() => {
@@ -969,7 +986,16 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         setPeekId((current) => (current === session.id ? null : session.id));
         setSelectedKey(session.id);
     }, []);
-    const allPanes = useMemo(() => [...sessions, ...cloudSessions, ...paneStandIns, ...foreignPanes], [sessions, cloudSessions, paneStandIns, foreignPanes]);
+    const allPanes = useMemo(() => {
+        const listed = new Set(sessions.map((s) => s.id));
+        return [
+            ...sessions,
+            ...startedJobs.filter((s) => !listed.has(s.id)),
+            ...cloudSessions,
+            ...paneStandIns,
+            ...foreignPanes,
+        ];
+    }, [sessions, startedJobs, cloudSessions, paneStandIns, foreignPanes]);
     // A session an open pane runs is a row of its own (`omp-<uuid>`, a Claude terminal, a resumed
     // transcript) while the pane keeps its pane id: the rail treats the row as open and a click
     // switches to that pane, the same pane opening it would focus
@@ -1222,7 +1248,21 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                 : t.startedNamed(result.name || result.id), 'success');
             refresh();
             if (attachAfter && canSpawn) {
-                startedJobs.current.set(result.id, Date.now() + STARTED_JOB_MS);
+                const row = {
+                    id: result.id,
+                    // lets the UI view read the resumed transcript at once
+                    sessionId: extra.resume ?? null,
+                    kind: 'background',
+                    cwd,
+                    name: result.name || result.id,
+                    startedAt: Date.now(),
+                    state: 'working',
+                    pinned: false,
+                    order: null,
+                    links: [],
+                    displayState: 'working',
+                };
+                setStartedJobs((prev) => [...prev.filter((s) => s.id !== row.id), row]);
                 attachIn(result.id, view);
             }
         }

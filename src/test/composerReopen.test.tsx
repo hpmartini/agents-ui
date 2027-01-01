@@ -77,8 +77,10 @@ const openChat = async () => {
 };
 const field = (dialog: HTMLElement) =>
   within(dialog).getByLabelText<HTMLTextAreaElement>('Task description');
+/** The job has a tab, and its pane is on screen */
 const tabs = () =>
-  JSON.stringify(JSON.parse(localStorage.getItem(WORKSPACE_KEY) ?? '{}')).includes('job-1');
+  (localStorage.getItem(WORKSPACE_KEY) ?? '').includes('job-1') &&
+  !!document.querySelector('[data-agent-pane="job-1"]');
 
 beforeEach(() => {
   localStorage.clear();
