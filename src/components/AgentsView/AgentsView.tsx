@@ -232,6 +232,8 @@ const NO_ISSUES: AgentIssues = {
 const noIssues = () => NO_ISSUES;
 const paletteClosed = () => false;
 const registerNothing: (sourceId: string, commands: PaletteCommand[]) => void = noop;
+/** How long the tab of a job just started waits for a list that names it */
+const STARTED_JOB_MS = 60_000;
 const DISPATCH_CWD_STORAGE_KEY = 'devOrbitAgentDispatchCwd';
 const SORT_STORAGE_KEY = 'devOrbitAgentSort';
 const INTERACTIVE_STORAGE_KEY = 'devOrbitAgentInteractive';
@@ -471,6 +473,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     query: '',
   });
   const [composerOpen, setComposerOpen] = useState(false);
+  /** Text the composer was closed with: selected on reopening, so typing replaces it */
+  const composerLeftover = useRef('');
+  /** Jobs this view started that no list has named yet, with the time their tab is kept for them */
+  const startedJobs = useRef(new Map<string, number>());
   // 'agent' = New agent (#105): interactive session in composerCwd, attached right away
   // 'chat' = New chat (#189): the same agent, shown in the UI view
   const [composerMode, setComposerMode] = useState<'task' | 'agent' | 'chat'>('task');
@@ -930,6 +936,9 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       setComposerEffort('');
       setComposerOrchestrator(false);
       setComposerOpen(true);
+      // A prefill replaced the text meanwhile: that one is meant to be continued
+      if (currentInput.current && currentInput.current === composerLeftover.current)
+        requestAnimationFrame(() => inputRef.current?.select());
     },
     [canSpawn]
   );
@@ -1060,9 +1069,15 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const listIsCurrent = listTarget === agentTarget;
   useEffect(() => {
     if (loading || !listIsCurrent || sessions.length === 0) return;
-    pruneMissing(
-      new Set([...sessions, ...cloudSessions, ...paneStandIns, ...foreignPanes].map((s) => s.id))
+    const existing = new Set(
+      [...sessions, ...cloudSessions, ...paneStandIns, ...foreignPanes].map((s) => s.id)
     );
+    // A list fetched before a job started does not name it yet: its tab stays until one does
+    startedJobs.current.forEach((until, id) => {
+      if (existing.has(id) || Date.now() > until) startedJobs.current.delete(id);
+      else existing.add(id);
+    });
+    pruneMissing(existing);
   }, [sessions, cloudSessions, paneStandIns, foreignPanes, loading, listIsCurrent, pruneMissing]);
 
   // Forget open row details of removed sessions; a scoped (--cwd) or failed list is incomplete
@@ -1658,7 +1673,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           'success'
         );
         refresh();
-        if (attachAfter && canSpawn) attachIn(result.id, view);
+        if (attachAfter && canSpawn) {
+          startedJobs.current.set(result.id, Date.now() + STARTED_JOB_MS);
+          attachIn(result.id, view);
+        }
       } catch (err) {
         const message = err instanceof Error ? err.message : t.dispatchFailed;
         if (canSpawn && isUntrustedWorkspaceError(message)) {
@@ -3705,6 +3723,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         open={composerOpen}
         onClose={() => {
           splitTargetRef.current = null;
+          composerLeftover.current = input;
           setComposerOpen(false);
         }}
         value={input}

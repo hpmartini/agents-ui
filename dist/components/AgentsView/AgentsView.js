@@ -58,6 +58,8 @@ const NO_ISSUES = {
 const noIssues = () => NO_ISSUES;
 const paletteClosed = () => false;
 const registerNothing = noop;
+/** How long the tab of a job just started waits for a list that names it */
+const STARTED_JOB_MS = 60_000;
 const DISPATCH_CWD_STORAGE_KEY = 'devOrbitAgentDispatchCwd';
 const SORT_STORAGE_KEY = 'devOrbitAgentSort';
 const INTERACTIVE_STORAGE_KEY = 'devOrbitAgentInteractive';
@@ -202,6 +204,10 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         query: '',
     });
     const [composerOpen, setComposerOpen] = useState(false);
+    /** Text the composer was closed with: selected on reopening, so typing replaces it */
+    const composerLeftover = useRef('');
+    /** Jobs this view started that no list has named yet, with the time their tab is kept for them */
+    const startedJobs = useRef(new Map());
     // 'agent' = New agent (#105): interactive session in composerCwd, attached right away
     // 'chat' = New chat (#189): the same agent, shown in the UI view
     const [composerMode, setComposerMode] = useState('task');
@@ -593,6 +599,9 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         setComposerEffort('');
         setComposerOrchestrator(false);
         setComposerOpen(true);
+        // A prefill replaced the text meanwhile: that one is meant to be continued
+        if (currentInput.current && currentInput.current === composerLeftover.current)
+            requestAnimationFrame(() => inputRef.current?.select());
     }, [canSpawn]);
     // Quick window (#251): its prompt opens the chat composer here, ready to send, without a project
     useEffect(() => canSpawn
@@ -711,7 +720,15 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     useEffect(() => {
         if (loading || !listIsCurrent || sessions.length === 0)
             return;
-        pruneMissing(new Set([...sessions, ...cloudSessions, ...paneStandIns, ...foreignPanes].map((s) => s.id)));
+        const existing = new Set([...sessions, ...cloudSessions, ...paneStandIns, ...foreignPanes].map((s) => s.id));
+        // A list fetched before a job started does not name it yet: its tab stays until one does
+        startedJobs.current.forEach((until, id) => {
+            if (existing.has(id) || Date.now() > until)
+                startedJobs.current.delete(id);
+            else
+                existing.add(id);
+        });
+        pruneMissing(existing);
     }, [sessions, cloudSessions, paneStandIns, foreignPanes, loading, listIsCurrent, pruneMissing]);
     // Forget open row details of removed sessions; a scoped (--cwd) or failed list is incomplete
     const { pruneExpandedSessions } = rail;
@@ -1204,8 +1221,10 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                 ? t.startedCopy(result.id)
                 : t.startedNamed(result.name || result.id), 'success');
             refresh();
-            if (attachAfter && canSpawn)
+            if (attachAfter && canSpawn) {
+                startedJobs.current.set(result.id, Date.now() + STARTED_JOB_MS);
                 attachIn(result.id, view);
+            }
         }
         catch (err) {
             const message = err instanceof Error ? err.message : t.dispatchFailed;
@@ -2602,6 +2621,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                     onClose: () => setIssueDialog(null),
                 }), _jsx(AgentSettingsPanel, { open: showSettings, onClose: () => setShowSettings(false), settings: settings, onUpdate: updateSettings, userSettings: userSettings, daemon: daemon, repos: directoryChoices, capabilities: capabilities, onRefresh: refresh }), _jsx(TaskComposerModal, { open: composerOpen, onClose: () => {
                     splitTargetRef.current = null;
+                    composerLeftover.current = input;
                     setComposerOpen(false);
                 }, value: input, onChange: setInput, onSubmit: handleSubmit, onOpenEditor: () => setEditorOpen(true), onPickDirectory: () => setPickDirOpen(true), targetCwd: composerCwd, variant: composerMode, onKindChange: (kind) => {
                     // Switching tabs keeps directory, harness and model as they are
