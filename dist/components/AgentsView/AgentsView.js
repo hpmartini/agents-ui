@@ -2121,8 +2121,9 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                 id: `mode:${m.id}`,
                 label: t.showMode(m.label),
                 icon: m.icon,
-                // Only agents started for a board issue have something to show in a scoped mode
-                disabled: !contexts[session.id]?.repo?.slug || !issuesByAgent?.get(session.id)?.length,
+                // Only agents the workflow provider started have something to show in a scoped mode; one
+                // that is linked through its pull request alone would end in an empty view
+                disabled: !contexts[session.id]?.repo?.slug || !workflowIssues.has(session.id),
                 onSelect: () => {
                     const slug = contexts[session.id]?.repo?.slug;
                     if (slug)
@@ -2230,7 +2231,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         refresh,
         deleteSession,
         contexts,
-        issuesByAgent,
+        workflowIssues,
         openShell,
         scopedModes,
         settings.orchestrators,
