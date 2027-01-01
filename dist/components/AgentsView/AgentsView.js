@@ -42,6 +42,7 @@ import { AgentSettingsPanel } from './AgentSettingsPanel';
 import { composerStartCwd, railTargetCwd, issueDraftToTask, promptWithAttachments, taskToIssueDraft, } from '../../utils/composer';
 import { DirectoryPicker } from './DirectoryPicker';
 import { GENERAL_DIRECTOR_EVENT, GeneralDirectorDialog } from './GeneralDirectorDialog';
+import { RenameDialog } from './RenameDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { requestBtwTab } from '../../utils/btwEvents';
 import { registerWorkspaceCommands } from '../../utils/workspaceCommands';
@@ -1594,14 +1595,13 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         openInteractiveClaude,
         canSpawn,
     ]);
-    const handleRename = useCallback(async (session) => {
-        if (!manage || session.kind !== 'background')
-            return;
-        const name = window.prompt(t.renamePrompt, session.name);
-        if (!name || !name.trim() || name.trim() === session.name)
+    const [renaming, setRenaming] = useState(null);
+    const handleRename = useCallback(async (session, name) => {
+        setRenaming(null);
+        if (!manage)
             return;
         try {
-            await manage.renameAgent(session.id, name.trim());
+            await manage.renameAgent(session.id, name);
             refresh();
         }
         catch (err) {
@@ -1828,8 +1828,8 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             }
             if (ctrl && key === 'r' && !e.shiftKey) {
                 e.preventDefault();
-                if (selectedSession)
-                    handleRename(selectedSession);
+                if (selectedSession?.kind === 'background')
+                    setRenaming(selectedSession);
                 return;
             }
             if (ctrl && key === 'g' && !e.shiftKey) {
@@ -1951,7 +1951,6 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         peekId,
         toggleGrouping,
         handlePin,
-        handleRename,
         attachNth,
         handleStopOrDelete,
         handleReorder,
@@ -2142,7 +2141,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                         id: 'rename',
                         label: t.rename,
                         disabled: !bg,
-                        onSelect: () => handleRename(session),
+                        onSelect: () => setRenaming(session),
                     },
                 ]
                 : []),
@@ -2228,7 +2227,6 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         dropPane,
         togglePeek,
         handlePin,
-        handleRename,
         refresh,
         deleteSession,
         contexts,
@@ -2720,7 +2718,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                         else
                             doDispatch({ resume: past.sessionId, cwd: past.cwd || targetCwd });
                     });
-                } }), editorOpen && (_jsx(PromptEditor, { value: input, onCancel: () => setEditorOpen(false), onSave: (text) => {
+                } }), renaming && (_jsx(RenameDialog, { name: renaming.name, onCancel: () => setRenaming(null), onRename: (name) => void handleRename(renaming, name) })), editorOpen && (_jsx(PromptEditor, { value: input, onCancel: () => setEditorOpen(false), onSave: (text) => {
                     setInput(text);
                     setEditorOpen(false);
                     requestAnimationFrame(() => inputRef.current?.focus());
@@ -2759,7 +2757,9 @@ const ListError = ({ message, status, onRetry, }) => {
 const PromptEditor = ({ value, onCancel, onSave }) => {
     const t = useLabels().shell;
     const [text, setText] = useState(value);
-    return (_jsx("div", { className: "fixed inset-0 z-[95] bg-black/60 flex items-center justify-center p-4", onClick: onCancel, role: "dialog", "aria-modal": "true", children: _jsxs("div", { className: "w-full max-w-3xl bg-gray-900 border border-gray-700 rounded-xl shadow-2xl flex flex-col", onClick: (e) => e.stopPropagation(), children: [_jsx("div", { className: "px-4 py-2 border-b border-gray-800 text-sm font-medium", children: t.editPromptTitle }), _jsx("textarea", { autoFocus: true, value: text, onChange: (e) => setText(e.target.value), onKeyDown: (e) => {
+    return (_jsx("div", { className: "fixed inset-0 z-[95] bg-black/60 flex items-center justify-center p-4", 
+        // a click beside the editor takes the text along: only Cancel and Escape drop it
+        onClick: () => onSave(text), role: "dialog", "aria-modal": "true", "aria-label": t.editPromptTitle, children: _jsxs("div", { className: "w-full max-w-3xl bg-gray-900 border border-gray-700 rounded-xl shadow-2xl flex flex-col", onClick: (e) => e.stopPropagation(), children: [_jsx("div", { className: "px-4 py-2 border-b border-gray-800 text-sm font-medium", children: t.editPromptTitle }), _jsx("textarea", { autoFocus: true, value: text, onChange: (e) => setText(e.target.value), onKeyDown: (e) => {
                         if (e.key === 'Escape')
                             onCancel();
                         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey))

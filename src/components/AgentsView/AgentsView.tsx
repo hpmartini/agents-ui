@@ -154,6 +154,7 @@ import {
 } from '../../utils/composer';
 import { DirectoryPicker } from './DirectoryPicker';
 import { GENERAL_DIRECTOR_EVENT, GeneralDirectorDialog } from './GeneralDirectorDialog';
+import { RenameDialog } from './RenameDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { SplitChoice } from './SplitPicker';
 import { requestBtwTab } from '../../utils/btwEvents';
@@ -2075,13 +2076,13 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     canSpawn,
   ]);
 
+  const [renaming, setRenaming] = useState<AgentSession | null>(null);
   const handleRename = useCallback(
-    async (session: AgentSession) => {
-      if (!manage || session.kind !== 'background') return;
-      const name = window.prompt(t.renamePrompt, session.name);
-      if (!name || !name.trim() || name.trim() === session.name) return;
+    async (session: AgentSession, name: string) => {
+      setRenaming(null);
+      if (!manage) return;
       try {
-        await manage.renameAgent(session.id, name.trim());
+        await manage.renameAgent(session.id, name);
         refresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t.renameFailed);
@@ -2343,7 +2344,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       }
       if (ctrl && key === 'r' && !e.shiftKey) {
         e.preventDefault();
-        if (selectedSession) handleRename(selectedSession);
+        if (selectedSession?.kind === 'background') setRenaming(selectedSession);
         return;
       }
       if (ctrl && key === 'g' && !e.shiftKey) {
@@ -2468,7 +2469,6 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     peekId,
     toggleGrouping,
     handlePin,
-    handleRename,
     attachNth,
     handleStopOrDelete,
     handleReorder,
@@ -2666,7 +2666,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 id: 'rename',
                 label: t.rename,
                 disabled: !bg,
-                onSelect: () => handleRename(session),
+                onSelect: () => setRenaming(session),
               },
             ]
           : []),
@@ -2754,7 +2754,6 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       dropPane,
       togglePeek,
       handlePin,
-      handleRename,
       refresh,
       deleteSession,
       contexts,
@@ -3903,6 +3902,13 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           });
         }}
       />
+      {renaming && (
+        <RenameDialog
+          name={renaming.name}
+          onCancel={() => setRenaming(null)}
+          onRename={(name) => void handleRename(renaming, name)}
+        />
+      )}
       {editorOpen && (
         <PromptEditor
           value={input}
@@ -3995,9 +4001,11 @@ const PromptEditor: React.FC<{
   return (
     <div
       className="fixed inset-0 z-[95] bg-black/60 flex items-center justify-center p-4"
-      onClick={onCancel}
+      // a click beside the editor takes the text along: only Cancel and Escape drop it
+      onClick={() => onSave(text)}
       role="dialog"
       aria-modal="true"
+      aria-label={t.editPromptTitle}
     >
       <div
         className="w-full max-w-3xl bg-gray-900 border border-gray-700 rounded-xl shadow-2xl flex flex-col"

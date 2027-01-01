@@ -1,8 +1,9 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { X, Settings2, AlertTriangle, Power, RefreshCw } from 'lucide-react';
 import { useHost, useTransport } from '../../host';
 import { useLabels } from '../../labels';
+import { useDialogA11y } from '../CommandPalette/useDialogA11y';
 import { Choice } from '../Choice';
 import { GROUP_MODES } from './ProjectsRail';
 import { DEFAULT_AGENT_CARD_FIELDS } from '../../types';
@@ -40,6 +41,8 @@ export const AgentSettingsPanel = ({ open, onClose, settings, onUpdate, userSett
     const daemonApi = useTransport().daemon;
     const labels = useLabels();
     const t = labels.panels;
+    const dialogRef = useRef(null);
+    const trapTab = useDialogA11y(open, dialogRef, () => dialogRef.current);
     if (!open)
         return null;
     const dispatch = settings.dispatch;
@@ -75,7 +78,16 @@ export const AgentSettingsPanel = ({ open, onClose, settings, onUpdate, userSett
     const label = 'block text-xs text-gray-400 mb-1';
     // Form size; a menu trigger fills its column like the inputs next to it
     const md = { size: 'md', className: 'w-full' };
-    return (_jsx("div", { className: "fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4", onClick: onClose, role: "dialog", "aria-modal": "true", children: _jsxs("div", { className: "w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-gray-900 border border-gray-700 rounded-xl shadow-2xl", onClick: (e) => e.stopPropagation(), children: [_jsxs("div", { className: "flex items-center gap-2 px-5 py-3 border-b border-gray-800 sticky top-0 bg-gray-900 z-10", children: [_jsx(Settings2, { size: 16, className: "text-blue-300" }), _jsx("h3", { className: "text-sm font-semibold text-gray-100", children: t.settingsTitle }), _jsx("button", { onClick: onClose, className: "ml-auto p-1 rounded text-gray-500 hover:text-white hover:bg-gray-800", "aria-label": t.close, children: _jsx(X, { size: 14 }) })] }), _jsxs("div", { className: "p-5 space-y-6", children: [_jsxs("section", { className: "space-y-3", children: [_jsx("h4", { className: "text-xs text-gray-500", children: t.settingsView }), _jsxs("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3", children: [_jsxs("div", { children: [_jsx("span", { className: label, children: t.settingsScope }), _jsx(Choice, { ...md, label: t.settingsScope, value: settings.scopeCwd || '', onChange: (v) => onUpdate({ scopeCwd: v || null }), options: [
+    return (_jsx("div", { className: "fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4", onClick: onClose, children: _jsxs("div", { ref: dialogRef, role: "dialog", "aria-modal": "true", "aria-label": t.settingsTitle, tabIndex: -1, onKeyDown: (e) => {
+                trapTab(e);
+                if (e.key !== 'Escape' || e.defaultPrevented)
+                    return;
+                e.preventDefault();
+                e.stopPropagation();
+                // a field saves when it loses the focus
+                document.activeElement?.blur();
+                onClose();
+            }, className: "outline-none w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-gray-900 border border-gray-700 rounded-xl shadow-2xl", onClick: (e) => e.stopPropagation(), children: [_jsxs("div", { className: "flex items-center gap-2 px-5 py-3 border-b border-gray-800 sticky top-0 bg-gray-900 z-10", children: [_jsx(Settings2, { size: 16, className: "text-blue-300" }), _jsx("h3", { className: "text-sm font-semibold text-gray-100", children: t.settingsTitle }), _jsx("button", { onClick: onClose, className: "ml-auto p-1 rounded text-gray-500 hover:text-white hover:bg-gray-800", "aria-label": t.close, children: _jsx(X, { size: 14 }) })] }), _jsxs("div", { className: "p-5 space-y-6", children: [_jsxs("section", { className: "space-y-3", children: [_jsx("h4", { className: "text-xs text-gray-500", children: t.settingsView }), _jsxs("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3", children: [_jsxs("div", { children: [_jsx("span", { className: label, children: t.settingsScope }), _jsx(Choice, { ...md, label: t.settingsScope, value: settings.scopeCwd || '', onChange: (v) => onUpdate({ scopeCwd: v || null }), options: [
                                                         { value: '', label: t.settingsAllSessions },
                                                         ...repos.map((repo) => ({
                                                             value: repo.path,
