@@ -32,7 +32,7 @@ const row = (id: string): AgentSession => ({
 });
 const RESUMED = '8ad3a501-8a76-4085-b7b0-431272c71900';
 
-function setup() {
+function setup(homeAllowed?: boolean) {
   const mock = createMockTransport([row('old')], { latencyMs: 0 });
   const base = orkumoTransport();
   const dispatchAgent = vi.fn(async () => ({
@@ -52,7 +52,13 @@ function setup() {
     agents: { ...mock.agents, dispatchAgent },
     discovery: {
       ...base.discovery!,
-      fetchAgentRepos: vi.fn(async () => ({ cwd: '/w', repos: [], home: '/h', chats: '/chats' })),
+      fetchAgentRepos: vi.fn(async () => ({
+        cwd: '/w',
+        repos: [],
+        home: '/h',
+        homeAllowed,
+        chats: '/chats',
+      })),
       fetchSubagents: vi.fn(async () => []),
       fetchAgentCommands: vi.fn(async () => []),
     },
@@ -105,6 +111,19 @@ describe('composer', () => {
     expect(tabs()).toBe(true);
     act(() => mock.setAgents([row('old')]));
     await waitFor(() => expect(tabs()).toBe(false));
+  });
+
+  it.each([
+    [undefined, '/h'],
+    [false, '/w'],
+  ])('New agent starts in home unless the host refuses that (%s)', async (homeAllowed, folder) => {
+    setup(homeAllowed);
+    await screen.findByText('old');
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /^More: new agent/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /New agent/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'New agent' });
+    expect(within(dialog).getByTitle(/directory/i)).toHaveTextContent(folder);
   });
 
   it('#355: reopening selects the text left behind; nothing is sent or lost', async () => {

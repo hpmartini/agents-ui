@@ -345,9 +345,14 @@ export interface AgentsTransport {
   };
   /** Repos, subagents, slash commands, harnesses and their models for the composer */
   discovery?: {
-    fetchAgentRepos: (
-      cwd?: string | null
-    ) => Promise<{ cwd: string; repos: AgentRepo[]; home?: string; chats?: string }>;
+    fetchAgentRepos: (cwd?: string | null) => Promise<{
+      cwd: string;
+      repos: AgentRepo[];
+      home?: string;
+      /** false: the host refuses a start in `home`, so it is no default */
+      homeAllowed?: boolean;
+      chats?: string;
+    }>;
     fetchSubagents: (cwd?: string | null) => Promise<AgentSubagent[]>;
     fetchAgentCommands: (cwd?: string | null, harness?: 'omp') => Promise<AgentSlashCommand[]>;
     /** Non-Claude harnesses and whether their CLI is installed (null: unknown) */

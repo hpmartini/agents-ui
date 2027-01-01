@@ -348,6 +348,8 @@ export interface AgentsTransport {
             cwd: string;
             repos: AgentRepo[];
             home?: string;
+            /** false: the host refuses a start in `home`, so it is no default */
+            homeAllowed?: boolean;
             chats?: string;
         }>;
         fetchSubagents: (cwd?: string | null) => Promise<AgentSubagent[]>;

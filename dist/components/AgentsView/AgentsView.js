@@ -303,6 +303,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     // New agent "Orchestrator": Remote Control on (Claude app); workers start without
     const [composerOrchestrator, setComposerOrchestrator] = useState(false);
     const [homeDir, setHomeDir] = useState(null);
+    const [homeAllowed, setHomeAllowed] = useState(true);
     // Where chats without a project run (#19 AK-1): `<data>/chats` of the agent target; `discovered`
     // once the discovery data is in (an older host has no chats folder)
     const [chatsDir, setChatsDir] = useState(null);
@@ -636,7 +637,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         opened: openCwd,
         taskCwd,
         targetCwd,
-        homeDir,
+        homeDir: homeAllowed ? homeDir : targetCwd,
     });
     useEffect(() => {
         if (!discovery || !composerOpen || composerHarness !== 'omp' || !composerCwd)
@@ -713,6 +714,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                 cwd: null,
                 repos: [],
                 home: undefined,
+                homeAllowed: undefined,
                 chats: undefined,
             })),
             discovery.fetchAgentCommands(scope).catch(() => []),
@@ -724,6 +726,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             setDefaultCwd(repoData.cwd);
             if (repoData.home)
                 setHomeDir(repoData.home);
+            setHomeAllowed(repoData.homeAllowed !== false);
             if (repoData.chats)
                 setChatsDir(repoData.chats);
             setDiscovered(true);
@@ -2731,7 +2734,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                     if (settings.grouping !== 'project')
                         updateSettings({ grouping: 'project' });
                     setPickFixedOpen(false);
-                } })), pickDirOpen && (_jsx(DirectoryPicker, { choices: composerMode === 'agent' && homeDir
+                } })), pickDirOpen && (_jsx(DirectoryPicker, { choices: composerMode === 'agent' && homeDir && homeAllowed
                     ? [{ name: t.homeChoice, path: homeDir, source: 'home' }, ...directoryChoices]
                     : composerMode === 'chat' && chatsDir
                         ? [{ name: t.chatsChoice, path: chatsDir, source: 'chats' }, ...directoryChoices]

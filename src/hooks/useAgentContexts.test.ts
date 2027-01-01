@@ -76,6 +76,21 @@ describe('useAgentContexts', () => {
     unmount();
   });
 
+  it('reads once more a little after the last change: the lists may have been a cached answer', async () => {
+    const { rerender, unmount } = renderHook(({ sessions }) => useAgentContexts(true, sessions), {
+      initialProps: { sessions: [session({})] },
+      wrapper,
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    fetchMock.mockClear();
+    rerender({ sessions: [session({ status: 'idle', state: 'done' })] });
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(40_000));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
   it('no timer per session: only a slow reconcile while visible, none while hidden', async () => {
     const { unmount } = renderHook(() => useAgentContexts(true, []), { wrapper });
     await flush();

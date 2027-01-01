@@ -574,6 +574,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   // New agent "Orchestrator": Remote Control on (Claude app); workers start without
   const [composerOrchestrator, setComposerOrchestrator] = useState(false);
   const [homeDir, setHomeDir] = useState<string | null>(null);
+  const [homeAllowed, setHomeAllowed] = useState(true);
   // Where chats without a project run (#19 AK-1): `<data>/chats` of the agent target; `discovered`
   // once the discovery data is in (an older host has no chats folder)
   const [chatsDir, setChatsDir] = useState<string | null>(null);
@@ -981,7 +982,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     opened: openCwd,
     taskCwd,
     targetCwd,
-    homeDir,
+    homeDir: homeAllowed ? homeDir : targetCwd,
   });
 
   useEffect(() => {
@@ -1067,6 +1068,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         cwd: null,
         repos: [],
         home: undefined,
+        homeAllowed: undefined,
         chats: undefined,
       })),
       discovery.fetchAgentCommands(scope).catch(() => []),
@@ -1076,6 +1078,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       setRepos(repoData.repos);
       setDefaultCwd(repoData.cwd);
       if (repoData.home) setHomeDir(repoData.home);
+      setHomeAllowed(repoData.homeAllowed !== false);
       if (repoData.chats) setChatsDir(repoData.chats);
       setDiscovered(true);
       setCommands(commandList);
@@ -3930,7 +3933,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       {pickDirOpen && (
         <DirectoryPicker
           choices={
-            composerMode === 'agent' && homeDir
+            composerMode === 'agent' && homeDir && homeAllowed
               ? [{ name: t.homeChoice, path: homeDir, source: 'home' }, ...directoryChoices]
               : composerMode === 'chat' && chatsDir
                 ? [{ name: t.chatsChoice, path: chatsDir, source: 'chats' }, ...directoryChoices]
