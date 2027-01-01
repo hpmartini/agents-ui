@@ -287,7 +287,7 @@ describe('AgentTerminal', () => {
       </>,
       { transport: testTransport({ pty: { attach: vi.fn(), spawn } }) }
     );
-    const live = (ms: number, exitCode: number) => {
+    const live = (ms: number, exitCode: number, stopped = false) => {
       const socket = sockets.at(-1)!;
       act(() => {
         socket.readyState = WebSocket.OPEN;
@@ -295,7 +295,7 @@ describe('AgentTerminal', () => {
         socket.onmessage?.({ data: JSON.stringify({ type: 'connected', pid: 1, cwd: '/w/app' }) });
       });
       act(() => void vi.advanceTimersByTime(ms));
-      act(() => socket.onmessage?.({ data: JSON.stringify({ type: 'exit', exitCode }) }));
+      act(() => socket.onmessage?.({ data: JSON.stringify({ type: 'exit', exitCode, stopped }) }));
       act(() => socket.onclose?.());
     };
     return { spawn, live };
@@ -324,6 +324,20 @@ describe('AgentTerminal', () => {
       const { spawn, live } = failing('t-ran');
       live(60_000, 1);
       act(() => void vi.advanceTimersByTime(1500));
+      expect(spawn).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an agent that was stopped stays stopped until Reattach, also when the window comes back', () => {
+    try {
+      const { spawn, live } = failing('t-stopped');
+      live(60_000, 143, true);
+      act(() => void window.dispatchEvent(new Event('online')));
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(spawn).toHaveBeenCalledTimes(1);
+      act(() => void reattachPane('t-stopped'));
       expect(spawn).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();

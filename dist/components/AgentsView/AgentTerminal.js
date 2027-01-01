@@ -585,6 +585,9 @@ export const AgentTerminal = ({ session, visible, active, focused, onFocus, onCl
                             Date.now() - current.openedAt < START_FAILURE_MS)
                             current.startFailure = String(data.exitCode);
                         update({ connected: false, exited: true });
+                        // stopped on purpose: only Reattach brings it back, not a retry or the window's return
+                        if (data.stopped)
+                            current.userDetached = true;
                         if (!shell)
                             scheduleReattach(current);
                         break;

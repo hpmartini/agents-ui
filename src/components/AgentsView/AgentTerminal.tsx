@@ -720,6 +720,8 @@ export const AgentTerminal: React.FC<AgentTerminalProps> = ({
             )
               current.startFailure = String(data.exitCode);
             update({ connected: false, exited: true });
+            // stopped on purpose: only Reattach brings it back, not a retry or the window's return
+            if (data.stopped) current.userDetached = true;
             if (!shell) scheduleReattach(current);
             break;
           case 'error':

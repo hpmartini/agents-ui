@@ -69,7 +69,7 @@ export interface PtyShellRequest {
 /**
  * The PTY socket speaks Orkumo's protocol: client → `{type:'input',data}`,
  * `{type:'resize',cols,rows}`; server → `{type:'output',data}`,
- * `{type:'connected',pid,cwd,shell?,reattached?}`, `{type:'exit',exitCode}`, `{type:'error',message}`.
+ * `{type:'connected',pid,cwd,shell?,reattached?}`, `{type:'exit',exitCode,stopped?}` (`stopped`: ended on purpose, not reattached), `{type:'error',message}`.
  * A host without WebSockets returns an object with the same surface.
  */
 export type PtySocket = WebSocket;
