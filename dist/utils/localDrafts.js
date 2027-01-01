@@ -105,6 +105,22 @@ export async function readDraftText(scope) {
 export function peekDraftText(scope) {
     return latest(pending.get(scope), localText(scope))?.text;
 }
+/** A draft kept under an earlier scope moves to the one used now, unless that has its own */
+export function adoptDraftText(from, to) {
+    if (latest(pending.get(to), localText(to)))
+        return;
+    const old = latest(pending.get(from), localText(from));
+    if (!old)
+        return;
+    try {
+        localStorage.setItem(PREFIX + to, JSON.stringify(old));
+        localStorage.removeItem(PREFIX + from);
+        pending.delete(from);
+    }
+    catch {
+        // Stays where it is: nothing is lost, it is read again next time.
+    }
+}
 export async function saveDraftText(scope, text, previous, archive = (displaced) => rememberPrompt(scope, displaced)) {
     const old = latest(localText(scope), pending.get(scope));
     const record = { text, revision: Math.max(Date.now() * 1000, (old?.revision ?? 0) + 1) };

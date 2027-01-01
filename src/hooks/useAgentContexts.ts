@@ -7,6 +7,8 @@ import { createThrottle, pollWhileVisible, type Throttle } from '../utils/visibl
 const RECONCILE_MS = 120_000;
 /** Session changes refetch at most this often (the server recomputes only the changed repos) */
 const EVENT_GAP_MS = 10_000;
+/** A change is read once more after this: GitHub lists answered from a cache right after it */
+const FOLLOW_UP_MS = 12_000;
 
 /**
  * What of the sessions can change their repo or PRs: state and turn status (an agent edits,
@@ -54,7 +56,10 @@ export function useAgentContexts(
 
   // While hidden the return to the page reloads anyway
   useEffect(() => {
-    if (key && !document.hidden) onChange.current?.call();
+    if (!key || document.hidden) return;
+    onChange.current?.call();
+    const again = setTimeout(() => onChange.current?.call(), FOLLOW_UP_MS);
+    return () => clearTimeout(again);
   }, [key]);
 
   return contexts;

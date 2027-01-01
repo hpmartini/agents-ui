@@ -119,7 +119,8 @@ export const PullRequestList: React.FC<PullRequestListProps> = ({
   groups,
 }) => {
   const t = useLabels().shell;
-  const loading = Object.keys(contexts).length === 0;
+  // without agents there is nothing to wait for
+  const loading = sessions.length > 0 && Object.keys(contexts).length === 0;
   const shown = groups ? groups.flatMap((g) => g.rows) : filterPullRows(rows, repoFilter);
   // pulls === null means gh could not answer for that repo; never show it as 0
   const unavailable = [

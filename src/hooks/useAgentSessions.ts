@@ -63,13 +63,21 @@ export function useAgentSessions({ active = true }: UseAgentSessionsOptions = {}
   // Target the current `sessions` came from; null while a switch waits for the new list
   const [listTarget, setListTarget] = useState<string | null>(null);
 
+  // Order of the lists: an answer asked for before the shown list arrived is older than it. Taking
+  // it would drop a row that is there already (an agent just started, with its tab) for a moment
+  const listClock = useRef({ now: 0, shown: 0 });
+
   const refresh = useCallback(async () => {
     const asked = targets.getAgentTarget();
+    const askedAt = ++listClock.current.now;
     try {
       const data = await agents.fetchAgents({ cwd: settingsRef.current.scopeCwd });
       // An answer from the instance picked before a switch is not this list
       if (asked !== targets.getAgentTarget()) return;
-      setSessions(data.sessions);
+      if (askedAt > listClock.current.shown) {
+        listClock.current.shown = askedAt;
+        setSessions(data.sessions);
+      }
       setListTarget(asked);
       setReceived(true);
       setDaemon(data.daemon);
@@ -249,6 +257,7 @@ export function useAgentSessions({ active = true }: UseAgentSessionsOptions = {}
       onSessions: (next) => {
         if (targets.getAgentTarget() !== target) return;
         const scope = settingsRef.current.scopeCwd;
+        listClock.current.shown = ++listClock.current.now;
         setSessions(
           scope ? next.filter((s) => s.cwd === scope || s.cwd.startsWith(`${scope}/`)) : next
         );

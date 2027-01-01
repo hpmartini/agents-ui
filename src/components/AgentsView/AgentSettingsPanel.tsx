@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { X, Settings2, AlertTriangle, Power, RefreshCw } from 'lucide-react';
 import { useHost, useTransport } from '../../host';
 import { useLabels } from '../../labels';
+import { useDialogA11y } from '../CommandPalette/useDialogA11y';
 import { Choice } from '../Choice';
 import { GROUP_MODES } from './ProjectsRail';
 import type {
@@ -75,6 +76,8 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
   const daemonApi = useTransport().daemon;
   const labels = useLabels();
   const t = labels.panels;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const trapTab = useDialogA11y(open, dialogRef, () => dialogRef.current);
   if (!open) return null;
 
   const dispatch = settings.dispatch;
@@ -117,11 +120,23 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
     <div
       className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
       onClick={onClose}
-      role="dialog"
-      aria-modal="true"
     >
       <div
-        className="w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-gray-900 border border-gray-700 rounded-xl shadow-2xl"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.settingsTitle}
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          trapTab(e);
+          if (e.key !== 'Escape' || e.defaultPrevented) return;
+          e.preventDefault();
+          e.stopPropagation();
+          // a field saves when it loses the focus
+          (document.activeElement as HTMLElement | null)?.blur();
+          onClose();
+        }}
+        className="outline-none w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-gray-900 border border-gray-700 rounded-xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 px-5 py-3 border-b border-gray-800 sticky top-0 bg-gray-900 z-10">

@@ -50,6 +50,7 @@ import {
   peekDraftText,
   readDraftMedia,
   readDraftText,
+  adoptDraftText,
   readLocalDraft,
   saveDraftText,
   writeDraftMedia,
@@ -161,6 +162,7 @@ import {
   reattachPane,
   typeIntoPane,
   usePaneConnected,
+  usePaneStartFailure,
 } from '../AgentTerminal';
 
 /** Sessions whose view shows only the user's prompts (answers hidden) */
@@ -387,6 +389,10 @@ const NewMessages: React.FC<{ onClick: () => void }> = ({ onClick }) => {
   );
 };
 
+/** First and longest wait before the transcript view is opened again after a failure */
+const OPEN_RETRY_MS = 3_000;
+const OPEN_RETRY_MAX_MS = 30_000;
+
 /**
  * UI view of an agent pane (#189): renders the agent's transcript and types into the pane's
  * terminal. The terminal process is the agent; this view never starts or stops a process.
@@ -395,20 +401,31 @@ export const ChatPane: React.FC<ChatPaneProps> = (props) => {
   const { pane, sessionId } = props;
   const { targets } = useTransport();
   const prefix = [targets?.targetOf(pane.id) ?? '', sessionHarness(pane)];
-  const pendingScope = `chat:${JSON.stringify([...prefix, pane.id, pane.startedAt])}`;
-  const draftScope = pendingScope;
-  const legacyScope = sessionId ? `chat:${JSON.stringify([...prefix, sessionId])}` : pendingScope;
+  // By pane alone: its start time is the client's guess first and the server's value after a
+  // reload, a draft kept under it would be gone then
+  const draftScope = `chat:${JSON.stringify([...prefix, pane.id])}`;
+  const timedScope = `chat:${JSON.stringify([...prefix, pane.id, pane.startedAt])}`;
+  adoptDraftText(timedScope, draftScope);
+  const legacyScope = sessionId ? `chat:${JSON.stringify([...prefix, sessionId])}` : draftScope;
   return (
     <SessionChatPane
       key={draftScope}
       {...props}
       draftScope={draftScope}
       pendingScope={legacyScope}
+      timedScope={timedScope}
     />
   );
 };
 
-const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingScope: string }> = ({
+const SessionChatPane: React.FC<
+  ChatPaneProps & {
+    draftScope: string;
+    /** Where drafts were kept by session, and by pane and start time (A-164): read once */
+    pendingScope: string;
+    timedScope: string;
+  }
+> = ({
   pane,
   agent,
   sessionId,
@@ -437,6 +454,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
   meta,
   draftScope,
   pendingScope,
+  timedScope,
 }) => {
   // the log of this pane's previous UI view (split change): shown at once, the replay merges into it
   const [keptLog] = useState(() => paneLogOf(pane.id, sessionId));
@@ -471,6 +489,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
   const [error, setError] = useState<string | null>(null);
   // The transcript view could not open (e.g. a peer's relay): reason and a retry, this pane only
   const [openError, setOpenError] = useState<string | null>(null);
+  const openFailures = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const mainLog = useFollowLog(listRef, contentRef, undefined, {
@@ -479,6 +498,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
   });
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const connected = usePaneConnected(pane.id);
+  const startFailure = usePaneStartFailure(pane.id);
   const harness = sessionHarness(pane);
   const harnessName = harnessLabel(harness);
   // Threads of an orchestrator chat: a slice of this session, routed by tag (utils/chatThreads)
@@ -499,19 +519,29 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
   useEffect(() => {
     if (!sessionId || !chat) return;
     let cancelled = false;
+    let again: ReturnType<typeof setTimeout> | undefined;
     chat
       .openTranscriptView(pane.id, { harness, sessionId, cwd: cwdRef.current, name: pane.name })
-      .then((view) => !cancelled && (setOpenError(null), setChatId(view.id)))
+      .then((view) => {
+        if (cancelled) return;
+        openFailures.current = 0;
+        setOpenError(null);
+        setChatId(view.id);
+      })
       .catch((e: Error) => {
         if (cancelled) return;
         setOpenError(e.message);
         setChatId(null);
         // what is shown belongs to the session before
         if (openedFor.current !== sessionId) dispatch({ type: 'reset' });
+        // most reasons pass (server busy, a peer that is away): without this the log stays empty
+        const delay = Math.min(OPEN_RETRY_MS * 2 ** openFailures.current++, OPEN_RETRY_MAX_MS);
+        again = setTimeout(() => setGeneration((g) => g + 1), delay);
       });
     // the shown view stays until the next one is open: the log is not emptied in between
     return () => {
       cancelled = true;
+      clearTimeout(again);
     };
     // the name only labels the view, the directory only finds it: neither opens another one
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1088,8 +1118,9 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
       readDraftText(draftScope),
       readDraftMedia<PaneMemory>(draftScope)
         .then(
-          (value) =>
+          async (value) =>
             value ??
+            (await readDraftMedia<PaneMemory>(timedScope)) ??
             (draftScope !== pendingScope ? readLocalDraft<PaneMemory>(pendingScope) : undefined)
         )
         .catch(() => {
@@ -1154,7 +1185,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
     return () => {
       active = false;
     };
-  }, [archiveDraft, bootText, draftReady, draftScope, pendingScope]);
+  }, [archiveDraft, bootText, draftReady, draftScope, pendingScope, timedScope]);
   useLayoutEffect(() => {
     if (!draftReady) return;
     const snapshot = {
@@ -1987,9 +2018,11 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
                 )}
                 {state.messages.length === 0 && (
                   <div className="h-full flex items-center justify-center text-sm text-gray-500">
-                    {sessionId
-                      ? t.emptyChat(harnessName, !!uploads)
-                      : t.waitingForSession(harnessName)}
+                    {startFailure
+                      ? t.startFailed(harnessName, startFailure)
+                      : sessionId
+                        ? t.emptyChat(harnessName, !!uploads)
+                        : t.waitingForSession(harnessName)}
                   </div>
                 )}
                 <ChatFileContext.Provider value={pane.cwd}>

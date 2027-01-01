@@ -152,6 +152,7 @@ uses them for its drawer.
 bun install
 bun run demo        # Vite demo with the mock transport (?locale=de, ?fail=503)
 bun run test        # vitest
+bun run test src/test/sessionRecovery.test.tsx  # reconnect, lost answers, kept drafts; mock data only
 bun run typecheck
 bun run build       # dist/ (ESM + .d.ts + styles.css)
 ```

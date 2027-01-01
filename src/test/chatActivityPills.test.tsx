@@ -142,6 +142,21 @@ describe('activity pills', () => {
     expect(document.activeElement).toBe(pill);
   });
 
+  it('a running sub-agent shows its newest text, and says so while there is none (Orkumo#356)', () => {
+    const s = fold([user('go'), tool('ag', 'Agent', { description: 'Look' })]);
+    const view = (sub: Record<string, ChatBlock[]>) => (
+      <ChatActivity chatId="c1" messages={s.messages} sub={sub} busy={false} />
+    );
+    const { rerender } = renderWithAgents(view({}));
+    fireEvent.click(screen.getByText('Look'));
+    expect(screen.getByText('No sub-agent output yet')).toBeTruthy();
+    rerender(view({ ag: [{ type: 'text', text: 'first' }, { type: 'text', text: 'second' }] }));
+    expect(screen.getByText('second')).toBeTruthy();
+    expect(screen.queryByText('No sub-agent output yet')).toBeNull();
+    // no heading over an empty list
+    expect(screen.queryByText('Steps')).toBeNull();
+  });
+
   it('keeps a finished pill until the next turn starts, then files it under "N done"', () => {
     const events = [
       user('go'),

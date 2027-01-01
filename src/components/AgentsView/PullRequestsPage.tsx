@@ -252,7 +252,7 @@ export const PullRequestsPage: React.FC<PullRequestsPageProps & PullRequestsQuer
       tree={tree}
       selection={selection}
       onSelect={selectRepos}
-      loading={Object.keys(props.contexts).length === 0}
+      loading={props.sessions.length > 0 && Object.keys(props.contexts).length === 0}
     />
   );
 

@@ -27,6 +27,24 @@ export interface MockTransport extends AgentsTransport {
         message?: string;
         status?: number;
     } | null) => void;
+    /** List subscriptions open now, and opened so far (tests: a reconnect must not add one) */
+    listeners: () => {
+        open: number;
+        opened: number;
+    };
+    /** The stream drops: subscribers stay, hear nothing until `reconnect` and then get the list once */
+    disconnect: () => void;
+    reconnect: () => void;
+    /** Every message that reached an agent, in order, whether or not the sender heard back */
+    sent: {
+        id: string;
+        text: string;
+    }[];
+    /**
+     * How the next sends end: `lost` reaches the agent but the answer never comes back (a network
+     * error without a status), `refused` does not reach it (HTTP 409); null: confirmed again
+     */
+    failSends: (how: 'lost' | 'refused' | null) => void;
 }
 /**
  * In-memory transport for the demo and tests: sessions live in an array, `dispatchAgent` adds

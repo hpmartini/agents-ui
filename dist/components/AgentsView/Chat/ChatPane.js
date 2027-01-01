@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronRight, Cpu, FolderOpen, History, Layers, ListTree, Ma
 import { DEFAULT_AGENT_VIEW_SETTINGS, } from '../../../types';
 import { groupAnswers, initialChatState, initialPrompts, pendingPrompts, prependHistory, agentMessage, } from '../../../utils/chatEvents';
 import { attachableFiles, promptWithAttachments } from '../../../utils/composer';
-import { canStoreDraftFiles, claimDraftSend, peekDraftText, readDraftMedia, readDraftText, readLocalDraft, saveDraftText, writeDraftMedia, } from '../../../utils/localDrafts';
+import { canStoreDraftFiles, claimDraftSend, peekDraftText, readDraftMedia, readDraftText, adoptDraftText, readLocalDraft, saveDraftText, writeDraftMedia, } from '../../../utils/localDrafts';
 import { rememberPrompt } from '../../../utils/promptVersions';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
@@ -35,7 +35,7 @@ import { chatAgentState, chatPills, chatPlan, endedIds } from '../../../utils/ch
 import { extractNumberedChoices, screenPrompt } from '../../../utils/agentInput';
 import { dialogKeys, parseAgentDialog } from '../../../utils/agentDialog';
 import { harnessLabel, sessionHarness, stateGlyph } from '../../../utils/agentSessions';
-import { paneActiveTab, paneScreen, paneBtwOverlay, panePromptInput, paneSuggestion, takePaneSuggestion, pressKeys, reattachPane, typeIntoPane, usePaneConnected, } from '../AgentTerminal';
+import { paneActiveTab, paneScreen, paneBtwOverlay, panePromptInput, paneSuggestion, takePaneSuggestion, pressKeys, reattachPane, typeIntoPane, usePaneConnected, usePaneStartFailure, } from '../AgentTerminal';
 /** Sessions whose view shows only the user's prompts (answers hidden) */
 const PROMPTS_ONLY_KEY = 'devOrbitChatPromptsOnly';
 function readPromptsOnly() {
@@ -161,6 +161,9 @@ const NewMessages = ({ onClick }) => {
     // zero height: the log above keeps its size, so the reader's place does not move
     _jsx("div", { className: "relative h-0 shrink-0", children: _jsxs("button", { type: "button", onClick: onClick, className: "absolute bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-blue-400/40 bg-blue-600 px-3 py-1 text-xs font-medium text-white shadow-lg hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-blue-300", children: [_jsx("span", { "aria-hidden": true, children: "\u2193 " }), t.newMessages] }) }));
 };
+/** First and longest wait before the transcript view is opened again after a failure */
+const OPEN_RETRY_MS = 3_000;
+const OPEN_RETRY_MAX_MS = 30_000;
 /**
  * UI view of an agent pane (#189): renders the agent's transcript and types into the pane's
  * terminal. The terminal process is the agent; this view never starts or stops a process.
@@ -169,12 +172,15 @@ export const ChatPane = (props) => {
     const { pane, sessionId } = props;
     const { targets } = useTransport();
     const prefix = [targets?.targetOf(pane.id) ?? '', sessionHarness(pane)];
-    const pendingScope = `chat:${JSON.stringify([...prefix, pane.id, pane.startedAt])}`;
-    const draftScope = pendingScope;
-    const legacyScope = sessionId ? `chat:${JSON.stringify([...prefix, sessionId])}` : pendingScope;
-    return (_jsx(SessionChatPane, { ...props, draftScope: draftScope, pendingScope: legacyScope }, draftScope));
+    // By pane alone: its start time is the client's guess first and the server's value after a
+    // reload, a draft kept under it would be gone then
+    const draftScope = `chat:${JSON.stringify([...prefix, pane.id])}`;
+    const timedScope = `chat:${JSON.stringify([...prefix, pane.id, pane.startedAt])}`;
+    adoptDraftText(timedScope, draftScope);
+    const legacyScope = sessionId ? `chat:${JSON.stringify([...prefix, sessionId])}` : draftScope;
+    return (_jsx(SessionChatPane, { ...props, draftScope: draftScope, pendingScope: legacyScope, timedScope: timedScope }, draftScope));
 };
-const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focused, submitKey, showSteps, onToggleSteps, threadTabs = false, planInChat = false, backgroundInChat = false, onFocus, onClose, onMaximize, onShowTerminal, headerProps, hostActions, contextTokens, handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens, paneView = null, onClosePaneView, rowActions, revealSeq = 0, renderStatus, meta, draftScope, pendingScope, }) => {
+const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focused, submitKey, showSteps, onToggleSteps, threadTabs = false, planInChat = false, backgroundInChat = false, onFocus, onClose, onMaximize, onShowTerminal, headerProps, hostActions, contextTokens, handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens, paneView = null, onClosePaneView, rowActions, revealSeq = 0, renderStatus, meta, draftScope, pendingScope, timedScope, }) => {
     // the log of this pane's previous UI view (split change): shown at once, the replay merges into it
     const [keptLog] = useState(() => paneLogOf(pane.id, sessionId));
     const [state, dispatch] = useReducer(reducer, keptLog?.state ?? initialChatState);
@@ -202,6 +208,7 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     const [error, setError] = useState(null);
     // The transcript view could not open (e.g. a peer's relay): reason and a retry, this pane only
     const [openError, setOpenError] = useState(null);
+    const openFailures = useRef(0);
     const listRef = useRef(null);
     const contentRef = useRef(null);
     const mainLog = useFollowLog(listRef, contentRef, undefined, {
@@ -210,6 +217,7 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
     });
     const inputRef = useRef(null);
     const connected = usePaneConnected(pane.id);
+    const startFailure = usePaneStartFailure(pane.id);
     const harness = sessionHarness(pane);
     const harnessName = harnessLabel(harness);
     // Threads of an orchestrator chat: a slice of this session, routed by tag (utils/chatThreads)
@@ -223,9 +231,16 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         if (!sessionId || !chat)
             return;
         let cancelled = false;
+        let again;
         chat
             .openTranscriptView(pane.id, { harness, sessionId, cwd: cwdRef.current, name: pane.name })
-            .then((view) => !cancelled && (setOpenError(null), setChatId(view.id)))
+            .then((view) => {
+            if (cancelled)
+                return;
+            openFailures.current = 0;
+            setOpenError(null);
+            setChatId(view.id);
+        })
             .catch((e) => {
             if (cancelled)
                 return;
@@ -234,10 +249,14 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
             // what is shown belongs to the session before
             if (openedFor.current !== sessionId)
                 dispatch({ type: 'reset' });
+            // most reasons pass (server busy, a peer that is away): without this the log stays empty
+            const delay = Math.min(OPEN_RETRY_MS * 2 ** openFailures.current++, OPEN_RETRY_MAX_MS);
+            again = setTimeout(() => setGeneration((g) => g + 1), delay);
         });
         // the shown view stays until the next one is open: the log is not emptied in between
         return () => {
             cancelled = true;
+            clearTimeout(again);
         };
         // the name only labels the view, the directory only finds it: neither opens another one
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -777,7 +796,8 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         void Promise.all([
             readDraftText(draftScope),
             readDraftMedia(draftScope)
-                .then((value) => value ??
+                .then(async (value) => value ??
+                (await readDraftMedia(timedScope)) ??
                 (draftScope !== pendingScope ? readLocalDraft(pendingScope) : undefined))
                 .catch(() => {
                 if (active) {
@@ -847,7 +867,7 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         return () => {
             active = false;
         };
-    }, [archiveDraft, bootText, draftReady, draftScope, pendingScope]);
+    }, [archiveDraft, bootText, draftReady, draftScope, pendingScope, timedScope]);
     useLayoutEffect(() => {
         if (!draftReady)
             return;
@@ -1278,9 +1298,11 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
                                             mainLog.onScroll();
                                             if (e.currentTarget.scrollTop < LOAD_OLDER_PX)
                                                 loadOlder();
-                                        }, children: _jsxs("div", { ref: contentRef, children: [state.older?.more && (_jsx("div", { className: "flex justify-center py-2", role: "status", children: loadingOlder ? (_jsx("span", { className: "text-xs text-gray-500", children: t.loadingEarlier })) : (_jsx("button", { type: "button", onClick: loadOlder, className: "text-xs text-gray-400 hover:text-gray-200 underline-offset-2 hover:underline", children: t.loadEarlier })) })), state.messages.length === 0 && (_jsx("div", { className: "h-full flex items-center justify-center text-sm text-gray-500", children: sessionId
-                                                        ? t.emptyChat(harnessName, !!uploads)
-                                                        : t.waitingForSession(harnessName) })), _jsxs(ChatFileContext.Provider, { value: pane.cwd, children: [_jsx(ChatRepliesContext.Provider, { value: replies, children: _jsx(ThreadLog, { items: shown, threads: listed, byThread: routed.byThread, onOpenThread: openThreadIn, showSteps: showSteps, harness: harnessName, model: state.model, live: isLive, held: heldByTab.get('main') }) }), workingCard && !promptsOnly && !lastThread && (_jsx(ChatItemView, { item: null, showSteps: showSteps, live: true, harness: harnessName, model: state.model }))] })] }) }), mainLog.unseen && _jsx(NewMessages, { onClick: mainLog.toEnd }), questionSlot(null)] }), activeTab && (_jsxs("div", { "data-thread-panel": openId ?? DRAFT_THREAD, className: "relative flex min-h-0 min-w-0 flex-1 flex-col", children: [_jsx("div", { ref: threadListRef, role: "log", "aria-label": openThread ? threadTitle(openThread.name) : t.threads, className: "min-h-20 flex-1 overflow-y-auto [overflow-anchor:none] px-3 py-1 sm:px-4", onScroll: threadLog.onScroll, onWheel: threadLog.onWheel, children: _jsxs("div", { ref: threadContentRef, children: [needsOlder && (_jsx("div", { role: "status", className: "py-2 text-center text-xs text-gray-500", children: t.loadingThreadHistory })), threadParent && (_jsx("div", { className: "opacity-70", "data-thread-parent": true, children: _jsx(ChatItemView, { item: threadParent, showSteps: false, harness: harnessName, model: state.model }) })), _jsx(ChatFileContext.Provider, { value: pane.cwd, children: _jsxs(ChatRepliesContext.Provider, { value: replies, children: [_jsx(ThreadLog, { items: threadItems, threads: listed, byThread: routed.byThread, onOpenThread: openThreadIn, showSteps: showSteps, harness: harnessName, model: state.model, live: isLive, origin: openThread?.origin, noAnswerAt: noAnswerSince(threadItems, tags), held: openId ? heldByTab.get(openId) : undefined }), workingCard && openThread && lastThread === openThread.id && (_jsx(ChatItemView, { item: null, showSteps: showSteps, live: true, harness: harnessName, model: state.model }))] }) }), openThread && threadItems.length === 0 && !threadParent && (_jsx("p", { className: "py-3 text-xs text-gray-500", children: t.firstThreadMessage(openThread.tag) })), !openThread && (_jsx("p", { className: "py-3 text-xs text-gray-500", children: t.threadWithoutTaskHint }))] }) }), threadLog.unseen && _jsx(NewMessages, { onClick: threadLog.toEnd }), questionSlot(openId), openThread?.binding && (_jsx("div", { className: "shrink-0 px-2 pb-1 text-[11px] text-gray-500", children: _jsx("span", { className: "truncate", children: t.boundTo(openThread.repo ?? null) }) }))] })), _jsxs("div", { className: "shrink-0 border-t border-gray-800 p-2", children: [failure !== null && (_jsxs("section", { role: "alert", "aria-label": glyph.label, "data-failure-card": true, className: "mb-2 flex gap-2 rounded-md border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm", children: [_jsx(TriangleAlert, { size: 14, "aria-hidden": true, className: "mt-0.5 shrink-0 text-red-300" }), _jsxs("div", { className: "min-w-0 flex-1", children: [_jsx("div", { className: "text-xs font-medium text-red-200", children: glyph.label }), failure && (_jsx("p", { className: "mt-0.5 max-h-32 max-w-[60ch] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-gray-200", children: failure })), _jsxs("div", { className: "mt-2 flex flex-wrap gap-1.5", children: [FAILURE_ACTIONS.flatMap((id) => rowActions?.find((a) => a.id === id) ?? []).map((a) => (_jsx("button", { type: "button", disabled: a.disabled, onClick: a.onSelect, className: "rounded border border-red-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-red-500/20 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50", children: a.label }, a.id))), _jsx("button", { type: "button", onClick: onShowTerminal, className: "rounded border border-red-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-red-500/20 focus-visible:outline-2 focus-visible:outline-blue-400", children: t.showLog })] })] })] })), recap && (_jsxs("section", { "aria-label": t.recap, "data-chat-recap": true, className: "mb-2 flex gap-2 rounded-md border border-gray-700/70 bg-gray-900/70 px-3 py-2 text-sm text-gray-300", children: [_jsx(History, { size: 14, "aria-hidden": true, className: "mt-0.5 shrink-0 text-gray-500" }), _jsxs("p", { className: "max-h-24 min-w-0 overflow-y-auto whitespace-pre-wrap", children: [_jsx("span", { className: "text-gray-500", children: t.recapPrefix }), recap.text] })] })), prompt !== null && !dialog && (_jsxs("div", { role: "status", className: "mb-2 rounded-md border border-amber-400/40 bg-amber-500/10 p-2", children: [_jsx("div", { className: "text-xs font-medium text-amber-200", children: t.agentAskingPrompt }), _jsx("pre", { className: "mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-gray-200 font-mono", children: prompt }), choices.length > 0 && (_jsx("div", { className: "mt-2 flex flex-wrap gap-1.5", children: choices.map((c) => (_jsxs("button", { type: "button", disabled: !connected, onClick: () => answerPrompt(String(c.number)), className: "rounded border border-amber-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-amber-500/20 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50", children: [c.number, ". ", c.label] }, c.number))) }))] })), question && questionOwner === viewTab && activeTab !== DRAFT_THREAD && (_jsxs("button", { type: "button", "data-question-banner": true, onClick: () => inputRef.current?.focus(), className: "mb-2 flex w-full items-start gap-2 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-left text-xs text-amber-100 hover:bg-amber-500/15 focus-visible:outline-2 focus-visible:outline-blue-400", children: [_jsx(MessageSquare, { size: 13, "aria-hidden": true, className: "mt-0.5 shrink-0 text-amber-300" }), _jsx("span", { className: "min-w-0 flex-1 whitespace-pre-wrap", children: question.text }), question.source === 'prose' && (_jsx("span", { className: "shrink-0 text-gray-500", children: t.fromAnswerText }))] })), chatId && (_jsx(ChatActivity, { chatId: chatId, messages: tabMessages, sub: state.sub, busy: busy, endedTasks: endedTasks, showPlan: !planSide, showWork: !workSide })), openError && (_jsxs("div", { role: "alert", className: "mb-1 flex items-center gap-2 text-xs text-red-300", children: [_jsx("span", { className: "min-w-0", children: t.uiViewFailed(openError) }), _jsx("button", { type: "button", onClick: () => (setOpenError(null), setGeneration((g) => g + 1)), className: "shrink-0 rounded border border-red-400/40 px-2 py-0.5 text-red-200 hover:bg-red-500/10 focus-visible:outline focus-visible:outline-1 focus-visible:outline-red-300", children: t.tryAgain })] })), error && (_jsx("div", { role: "alert", className: "mb-1 text-xs text-red-300", children: error })), quote && _jsx(QuoteChip, { quote: quote, onRemove: () => setQuote(null) }), threads.enabled && (_jsxs("div", { "data-composer-target": true, className: "mb-1 truncate text-[11px] text-gray-500", children: [t.toTarget, ' ', _jsx("strong", { className: "font-semibold text-gray-300", children: openThread
+                                        }, children: _jsxs("div", { ref: contentRef, children: [state.older?.more && (_jsx("div", { className: "flex justify-center py-2", role: "status", children: loadingOlder ? (_jsx("span", { className: "text-xs text-gray-500", children: t.loadingEarlier })) : (_jsx("button", { type: "button", onClick: loadOlder, className: "text-xs text-gray-400 hover:text-gray-200 underline-offset-2 hover:underline", children: t.loadEarlier })) })), state.messages.length === 0 && (_jsx("div", { className: "h-full flex items-center justify-center text-sm text-gray-500", children: startFailure
+                                                        ? t.startFailed(harnessName, startFailure)
+                                                        : sessionId
+                                                            ? t.emptyChat(harnessName, !!uploads)
+                                                            : t.waitingForSession(harnessName) })), _jsxs(ChatFileContext.Provider, { value: pane.cwd, children: [_jsx(ChatRepliesContext.Provider, { value: replies, children: _jsx(ThreadLog, { items: shown, threads: listed, byThread: routed.byThread, onOpenThread: openThreadIn, showSteps: showSteps, harness: harnessName, model: state.model, live: isLive, held: heldByTab.get('main') }) }), workingCard && !promptsOnly && !lastThread && (_jsx(ChatItemView, { item: null, showSteps: showSteps, live: true, harness: harnessName, model: state.model }))] })] }) }), mainLog.unseen && _jsx(NewMessages, { onClick: mainLog.toEnd }), questionSlot(null)] }), activeTab && (_jsxs("div", { "data-thread-panel": openId ?? DRAFT_THREAD, className: "relative flex min-h-0 min-w-0 flex-1 flex-col", children: [_jsx("div", { ref: threadListRef, role: "log", "aria-label": openThread ? threadTitle(openThread.name) : t.threads, className: "min-h-20 flex-1 overflow-y-auto [overflow-anchor:none] px-3 py-1 sm:px-4", onScroll: threadLog.onScroll, onWheel: threadLog.onWheel, children: _jsxs("div", { ref: threadContentRef, children: [needsOlder && (_jsx("div", { role: "status", className: "py-2 text-center text-xs text-gray-500", children: t.loadingThreadHistory })), threadParent && (_jsx("div", { className: "opacity-70", "data-thread-parent": true, children: _jsx(ChatItemView, { item: threadParent, showSteps: false, harness: harnessName, model: state.model }) })), _jsx(ChatFileContext.Provider, { value: pane.cwd, children: _jsxs(ChatRepliesContext.Provider, { value: replies, children: [_jsx(ThreadLog, { items: threadItems, threads: listed, byThread: routed.byThread, onOpenThread: openThreadIn, showSteps: showSteps, harness: harnessName, model: state.model, live: isLive, origin: openThread?.origin, noAnswerAt: noAnswerSince(threadItems, tags), held: openId ? heldByTab.get(openId) : undefined }), workingCard && openThread && lastThread === openThread.id && (_jsx(ChatItemView, { item: null, showSteps: showSteps, live: true, harness: harnessName, model: state.model }))] }) }), openThread && threadItems.length === 0 && !threadParent && (_jsx("p", { className: "py-3 text-xs text-gray-500", children: t.firstThreadMessage(openThread.tag) })), !openThread && (_jsx("p", { className: "py-3 text-xs text-gray-500", children: t.threadWithoutTaskHint }))] }) }), threadLog.unseen && _jsx(NewMessages, { onClick: threadLog.toEnd }), questionSlot(openId), openThread?.binding && (_jsx("div", { className: "shrink-0 px-2 pb-1 text-[11px] text-gray-500", children: _jsx("span", { className: "truncate", children: t.boundTo(openThread.repo ?? null) }) }))] })), _jsxs("div", { className: "shrink-0 border-t border-gray-800 p-2", children: [failure !== null && (_jsxs("section", { role: "alert", "aria-label": glyph.label, "data-failure-card": true, className: "mb-2 flex gap-2 rounded-md border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm", children: [_jsx(TriangleAlert, { size: 14, "aria-hidden": true, className: "mt-0.5 shrink-0 text-red-300" }), _jsxs("div", { className: "min-w-0 flex-1", children: [_jsx("div", { className: "text-xs font-medium text-red-200", children: glyph.label }), failure && (_jsx("p", { className: "mt-0.5 max-h-32 max-w-[60ch] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-gray-200", children: failure })), _jsxs("div", { className: "mt-2 flex flex-wrap gap-1.5", children: [FAILURE_ACTIONS.flatMap((id) => rowActions?.find((a) => a.id === id) ?? []).map((a) => (_jsx("button", { type: "button", disabled: a.disabled, onClick: a.onSelect, className: "rounded border border-red-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-red-500/20 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50", children: a.label }, a.id))), _jsx("button", { type: "button", onClick: onShowTerminal, className: "rounded border border-red-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-red-500/20 focus-visible:outline-2 focus-visible:outline-blue-400", children: t.showLog })] })] })] })), recap && (_jsxs("section", { "aria-label": t.recap, "data-chat-recap": true, className: "mb-2 flex gap-2 rounded-md border border-gray-700/70 bg-gray-900/70 px-3 py-2 text-sm text-gray-300", children: [_jsx(History, { size: 14, "aria-hidden": true, className: "mt-0.5 shrink-0 text-gray-500" }), _jsxs("p", { className: "max-h-24 min-w-0 overflow-y-auto whitespace-pre-wrap", children: [_jsx("span", { className: "text-gray-500", children: t.recapPrefix }), recap.text] })] })), prompt !== null && !dialog && (_jsxs("div", { role: "status", className: "mb-2 rounded-md border border-amber-400/40 bg-amber-500/10 p-2", children: [_jsx("div", { className: "text-xs font-medium text-amber-200", children: t.agentAskingPrompt }), _jsx("pre", { className: "mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-gray-200 font-mono", children: prompt }), choices.length > 0 && (_jsx("div", { className: "mt-2 flex flex-wrap gap-1.5", children: choices.map((c) => (_jsxs("button", { type: "button", disabled: !connected, onClick: () => answerPrompt(String(c.number)), className: "rounded border border-amber-400/40 bg-gray-900 px-2 py-1 text-xs text-gray-100 hover:bg-amber-500/20 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50", children: [c.number, ". ", c.label] }, c.number))) }))] })), question && questionOwner === viewTab && activeTab !== DRAFT_THREAD && (_jsxs("button", { type: "button", "data-question-banner": true, onClick: () => inputRef.current?.focus(), className: "mb-2 flex w-full items-start gap-2 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-left text-xs text-amber-100 hover:bg-amber-500/15 focus-visible:outline-2 focus-visible:outline-blue-400", children: [_jsx(MessageSquare, { size: 13, "aria-hidden": true, className: "mt-0.5 shrink-0 text-amber-300" }), _jsx("span", { className: "min-w-0 flex-1 whitespace-pre-wrap", children: question.text }), question.source === 'prose' && (_jsx("span", { className: "shrink-0 text-gray-500", children: t.fromAnswerText }))] })), chatId && (_jsx(ChatActivity, { chatId: chatId, messages: tabMessages, sub: state.sub, busy: busy, endedTasks: endedTasks, showPlan: !planSide, showWork: !workSide })), openError && (_jsxs("div", { role: "alert", className: "mb-1 flex items-center gap-2 text-xs text-red-300", children: [_jsx("span", { className: "min-w-0", children: t.uiViewFailed(openError) }), _jsx("button", { type: "button", onClick: () => (setOpenError(null), setGeneration((g) => g + 1)), className: "shrink-0 rounded border border-red-400/40 px-2 py-0.5 text-red-200 hover:bg-red-500/10 focus-visible:outline focus-visible:outline-1 focus-visible:outline-red-300", children: t.tryAgain })] })), error && (_jsx("div", { role: "alert", className: "mb-1 text-xs text-red-300", children: error })), quote && _jsx(QuoteChip, { quote: quote, onRemove: () => setQuote(null) }), threads.enabled && (_jsxs("div", { "data-composer-target": true, className: "mb-1 truncate text-[11px] text-gray-500", children: [t.toTarget, ' ', _jsx("strong", { className: "font-semibold text-gray-300", children: openThread
                                                     ? threadTitle(openThread.name)
                                                     : activeTab === DRAFT_THREAD
                                                         ? t.newThread

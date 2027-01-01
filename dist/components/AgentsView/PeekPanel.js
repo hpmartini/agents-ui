@@ -9,6 +9,7 @@ import { renderTerminalScreen } from '../../utils/terminalScreen';
 import { useDialogA11y } from '../CommandPalette/useDialogA11y';
 import { appOriginLabel, sessionHarness, stateGlyph } from '../../utils/agentSessions';
 import { openInSystemBrowser } from '../../utils/links';
+import { deliveryUnknown, readPeekReply, usePeekReply, writePeekReply, } from '../../utils/peekReplies';
 import { pollWhileVisible } from '../../utils/visiblePoll';
 /**
  * Peek panel: recent output / blocking question of a session plus a reply input.
@@ -21,8 +22,11 @@ import { pollWhileVisible } from '../../utils/visiblePoll';
 export const PeekPanel = ({ session, onClose, onAttach, onReply, paneReply = false, }) => {
     const [logs, setLogs] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [reply, setReply] = useState('');
-    const [sending, setSending] = useState(false);
+    const { text: reply, open: openDelivery } = usePeekReply(session.id);
+    const setReply = (text) => writePeekReply(session.id, { text });
+    // the session a reply is under way to: the panel may show another one meanwhile
+    const [sendingTo, setSendingTo] = useState(null);
+    const sending = sendingTo === session.id;
     const replyRef = useRef(null);
     const outputRef = useRef(null);
     const dialogRef = useRef(null);
@@ -99,22 +103,38 @@ export const PeekPanel = ({ session, onClose, onAttach, onReply, paneReply = fal
     // only a dialog's options: a numbered list in an answer or the input's ghost text "❯ 1." is none
     const prompt = canReply && logs?.source === 'logs' ? screenPrompt(screen) : null;
     const choices = prompt ? extractNumberedChoices(prompt) : [];
-    const send = async (text) => {
-        if (!text.trim() || sending)
+    // `again`: the explicit button. Enter never repeats a message whose delivery is open
+    const send = async (text, again = false) => {
+        if (!text.trim() || sendingTo !== null)
             return;
-        setSending(true);
+        if (!again && text === openDelivery)
+            return;
+        const id = session.id;
+        setSendingTo(id);
+        // open until the answer is here, also for a panel that closes or reloads meanwhile
+        writePeekReply(id, { open: text });
         try {
             await onReply(text);
-            setReply('');
+            const typed = readPeekReply(id).text;
+            writePeekReply(id, { open: null, text: typed === text ? '' : typed });
             toast.success(text.startsWith('!') ? t.peekCommandSent : t.peekReplySent);
             setTimeout(load, 1500);
         }
         catch (err) {
-            toast.error(err instanceof Error ? err.message : t.peekReplyFailed);
+            if (!deliveryUnknown(err)) {
+                writePeekReply(id, { open: null });
+                toast.error(err instanceof Error ? err.message : t.peekReplyFailed);
+            }
+            else
+                setTimeout(load, 1500);
         }
         finally {
-            setSending(false);
+            setSendingTo(null);
         }
+    };
+    const settleDelivery = () => {
+        writePeekReply(session.id, { open: null, text: reply === openDelivery ? '' : reply });
+        replyRef.current?.focus();
     };
     const handleKeyDown = (e) => {
         if (e.key === 'Enter') {
@@ -150,7 +170,7 @@ export const PeekPanel = ({ session, onClose, onAttach, onReply, paneReply = fal
                             toast.success(t.peekIdCopied);
                         }, className: "p-1 rounded text-gray-500 hover:text-white hover:bg-gray-800", title: t.peekCopyId, children: _jsx(Copy, { size: 12 }) }), _jsx("button", { onClick: () => setExpanded((v) => !v), className: "p-1 rounded text-gray-500 hover:text-white hover:bg-gray-800", title: expanded ? t.peekBackToPanelEsc : t.peekOpenLarge, "aria-label": expanded ? t.peekBackToPanel : t.peekOpenLarge, children: expanded ? _jsx(Minimize2, { size: 12 }) : _jsx(Maximize2, { size: 12 }) }), appUrl ? (_jsxs("button", { onClick: () => openInSystemBrowser(appUrl), className: "flex items-center gap-1 px-2 py-1 rounded text-xs bg-blue-600/20 text-blue-300 hover:bg-blue-600/40", title: t.peekOpenOnClaudeAi, children: [_jsx(ExternalLink, { size: 12 }), " claude.ai"] })) : onAttach ? (_jsxs("button", { onClick: onAttach, className: "flex items-center gap-1 px-2 py-1 rounded text-xs bg-blue-600/20 text-blue-300 hover:bg-blue-600/40", title: harness ? t.peekOpenInTerminal : t.peekAttachTitle, children: [_jsx(ArrowRight, { size: 12 }), " ", harness ? t.open : t.peekAttach] })) : null, _jsx("button", { onClick: onClose, className: "p-1 rounded text-gray-500 hover:text-white hover:bg-gray-800", title: t.peekCloseTitle, children: _jsx(X, { size: 14 }) })] }), _jsxs("div", { className: "px-3 py-2 border-b border-gray-800 text-xs space-y-1 shrink-0", children: [_jsxs("div", { className: "text-gray-400", children: [_jsx("span", { className: "text-gray-500", children: t.peekState }), glyph.label.toLowerCase(), session.app && (_jsx("span", { className: "text-violet-300", children: t.peekStartedInApp(appOriginLabel(session) ?? '') })), session.waitingFor && (_jsx("span", { className: "text-yellow-400", children: t.peekWaitingFor(session.waitingFor) })), session.tokens != null && (_jsx("span", { className: "text-gray-500", children: t.peekTokens(session.tokens) }))] }), session.detail && _jsx("div", { className: "text-gray-300", children: session.detail }), session.intent && (_jsxs("div", { className: "text-gray-500 line-clamp-3", title: session.intent, children: [_jsx("span", { className: "text-gray-500", children: t.peekTask }), session.intent] })), session.worktree && (_jsxs("div", { className: "text-gray-500 font-mono truncate", children: [t.peekWorktree, " ", session.worktree] })), session.links.length > 0 && (_jsx("div", { className: "flex flex-wrap gap-1 pt-1", children: session.links.map((link) => (_jsxs("a", { href: link.href, target: "_blank", rel: "noreferrer", className: "flex items-center gap-1 px-1.5 py-0.5 rounded border border-gray-700 text-gray-300 hover:border-blue-500/50 hover:text-white", children: [link.provider === 'gitlab' ? '!' : '#', link.number ?? 'PR', " ", link.title ? `· ${link.title}` : '', _jsx(ExternalLink, { size: 9 })] }, link.id))) }))] }), (logsApi || logs) && (_jsxs("div", { ref: outputRef, className: "flex-1 overflow-auto min-h-0 p-3 font-mono text-xs leading-5", style: { backgroundColor: '#1a274b' }, children: [loading && !logs ? (_jsx("div", { className: "text-gray-500 italic", children: t.peekLoading })) : logs?.source === 'transcript' ? (logs.entries.length === 0 ? (_jsx("div", { className: "text-gray-500 italic", children: logs.note || t.peekNoOutput })) : (logs.entries.map((entry, idx) => (_jsxs("div", { className: `mb-3 whitespace-pre-wrap break-words ${entry.role === 'user' ? 'text-blue-300' : 'text-gray-200'}`, children: [_jsx("span", { className: "text-gray-500 select-none", children: entry.role === 'user' ? '❯ ' : '● ' }), entry.text] }, idx))))) : outputLines.length === 0 ? (_jsx("div", { className: "text-gray-500 italic", children: logs?.note || t.peekNoOutput })) : (
                     // Terminal layout: no wrapping (it would tear tables apart), scroll sideways instead
-                    _jsx("pre", { className: "w-max min-w-full whitespace-pre text-gray-300", "data-peek-screen": true, children: outputLines.join('\n') })), session.result && logs?.source === 'transcript' && (_jsx("div", { className: "mt-2 pt-2 border-t border-gray-800 text-emerald-300 whitespace-pre-wrap", children: session.result }))] })), choices.length > 0 && (_jsx("div", { className: "flex flex-wrap gap-1 px-3 py-2 border-t border-gray-800 shrink-0", children: choices.map((choice) => (_jsxs("button", { onClick: () => send(String(choice.number)), className: "px-2 py-1 rounded border border-gray-700 text-xs text-gray-200 hover:border-blue-500/60 hover:bg-blue-600/10", children: [_jsx("span", { className: "text-blue-300 font-mono mr-1", children: choice.number }), choice.label] }, choice.number))) })), canReply && (_jsxs("div", { className: "border-t border-gray-800 px-3 py-2 shrink-0", children: [session.suggestedReply && !reply && (_jsxs("div", { className: "text-[11px] text-gray-500 mb-1 truncate", children: [_jsx("kbd", { className: "kbd", children: "Tab" }), " ", session.suggestedReply] })), _jsxs("div", { className: "flex items-center gap-2", children: [_jsx("span", { className: "text-blue-300 font-mono", children: "\u276F" }), _jsx("input", { ref: replyRef, value: reply, onChange: (e) => setReply(e.target.value), onKeyDown: handleKeyDown, disabled: sending || !!session.app || replyInTerminal, placeholder: session.app
+                    _jsx("pre", { className: "w-max min-w-full whitespace-pre text-gray-300", "data-peek-screen": true, children: outputLines.join('\n') })), session.result && logs?.source === 'transcript' && (_jsx("div", { className: "mt-2 pt-2 border-t border-gray-800 text-emerald-300 whitespace-pre-wrap", children: session.result }))] })), choices.length > 0 && (_jsx("div", { className: "flex flex-wrap gap-1 px-3 py-2 border-t border-gray-800 shrink-0", children: choices.map((choice) => (_jsxs("button", { onClick: () => send(String(choice.number)), className: "px-2 py-1 rounded border border-gray-700 text-xs text-gray-200 hover:border-blue-500/60 hover:bg-blue-600/10", children: [_jsx("span", { className: "text-blue-300 font-mono mr-1", children: choice.number }), choice.label] }, choice.number))) })), canReply && (_jsxs("div", { className: "border-t border-gray-800 px-3 py-2 shrink-0", children: [session.suggestedReply && !reply && (_jsxs("div", { className: "text-[11px] text-gray-500 mb-1 truncate", children: [_jsx("kbd", { className: "kbd", children: "Tab" }), " ", session.suggestedReply] })), openDelivery !== null && !sending && (_jsxs("div", { role: "alert", className: "mb-2 rounded border border-yellow-600/50 px-2 py-1.5 text-xs text-yellow-200", children: [_jsx("p", { children: t.peekDeliveryOpen }), _jsx("p", { className: "my-1 truncate font-mono text-gray-300", title: openDelivery, children: openDelivery }), _jsxs("div", { className: "flex gap-2", children: [_jsx("button", { type: "button", onClick: settleDelivery, className: "rounded border border-gray-600 px-2 py-0.5 text-gray-100 hover:bg-gray-800", children: t.peekDeliveryArrived }), _jsx("button", { type: "button", onClick: () => send(openDelivery, true), className: "rounded border border-gray-600 px-2 py-0.5 text-gray-100 hover:bg-gray-800", children: t.peekDeliveryAgain })] })] })), _jsxs("div", { className: "flex items-center gap-2", children: [_jsx("span", { className: "text-blue-300 font-mono", children: "\u276F" }), _jsx("input", { ref: replyRef, value: reply, onChange: (e) => setReply(e.target.value), onKeyDown: handleKeyDown, disabled: sending || !!session.app || replyInTerminal, placeholder: session.app
                                     ? t.peekReplyInApp
                                     : replyInTerminal
                                         ? t.peekReplyHarness

@@ -7,7 +7,12 @@ import type { AgentSession } from '../types';
 import type { AgentsTransport, PtySocket } from '../transport';
 import { renderWithAgents, testHost, testTransport } from './agents';
 import { registerShellBrowser } from '../utils/links';
-import { AgentTerminal, typeIntoPane } from '../components/AgentsView/AgentTerminal';
+import {
+  AgentTerminal,
+  reattachPane,
+  typeIntoPane,
+  usePaneStartFailure,
+} from '../components/AgentsView/AgentTerminal';
 
 // xterm needs a canvas and real layout: a stand-in that records what reaches it
 const terminals = vi.hoisted(() => [] as { write: Mock; options: Record<string, unknown> }[]);
@@ -258,6 +263,105 @@ describe('AgentTerminal', () => {
       args: ['-r', 'x'],
     });
     expect(attach).not.toHaveBeenCalled();
+  });
+
+  const failing = (id: string) => {
+    vi.useFakeTimers();
+    const sockets: ReturnType<typeof fakeSocket>[] = [];
+    const spawn = vi.fn(() => {
+      sockets.push(fakeSocket());
+      return sockets.at(-1) as unknown as PtySocket;
+    });
+    const Failure = () => <output>{String(usePaneStartFailure(id))}</output>;
+    renderWithAgents(
+      <>
+        <AgentTerminal
+          session={session(id, { ptyCommand: 'omp', ptyArgs: ['-r', 'gone'] })}
+          visible
+          active
+          focused={false}
+          onFocus={() => {}}
+          onClose={() => {}}
+        />
+        <Failure />
+      </>,
+      { transport: testTransport({ pty: { attach: vi.fn(), spawn } }) }
+    );
+    const live = (ms: number, exitCode: number, stopped = false) => {
+      const socket = sockets.at(-1)!;
+      act(() => {
+        socket.readyState = WebSocket.OPEN;
+        socket.onopen?.();
+        socket.onmessage?.({ data: JSON.stringify({ type: 'connected', pid: 1, cwd: '/w/app' }) });
+      });
+      act(() => void vi.advanceTimersByTime(ms));
+      act(() => socket.onmessage?.({ data: JSON.stringify({ type: 'exit', exitCode, stopped }) }));
+      act(() => socket.onclose?.());
+    };
+    return { spawn, live };
+  };
+
+  it('an agent that fails right after its start is not started over and over', () => {
+    try {
+      const { spawn, live } = failing('t-fails');
+      live(400, 1);
+      act(() => void vi.advanceTimersByTime(120_000));
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      act(() => void vi.advanceTimersByTime(120_000));
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toHaveTextContent('1');
+      // by hand it starts again, and the failure is gone meanwhile
+      act(() => void reattachPane('t-fails'));
+      expect(spawn).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole('status')).toHaveTextContent('null');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an agent that ran a while reattaches by itself as before', () => {
+    try {
+      const { spawn, live } = failing('t-ran');
+      live(60_000, 1);
+      act(() => void vi.advanceTimersByTime(1500));
+      expect(spawn).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an agent that was stopped stays stopped until Reattach, also when the window comes back', () => {
+    try {
+      const { spawn, live } = failing('t-stopped');
+      live(60_000, 143, true);
+      act(() => void window.dispatchEvent(new Event('online')));
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(spawn).toHaveBeenCalledTimes(1);
+      act(() => void reattachPane('t-stopped'));
+      expect(spawn).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tells the host when it reconnects on its own, so a stop missed meanwhile holds', () => {
+    try {
+      const { spawn, live } = failing('t-missed-stop');
+      const asked = () => (spawn.mock.calls.at(-1) as unknown[])[0] as { reconnect?: boolean };
+      expect(asked().reconnect).toBeUndefined();
+      live(60_000, 1);
+      act(() => void vi.advanceTimersByTime(1500));
+      expect(asked().reconnect).toBe(true);
+      // the host answers that the agent was stopped: nothing more until Reattach
+      live(0, 0, true);
+      act(() => void window.dispatchEvent(new Event('online')));
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(spawn).toHaveBeenCalledTimes(2);
+      act(() => void reattachPane('t-missed-stop'));
+      expect(asked().reconnect).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('without pty.spawn a session with ptyArgs shows a notice and stays detached', () => {

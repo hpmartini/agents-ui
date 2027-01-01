@@ -36,7 +36,10 @@ export const CloudSessionBar: React.FC<CloudSessionBarProps> = ({ onOpen }) => {
       <div className="flex gap-1.5">
         <input
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(null); // it was about the old text
+          }}
           placeholder={t.cloudPlaceholder}
           className="flex-1 min-w-0 px-2 py-1 rounded bg-gray-900 border border-gray-800 text-gray-200 placeholder-gray-600"
         />

@@ -77,7 +77,8 @@ export const filterPullRows = (rows, repoFilter) => repoFilter ? rows.filter((r)
 /** PR rows shared by the summary-bar popover and the full /pulls view */
 export const PullRequestList = ({ rows, sessions, contexts, repoFilter, onSelectAgent, onOpenCode, onOpenPr, openUrl, onDone, groups, }) => {
     const t = useLabels().shell;
-    const loading = Object.keys(contexts).length === 0;
+    // without agents there is nothing to wait for
+    const loading = sessions.length > 0 && Object.keys(contexts).length === 0;
     const shown = groups ? groups.flatMap((g) => g.rows) : filterPullRows(rows, repoFilter);
     // pulls === null means gh could not answer for that repo; never show it as 0
     const unavailable = [

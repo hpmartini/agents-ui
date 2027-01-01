@@ -102,8 +102,14 @@ interface PaneTerminal {
   reconnect?: (() => void) | null;
   /** The user detached on purpose (Detach, Ctrl+Z): no automatic reattach */
   userDetached?: boolean;
+  /** The connection being opened is an automatic reattach, nobody asked for a start */
+  automatic?: boolean;
   /** Automatic reattach attempts since the last successful connection */
   retries?: number;
+  /** When the current connection opened (ms) */
+  openedAt?: number;
+  /** Exit code of an agent that ended right after its start: starting it again would fail the same way */
+  startFailure?: string | null;
   retryTimer?: number;
   // latest props, read by the handlers bound once at creation
   onClose: () => void;
@@ -133,6 +139,11 @@ export function usePaneConnected(id: string): boolean {
   return useSyncExternalStore(subscribePanes, () => paneTerminals.get(id)?.connected ?? false);
 }
 
+/** Exit code of pane `id`'s agent when it failed right after its start, else null */
+export function usePaneStartFailure(id: string): string | null {
+  return useSyncExternalStore(subscribePanes, () => paneTerminals.get(id)?.startFailure ?? null);
+}
+
 /**
  * Types a message into pane `id`'s agent as a bracketed paste followed by Enter (the UI view's
  * input), so a multi-line message stays one message. Bracketed always, not by xterm's mode: a TUI
@@ -156,6 +167,7 @@ export function reattachPane(id: string): boolean {
   const pane = paneTerminals.get(id);
   if (!pane?.reconnect) return false;
   pane.userDetached = false;
+  pane.automatic = false;
   pane.retries = 0;
   window.clearTimeout(pane.retryTimer);
   pane.retryTimer = undefined;
@@ -163,6 +175,8 @@ export function reattachPane(id: string): boolean {
   return true;
 }
 
+/** An agent that ends with an error within this time never really started */
+const START_FAILURE_MS = 10_000;
 const RETRY_MS = [1000, 2000, 5000, 10_000, 30_000];
 /**
  * An agent pane whose connection dropped without the user detaching (server restart, app update,
@@ -170,13 +184,15 @@ const RETRY_MS = [1000, 2000, 5000, 10_000, 30_000];
  * socket picks it up. Gives up after RETRY_MS; the window coming back or going online retries.
  */
 function scheduleReattach(pane: PaneTerminal) {
-  if (pane.userDetached || !pane.reconnect || pane.retryTimer !== undefined) return;
+  if (pane.userDetached || pane.startFailure || !pane.reconnect || pane.retryTimer !== undefined)
+    return;
   const attempt = pane.retries ?? 0;
   if (attempt >= RETRY_MS.length) return;
   pane.retryTimer = window.setTimeout(() => {
     pane.retryTimer = undefined;
     if (pane.connected || pane.userDetached) return;
     pane.retries = attempt + 1;
+    pane.automatic = true;
     pane.reconnect?.();
   }, RETRY_MS[attempt]);
 }
@@ -641,6 +657,7 @@ export const AgentTerminal: React.FC<AgentTerminalProps> = ({
       notifyPanes();
     };
     current.ws?.close();
+    current.startFailure = null;
     update({ connected: false, exited: false });
     try {
       current.fit.fit();
@@ -648,6 +665,9 @@ export const AgentTerminal: React.FC<AgentTerminalProps> = ({
       // ignore
     }
     const size = { cwd: session.cwd, cols: terminal.cols, rows: terminal.rows };
+    // the agent may have been stopped while this pane was offline: the host then answers `exit`
+    const again = current.automatic ? { reconnect: true } : {};
+    current.automatic = false;
     const openShell = transport.pty.shell;
     const spawn = transport.pty.spawn;
     const args = session.ptyArgs;
@@ -660,13 +680,20 @@ export const AgentTerminal: React.FC<AgentTerminalProps> = ({
       shell && openShell
         ? openShell({ ...size, id: session.id })
         : args && spawn
-          ? spawn({ ...size, id: session.id, command: session.ptyCommand ?? 'claude', args })
-          : transport.pty.attach({ ...size, id: session.id });
+          ? spawn({
+              ...size,
+              ...again,
+              id: session.id,
+              command: session.ptyCommand ?? 'claude',
+              args,
+            })
+          : transport.pty.attach({ ...size, ...again, id: session.id });
     current.ws = ws;
     if (generation > 0) terminal.reset();
 
     ws.onopen = () => {
       current.retries = 0;
+      current.openedAt = Date.now();
       current.userDetached = false;
       update({ connected: true });
       syncSize();
@@ -692,11 +719,22 @@ export const AgentTerminal: React.FC<AgentTerminalProps> = ({
                 ? `\x1b[2m# ${t.shellStarted(data.shell ?? 'shell', cwd, data.pid)}\x1b[0m\r\n`
                 : `\x1b[2m# ${data.reattached ? t.reattachedPrefix : ''}${session.ptyCommand ?? 'claude'} ${(session.ptyArgs ?? ['attach', session.id]).join(' ')} (PID ${data.pid})\x1b[0m\r\n`
             );
+            if (data.reattached) current.openedAt = undefined; // it has been running for a while
             break;
           }
           case 'exit':
             terminal.write(`\r\n\x1b[2m# ${t.ptyExit(shell, data.exitCode)}\x1b[0m\r\n`);
+            // only what this pane started itself: an attach that ends says nothing about its agent
+            if (
+              session.ptyArgs &&
+              Number(data.exitCode) > 0 &&
+              current.openedAt !== undefined &&
+              Date.now() - current.openedAt < START_FAILURE_MS
+            )
+              current.startFailure = String(data.exitCode);
             update({ connected: false, exited: true });
+            // stopped on purpose: only Reattach brings it back, not a retry or the window's return
+            if (data.stopped) current.userDetached = true;
             if (!shell) scheduleReattach(current);
             break;
           case 'error':

@@ -16,12 +16,15 @@ vi.mock('../components/AgentsView/AgentTerminal', async (importOriginal) => ({
   paneSuggestion: () => null,
   typeIntoPane: (_id: string, text: string) => (pty.typed.push(text), true),
 }));
+import { IDBFactory } from 'fake-indexeddb';
+import { forgetAllPaneMemory } from '../components/AgentsView/Chat/paneMemory';
 
 beforeAll(() => {
   URL.createObjectURL ??= () => 'blob:test';
   URL.revokeObjectURL ??= () => {};
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   localStorage.clear();
   pty.typed.length = 0;
 });
@@ -166,6 +169,32 @@ describe('a remounted UI view keeps what the pane held', () => {
     first.unmount();
     renderPane(p);
     expect(input().value).toBe('');
+  });
+
+  it('a reload keeps the draft although the server knows another start time (A-164)', async () => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    const p = pane();
+    const first = renderPane(p);
+    fireEvent.change(input(), { target: { value: 'typed right after the start' } });
+    await waitFor(() =>
+      expect(JSON.stringify({ ...localStorage })).toContain('typed right after the start')
+    );
+    first.unmount();
+    forgetAllPaneMemory(); // the page is new, only the browser's store is left
+    renderPane({ ...p, startedAt: 2 });
+    await waitFor(() => expect(input().value).toBe('typed right after the start'));
+  });
+
+  it('takes over a draft an earlier version kept by start time', async () => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    const p = pane();
+    const journal = JSON.stringify({ tab: null, key: 'main', slots: { main: 'older' } });
+    localStorage.setItem(
+      `agents-ui:draft-text:chat:${JSON.stringify(['', 'claude', p.id, p.startedAt])}`,
+      JSON.stringify({ text: journal, revision: 1 })
+    );
+    renderPane(p);
+    await waitFor(() => expect(input().value).toBe('older'));
   });
 
   it('another pane does not get the draft', async () => {

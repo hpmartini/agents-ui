@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { AgentsView } from '../components/AgentsView/AgentsView';
 import { STORAGE_KEY as RAIL_KEY } from '../hooks/useRailPreferences';
 import { STORAGE_KEY as WORKSPACE_KEY } from '../hooks/useAgentWorkspace';
@@ -115,6 +115,29 @@ describe('AgentsView with the required transport groups only', () => {
     expect(within(composer).queryByRole('tab', { name: 'Issue' })).toBeNull();
     expect(within(composer).queryByRole('tab', { name: 'Chat' })).toBeNull();
     expect(within(composer).getByRole('tab', { name: 'Task' })).toBeInTheDocument();
+  });
+
+  it('keeps a failed start readable in the composer until the user goes on', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const transport = minimal();
+      vi.mocked(transport.agents.dispatchAgent).mockRejectedValue(new Error('daemon unreachable'));
+      renderWithAgents(<AgentsView />, { transport });
+      await screen.findByText('vault-worker');
+      fireEvent.click(screen.getByRole('button', { name: /^New task/ }));
+      const composer = await screen.findByRole('dialog', { name: 'New task' });
+      const box = within(composer).getByRole('textbox');
+      fireEvent.change(box, { target: { value: 'Refactor the vault importer into modules' } });
+      fireEvent.click(within(composer).getByRole('button', { name: /^Dispatch$/ }));
+      await within(composer).findByText('daemon unreachable');
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(within(composer).getByText('daemon unreachable')).toBeInTheDocument();
+      expect(box).toHaveValue('Refactor the vault importer into modules');
+      fireEvent.change(box, { target: { value: 'Refactor the vault importer, again' } });
+      expect(within(composer).queryByText('daemon unreachable')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('without pty.spawn: no attach, agent, chat or other harness; dispatch runs in the background', async () => {

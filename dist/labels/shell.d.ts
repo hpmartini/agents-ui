@@ -336,6 +336,16 @@ export interface ShellLabels {
     filterActive: (shown: number, total: number) => string;
     clearFilter: string;
     interactiveSessions: string;
+    partFailed: (name: string) => string;
+    partFailedRest: string;
+    partOpenAgain: string;
+    partList: string;
+    partWorkspace: string;
+    partUiView: (name: string) => string;
+    partTerminal: (name: string) => string;
+    partPeek: string;
+    partServers: string;
+    partView: string;
     interactiveCount: (count: number, shown: boolean) => string;
     interactiveNotRunning: string;
     dispatching: string;

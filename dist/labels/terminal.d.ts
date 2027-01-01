@@ -296,6 +296,7 @@ export interface TerminalLabels {
     loadEarlier: string;
     emptyChat: (harness: string, uploads: boolean) => string;
     waitingForSession: (harness: string) => string;
+    startFailed: (harness: string, exitCode: string) => string;
     recap: string;
     recapPrefix: string;
     agentAskingPrompt: string;

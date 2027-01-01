@@ -157,7 +157,7 @@ export const PullRequestsPage = ({ searchParams: params, setSearchParams: setPar
         : selection.kind === 'folder'
             ? (findFolder(tree, selection.key)?.label ?? selection.key)
             : t.allRepositories;
-    const repoTree = (_jsx(RepoTree, { tree: tree, selection: selection, onSelect: selectRepos, loading: Object.keys(props.contexts).length === 0 }));
+    const repoTree = (_jsx(RepoTree, { tree: tree, selection: selection, onSelect: selectRepos, loading: props.sessions.length > 0 && Object.keys(props.contexts).length === 0 }));
     const openPr = (pr) => {
         if (!pr.url.startsWith('https://'))
             return;

@@ -29,6 +29,7 @@ import { DISPATCH_DRAFT_SCOPE, rememberPrompt, trackPromptEdit, } from '../../ut
 import { canStoreDraftFiles, readDraftMedia, readLocalDraft, writeDraftMedia, peekDraftText, readDraftText, saveDraftText, } from '../../utils/localDrafts';
 import { isMac } from '../../utils/platform';
 import { CloudSessionBar } from './CloudSessionBar';
+import { PartBoundary } from './PartBoundary';
 import { PeekPanel } from './PeekPanel';
 import { AgentWorkspace } from './AgentWorkspace';
 import { SessionLinks } from './SessionLinks';
@@ -41,6 +42,7 @@ import { AgentSettingsPanel } from './AgentSettingsPanel';
 import { composerStartCwd, railTargetCwd, issueDraftToTask, promptWithAttachments, taskToIssueDraft, } from '../../utils/composer';
 import { DirectoryPicker } from './DirectoryPicker';
 import { GENERAL_DIRECTOR_EVENT, GeneralDirectorDialog } from './GeneralDirectorDialog';
+import { RenameDialog } from './RenameDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { requestBtwTab } from '../../utils/btwEvents';
 import { registerWorkspaceCommands } from '../../utils/workspaceCommands';
@@ -58,6 +60,8 @@ const NO_ISSUES = {
 const noIssues = () => NO_ISSUES;
 const paletteClosed = () => false;
 const registerNothing = noop;
+/** How long the tab of a job just started waits for a list that names it */
+const STARTED_JOB_MS = 60_000;
 const DISPATCH_CWD_STORAGE_KEY = 'devOrbitAgentDispatchCwd';
 const SORT_STORAGE_KEY = 'devOrbitAgentSort';
 const INTERACTIVE_STORAGE_KEY = 'devOrbitAgentInteractive';
@@ -202,6 +206,10 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         query: '',
     });
     const [composerOpen, setComposerOpen] = useState(false);
+    const composerOpenRef = useRef(false);
+    composerOpenRef.current = composerOpen;
+    /** Text the composer was closed with: selected on reopening, so typing replaces it */
+    const composerLeftover = useRef('');
     // 'agent' = New agent (#105): interactive session in composerCwd, attached right away
     // 'chat' = New chat (#189): the same agent, shown in the UI view
     const [composerMode, setComposerMode] = useState('task');
@@ -296,6 +304,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     // New agent "Orchestrator": Remote Control on (Claude app); workers start without
     const [composerOrchestrator, setComposerOrchestrator] = useState(false);
     const [homeDir, setHomeDir] = useState(null);
+    const [homeAllowed, setHomeAllowed] = useState(true);
     // Where chats without a project run (#19 AK-1): `<data>/chats` of the agent target; `discovered`
     // once the discovery data is in (an older host has no chats folder)
     const [chatsDir, setChatsDir] = useState(null);
@@ -323,6 +332,22 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     const [defaultCwd, setDefaultCwd] = useState(null);
     // Cloud/remote PTY tabs live client-side only (not in the `claude agents` list)
     const [cloudSessions, setCloudSessions] = useState([]);
+    // Jobs this view just started: a list fetched before does not name them yet, so this row stands in
+    // for the job's pane and keeps its tab until a list does (or STARTED_JOB_MS passed)
+    const [startedJobs, setStartedJobs] = useState([]);
+    useEffect(() => {
+        if (startedJobs.length === 0)
+            return;
+        const listed = new Set(sessions.map((s) => s.id));
+        const drop = () => setStartedJobs((prev) => {
+            const next = prev.filter((s) => !listed.has(s.id) && Date.now() - s.startedAt < STARTED_JOB_MS);
+            return next.length === prev.length ? prev : next;
+        });
+        drop();
+        const oldest = Math.min(...startedJobs.map((s) => s.startedAt));
+        const timer = setTimeout(drop, Math.max(0, oldest + STARTED_JOB_MS - Date.now()) + 50);
+        return () => clearTimeout(timer);
+    }, [startedJobs, sessions]);
     // #220: panes opened on another instance stay renderable (and unpruned) after the picker
     // switches; `seen` keeps the last known copy of every session
     const agentTarget = targets.useAgentTarget();
@@ -350,11 +375,13 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     // their session (omp: from its session store, matched to the pane that runs it)
     const listedSessions = useMemo(() => {
         const claimed = new Set(sessions.map((s) => s.paneId).filter(Boolean));
+        const listed = new Set(sessions.map((s) => s.id));
         return [
             ...sessions,
+            ...startedJobs.filter((s) => !listed.has(s.id)),
             ...cloudSessions.filter((s) => sessionHarness(s) !== 'claude' && !claimed.has(s.id)),
         ];
-    }, [sessions, cloudSessions]);
+    }, [sessions, cloudSessions, startedJobs]);
     // After a reload the client rows of panes are gone while their agents still run (closing or
     // reloading only detaches): the server rows that name a pane stand in for it, so it reattaches
     const paneStandIns = useMemo(() => {
@@ -593,6 +620,9 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         setComposerEffort('');
         setComposerOrchestrator(false);
         setComposerOpen(true);
+        // A prefill replaced the text meanwhile: that one is meant to be continued
+        if (currentInput.current && currentInput.current === composerLeftover.current)
+            requestAnimationFrame(() => inputRef.current?.select());
     }, [canSpawn]);
     // Quick window (#251): its prompt opens the chat composer here, ready to send, without a project
     useEffect(() => canSpawn
@@ -608,7 +638,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         opened: openCwd,
         taskCwd,
         targetCwd,
-        homeDir,
+        homeDir: homeAllowed ? homeDir : targetCwd,
     });
     useEffect(() => {
         if (!discovery || !composerOpen || composerHarness !== 'omp' || !composerCwd)
@@ -685,6 +715,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                 cwd: null,
                 repos: [],
                 home: undefined,
+                homeAllowed: undefined,
                 chats: undefined,
             })),
             discovery.fetchAgentCommands(scope).catch(() => []),
@@ -696,6 +727,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             setDefaultCwd(repoData.cwd);
             if (repoData.home)
                 setHomeDir(repoData.home);
+            setHomeAllowed(repoData.homeAllowed !== false);
             if (repoData.chats)
                 setChatsDir(repoData.chats);
             setDiscovered(true);
@@ -711,8 +743,17 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
     useEffect(() => {
         if (loading || !listIsCurrent || sessions.length === 0)
             return;
-        pruneMissing(new Set([...sessions, ...cloudSessions, ...paneStandIns, ...foreignPanes].map((s) => s.id)));
-    }, [sessions, cloudSessions, paneStandIns, foreignPanes, loading, listIsCurrent, pruneMissing]);
+        pruneMissing(new Set([...sessions, ...startedJobs, ...cloudSessions, ...paneStandIns, ...foreignPanes].map((s) => s.id)));
+    }, [
+        sessions,
+        startedJobs,
+        cloudSessions,
+        paneStandIns,
+        foreignPanes,
+        loading,
+        listIsCurrent,
+        pruneMissing,
+    ]);
     // Forget open row details of removed sessions; a scoped (--cwd) or failed list is incomplete
     const { pruneExpandedSessions } = rail;
     useEffect(() => {
@@ -728,10 +769,15 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         settings.scopeCwd,
         pruneExpandedSessions,
     ]);
+    const clearErrorHint = useCallback(() => setHint((now) => (now?.tone === 'error' ? null : now)), []);
     const showHint = useCallback((text, tone = 'info', ttl = 4000) => {
         setHint({ text, tone });
         if (hintTimerRef.current)
             clearTimeout(hintTimerRef.current);
+        // In the open composer an error stays until the user goes on: gone after seconds, the dialog
+        // would look as if nothing had been sent
+        if (tone === 'error' && composerOpenRef.current)
+            return;
         hintTimerRef.current = setTimeout(() => setHint(null), ttl);
     }, []);
     // ---------------------------------------------------------------------
@@ -952,7 +998,16 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         setPeekId((current) => (current === session.id ? null : session.id));
         setSelectedKey(session.id);
     }, []);
-    const allPanes = useMemo(() => [...sessions, ...cloudSessions, ...paneStandIns, ...foreignPanes], [sessions, cloudSessions, paneStandIns, foreignPanes]);
+    const allPanes = useMemo(() => {
+        const listed = new Set(sessions.map((s) => s.id));
+        return [
+            ...sessions,
+            ...startedJobs.filter((s) => !listed.has(s.id)),
+            ...cloudSessions,
+            ...paneStandIns,
+            ...foreignPanes,
+        ];
+    }, [sessions, startedJobs, cloudSessions, paneStandIns, foreignPanes]);
     // A session an open pane runs is a row of its own (`omp-<uuid>`, a Claude terminal, a resumed
     // transcript) while the pane keeps its pane id: the rail treats the row as open and a click
     // switches to that pane, the same pane opening it would focus
@@ -1182,6 +1237,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             showHint(t.pickDirectory, 'error');
             return;
         }
+        clearErrorHint();
         setDispatching(true);
         try {
             const result = await agentsApi.dispatchAgent({
@@ -1204,8 +1260,24 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                 ? t.startedCopy(result.id)
                 : t.startedNamed(result.name || result.id), 'success');
             refresh();
-            if (attachAfter && canSpawn)
+            if (attachAfter && canSpawn) {
+                const row = {
+                    id: result.id,
+                    // lets the UI view read the resumed transcript at once
+                    sessionId: extra.resume ?? null,
+                    kind: 'background',
+                    cwd,
+                    name: result.name || result.id,
+                    startedAt: Date.now(),
+                    state: 'working',
+                    pinned: false,
+                    order: null,
+                    links: [],
+                    displayState: 'working',
+                };
+                setStartedJobs((prev) => [...prev.filter((s) => s.id !== row.id), row]);
                 attachIn(result.id, view);
+            }
         }
         catch (err) {
             const message = err instanceof Error ? err.message : t.dispatchFailed;
@@ -1227,6 +1299,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         settings.orchestrators,
         updateSettings,
         showHint,
+        clearErrorHint,
         refresh,
         attachIn,
         openInteractiveClaude,
@@ -1522,14 +1595,13 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         openInteractiveClaude,
         canSpawn,
     ]);
-    const handleRename = useCallback(async (session) => {
-        if (!manage || session.kind !== 'background')
-            return;
-        const name = window.prompt(t.renamePrompt, session.name);
-        if (!name || !name.trim() || name.trim() === session.name)
+    const [renaming, setRenaming] = useState(null);
+    const handleRename = useCallback(async (session, name) => {
+        setRenaming(null);
+        if (!manage)
             return;
         try {
-            await manage.renameAgent(session.id, name.trim());
+            await manage.renameAgent(session.id, name);
             refresh();
         }
         catch (err) {
@@ -1756,8 +1828,8 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
             }
             if (ctrl && key === 'r' && !e.shiftKey) {
                 e.preventDefault();
-                if (selectedSession)
-                    handleRename(selectedSession);
+                if (selectedSession?.kind === 'background')
+                    setRenaming(selectedSession);
                 return;
             }
             if (ctrl && key === 'g' && !e.shiftKey) {
@@ -1879,7 +1951,6 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         peekId,
         toggleGrouping,
         handlePin,
-        handleRename,
         attachNth,
         handleStopOrDelete,
         handleReorder,
@@ -2050,8 +2121,9 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                 id: `mode:${m.id}`,
                 label: t.showMode(m.label),
                 icon: m.icon,
-                // Only agents started for a board issue have something to show in a scoped mode
-                disabled: !contexts[session.id]?.repo?.slug || !issuesByAgent?.get(session.id)?.length,
+                // Only agents the workflow provider started have something to show in a scoped mode; one
+                // that is linked through its pull request alone would end in an empty view
+                disabled: !contexts[session.id]?.repo?.slug || !workflowIssues.has(session.id),
                 onSelect: () => {
                     const slug = contexts[session.id]?.repo?.slug;
                     if (slug)
@@ -2070,7 +2142,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                         id: 'rename',
                         label: t.rename,
                         disabled: !bg,
-                        onSelect: () => handleRename(session),
+                        onSelect: () => setRenaming(session),
                     },
                 ]
                 : []),
@@ -2156,11 +2228,10 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
         dropPane,
         togglePeek,
         handlePin,
-        handleRename,
         refresh,
         deleteSession,
         contexts,
-        issuesByAgent,
+        workflowIssues,
         openShell,
         scopedModes,
         settings.orchestrators,
@@ -2517,7 +2588,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                                         }
                                         : undefined, onOpenServers: transport.contexts
                                         ? () => setPanel((p) => (p === 'servers' ? null : 'servers'))
-                                        : undefined }) }), panel === 'prs' && (_jsx(PullRequestsPanel, { rows: pullRows, sessions: sessions, contexts: contexts, repoFilter: prRepo, onClearRepo: () => setPrRepo(null), onSelectAgent: attach, onOpenCode: openPrCode, onMaximize: openPulls && (() => openPulls(prRepo)), onClose: () => setPanel(null) })), panel === 'servers' && (_jsx(ServersPanel, { rows: serverRows, onSelectAgent: attach, onClose: () => setPanel(null) })), _jsxs("div", { className: `${active ? 'sr-only 2xl:not-sr-only 2xl:flex' : 'hidden'} shrink-0 items-center gap-1.5 text-[11px] text-gray-300`, role: "status", title: t.focusSwitchTitle, children: [_jsx("span", { className: `px-1.5 py-0.5 rounded font-medium whitespace-nowrap ${focusZone === 'terminal' ? 'bg-blue-300 text-gray-950' : 'bg-gray-700 text-gray-100'}`, children: t.focusZones[focusZone === 'terminal' || focusZone === 'rail' ? focusZone : 'page'] }), _jsx("kbd", { className: "kbd", children: FOCUS_CHORD_LABEL }), _jsx("span", { className: "text-gray-400", children: t.switches })] }), _jsxs("div", { className: "hidden 2xl:flex shrink-0 items-center gap-3 text-[11px] text-gray-500 font-mono", children: [_jsxs("span", { title: modelTitle, children: [t.modelPrefix, " ", modelLabel, _jsxs("span", { className: "sr-only", children: [" (", modelTitle, ")"] })] }), settings.dispatch.effort && (_jsxs("span", { title: t.effortTitle, children: [t.effortPrefix, " ", settings.dispatch.effort] })), settings.dispatch.permissionMode && _jsx("span", { children: settings.dispatch.permissionMode }), settings.scopeCwd && _jsxs("span", { title: t.scopeTitle, children: ["cwd ", settings.scopeCwd] })] }), settings.dispatch.skipPermissions && (_jsx("span", { className: "shrink-0 text-[11px] font-mono text-orange-400", children: t.bypassPermissions })), !connected && (_jsx("span", { className: "shrink-0 text-[11px] text-yellow-500", children: t.reconnecting })), loading && (_jsx(RefreshCw, { size: 13, "aria-hidden": true, className: "shrink-0 animate-spin motion-reduce:animate-none text-gray-500" })), _jsx(PaneMenu, { label: t.moreActions, buttonClassName: "p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cursor", iconSize: 15, items: [
+                                        : undefined }) }), panel === 'prs' && (_jsx(PullRequestsPanel, { rows: pullRows, sessions: sessions, contexts: contexts, repoFilter: prRepo, onClearRepo: () => setPrRepo(null), onSelectAgent: attach, onOpenCode: openPrCode, onMaximize: openPulls && (() => openPulls(prRepo)), onClose: () => setPanel(null) })), panel === 'servers' && (_jsx(PartBoundary, { name: t.partServers, children: _jsx(ServersPanel, { rows: serverRows, onSelectAgent: attach, onClose: () => setPanel(null) }) })), _jsxs("div", { className: `${active ? 'sr-only 2xl:not-sr-only 2xl:flex' : 'hidden'} shrink-0 items-center gap-1.5 text-[11px] text-gray-300`, role: "status", title: t.focusSwitchTitle, children: [_jsx("span", { className: `px-1.5 py-0.5 rounded font-medium whitespace-nowrap ${focusZone === 'terminal' ? 'bg-blue-300 text-gray-950' : 'bg-gray-700 text-gray-100'}`, children: t.focusZones[focusZone === 'terminal' || focusZone === 'rail' ? focusZone : 'page'] }), _jsx("kbd", { className: "kbd", children: FOCUS_CHORD_LABEL }), _jsx("span", { className: "text-gray-400", children: t.switches })] }), _jsxs("div", { className: "hidden 2xl:flex shrink-0 items-center gap-3 text-[11px] text-gray-500 font-mono", children: [_jsxs("span", { title: modelTitle, children: [t.modelPrefix, " ", modelLabel, _jsxs("span", { className: "sr-only", children: [" (", modelTitle, ")"] })] }), settings.dispatch.effort && (_jsxs("span", { title: t.effortTitle, children: [t.effortPrefix, " ", settings.dispatch.effort] })), settings.dispatch.permissionMode && _jsx("span", { children: settings.dispatch.permissionMode }), settings.scopeCwd && _jsxs("span", { title: t.scopeTitle, children: ["cwd ", settings.scopeCwd] })] }), settings.dispatch.skipPermissions && (_jsx("span", { className: "shrink-0 text-[11px] font-mono text-orange-400", children: t.bypassPermissions })), !connected && (_jsx("span", { className: "shrink-0 text-[11px] text-yellow-500", children: t.reconnecting })), loading && (_jsx(RefreshCw, { size: 13, "aria-hidden": true, className: "shrink-0 animate-spin motion-reduce:animate-none text-gray-500" })), _jsx(PaneMenu, { label: t.moreActions, buttonClassName: "p-1.5 rounded text-gray-400 hover:text-white hover:bg-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cursor", iconSize: 15, items: [
                                     {
                                         label: [
                                             `${t.modelPrefix} ${modelLabel}`,
@@ -2551,34 +2622,34 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                                             setTextQuery('');
                                             if (filter)
                                                 setInput('');
-                                        }, linkEntries: linkEntries, linkSelected: linkFilter, onToggleLink: toggleLinkFilter, query: textQuery, onQuery: setTextQuery }), error && !received ? (_jsx(ListError, { message: error, status: errorStatus, onRetry: refresh })) : loading && sessions.length === 0 ? (_jsxs("div", { className: "flex-1 flex items-center justify-center text-sm text-gray-500", children: [_jsx(RefreshCw, { size: 14, className: "animate-spin mr-2" }), " ", t.loadingSessions] })) : (_jsx(AgentList, { railFocused: railFocused, items: items, selectedIndex: selectedIndex, onSelectIndex: (index) => setSelectedKey(itemKey(items[index])), onActivate: activateItem, onTogglePeek: peekAvailable ? togglePeek : undefined, peekId: peekId, openIds: railOpenIds, onFocusOpen: focusOpen, now: now, grouping: settings.grouping, cardDensity: settings.cardDensity, cardFields: settings.cardFields, lookup: lookup, contexts: contexts, servers: servers, filtered: filterActive || !!filter, onOpenPr: setPrModal, rowActions: rowActions, groupActions: groupActions, highlightedId: highlightedId, collapsedKeys: collapsed, activeSessionId: activeSessionId, onRevealActive: (id) => {
-                                            rail.revealSession(groups, id);
-                                            if (isFoldedAway(groups, id))
-                                                setExpandedCompleted(true);
-                                        }, onToggleGroup: toggleCollapsed, favoriteGroupKeys: rail.favoriteGroups, favoriteSessionIds: rail.favoriteSessions, expandedSessionIds: rail.expandedSessions, onToggleExpanded: rail.toggleExpandedSession, onToggleFavoriteGroup: rail.toggleFavoriteGroup, onToggleFavoriteSession: rail.toggleFavoriteSession, onMoveGroup: rail.moveGroup, onMoveSession: sort.key === 'manual' ? rail.moveSession : undefined, appsById: appsById, nav: nav, issuesByAgent: issuesByAgent, onOpenIssue: renderIssueModal ? setIssueModalKey : undefined, orchestratorIds: settings.orchestrators, orchestratorRoles: settings.orchestratorRoles, top: settings.grouping === 'state' && nav ? (_jsx(ProjectsSection, { apps: apps, nav: nav, filtered: filterActive || !!filter })) : undefined })), filter && (_jsxs("div", { className: "px-3 py-1 text-[11px] text-blue-300 bg-blue-900/20 border-t border-blue-900/40 flex items-center gap-2", children: [t.filterActive(visibleSessions.length, sessions.length), _jsx("button", { onClick: () => setInput(''), className: "ml-auto hover:text-white", "aria-label": t.clearFilter, children: _jsx(X, { size: 11 }) })] })), _jsx(RailSwitch, { id: "interactive-sessions-label", label: t.interactiveSessions, hint: interactiveCount > 0
+                                        }, linkEntries: linkEntries, linkSelected: linkFilter, onToggleLink: toggleLinkFilter, query: textQuery, onQuery: setTextQuery }), error && !received ? (_jsx(ListError, { message: error, status: errorStatus, onRetry: refresh })) : loading && sessions.length === 0 ? (_jsxs("div", { className: "flex-1 flex items-center justify-center text-sm text-gray-500", children: [_jsx(RefreshCw, { size: 14, className: "animate-spin mr-2" }), " ", t.loadingSessions] })) : (_jsx(PartBoundary, { name: t.partList, children: _jsx(AgentList, { railFocused: railFocused, items: items, selectedIndex: selectedIndex, onSelectIndex: (index) => setSelectedKey(itemKey(items[index])), onActivate: activateItem, onTogglePeek: peekAvailable ? togglePeek : undefined, peekId: peekId, openIds: railOpenIds, onFocusOpen: focusOpen, now: now, grouping: settings.grouping, cardDensity: settings.cardDensity, cardFields: settings.cardFields, lookup: lookup, contexts: contexts, servers: servers, filtered: filterActive || !!filter, onOpenPr: setPrModal, rowActions: rowActions, groupActions: groupActions, highlightedId: highlightedId, collapsedKeys: collapsed, activeSessionId: activeSessionId, onRevealActive: (id) => {
+                                                rail.revealSession(groups, id);
+                                                if (isFoldedAway(groups, id))
+                                                    setExpandedCompleted(true);
+                                            }, onToggleGroup: toggleCollapsed, favoriteGroupKeys: rail.favoriteGroups, favoriteSessionIds: rail.favoriteSessions, expandedSessionIds: rail.expandedSessions, onToggleExpanded: rail.toggleExpandedSession, onToggleFavoriteGroup: rail.toggleFavoriteGroup, onToggleFavoriteSession: rail.toggleFavoriteSession, onMoveGroup: rail.moveGroup, onMoveSession: sort.key === 'manual' ? rail.moveSession : undefined, appsById: appsById, nav: nav, issuesByAgent: issuesByAgent, onOpenIssue: renderIssueModal ? setIssueModalKey : undefined, orchestratorIds: settings.orchestrators, orchestratorRoles: settings.orchestratorRoles, top: settings.grouping === 'state' && nav ? (_jsx(ProjectsSection, { apps: apps, nav: nav, filtered: filterActive || !!filter })) : undefined }) })), filter && (_jsxs("div", { className: "px-3 py-1 text-[11px] text-blue-300 bg-blue-900/20 border-t border-blue-900/40 flex items-center gap-2", children: [t.filterActive(visibleSessions.length, sessions.length), _jsx("button", { onClick: () => setInput(''), className: "ml-auto hover:text-white", "aria-label": t.clearFilter, children: _jsx(X, { size: 11 }) })] })), _jsx(RailSwitch, { id: "interactive-sessions-label", label: t.interactiveSessions, hint: interactiveCount > 0
                                             ? t.interactiveCount(interactiveCount, showInteractive)
                                             : t.interactiveNotRunning, checked: showInteractive, onToggle: toggleInteractive }), cloud && canSpawn && _jsx(CloudSessionBar, { onOpen: openCloud }), _jsx("div", { role: "status", "aria-live": "polite", children: !composerOpen && (hint || dispatching) && (_jsx("p", { className: `px-3 py-2 text-xs border-t border-gray-700 ${hint?.tone === 'error'
                                                 ? 'text-red-300'
                                                 : hint?.tone === 'success'
                                                     ? 'text-emerald-300'
-                                                    : 'text-gray-200'}`, children: hint?.text || t.dispatching })) })] }), _jsx("div", { className: active ? 'hidden' : 'flex-1 min-w-0 min-h-0 relative', children: _jsx(PullRequestsDataContext.Provider, { value: pullsData, children: _jsx(RailOutletContext.Provider, { value: outletShown ? outlet : null, children: children }) }) }), _jsxs("div", { className: `flex-1 min-w-0 min-h-0 ${active ? (narrowWorkspace ? 'flex flex-col' : 'hidden md:flex') : 'hidden'} md:flex-row overflow-hidden`, children: [_jsxs("button", { type: "button", onClick: () => setNarrowWorkspace(false), className: "md:hidden flex items-center gap-1.5 px-3 py-2 text-sm text-blue-300 border-b border-gray-800 shrink-0", children: [_jsx(ArrowLeft, { size: 16, "aria-hidden": true }), " Agents"] }), _jsx("div", { className: "flex-1 min-w-0 min-h-0", children: _jsx(PullRequestsDataContext.Provider, { value: pullsData, children: _jsx(AgentWorkspace, { rowActions: rowActions, sessions: allPanes, workspace: workspace, stripOutlet: tabsOutlet, 
-                                                // a tab picked in the title bar from another route brings the agents back
-                                                onActivateTab: (id) => {
-                                                    workspaceActions.activateTab(id);
-                                                    if (!active)
-                                                        onOpenView?.();
-                                                }, onFocusPane: workspaceActions.focusPane, onClosePane: closePane, onCloseTab: workspaceActions.closeTab, contexts: contexts, handoffResetTokens: settings.handoffResetTokens, chatSubmitKey: settings.chatSubmitKey, chatShowSteps: settings.chatShowSteps, threadTabs: settings.threadTabs, planInChat: settings.planInChat, backgroundInChat: settings.backgroundInChat, onToggleChatSteps: () => updateSettings({ chatShowSteps: !settings.chatShowSteps }), views: paneViews, onSetView: setPaneView, onMoveTab: workspaceActions.moveTab, onSplit: workspaceActions.split, onDetach: workspaceActions.detach, onOpenLink: workspaceActions.openBrowser, onPickSplit: pickSplit, pickerSessions: pickerSessions, canSpawn: canSpawn, onNewBrowserTab: () => {
-                                                    workspaceActions.openBrowserTab();
-                                                    if (!active)
-                                                        onOpenView();
-                                                }, locations: browserLocations, onBrowserLocation: workspaceActions.setLocation, onSetLayout: workspaceActions.setLayout, onPeek: !peekAvailable ? undefined : (sid) => setPeekId(sid), focusZone: focusZone, renderPaneMeta: (pane) => {
-                                                    // A harness pane started here is represented by the server row that
-                                                    // claimed it (#195); a chat by itself (its context comes from the server)
-                                                    const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
-                                                    return (_jsx(SessionLinks, { session: withBranchPullRequests(x, contexts[x.id]), ctx: contexts[x.id], servers: (servers.get(x.id) || []).filter((srv) => srv.running), issueKeys: issuesByAgent?.get(x.id) || [], onOpenIssue: renderIssueModal ? setIssueModalKey : undefined, onOpenPr: setPrModal }));
-                                                }, renderPaneActions: host.renderPaneActions &&
-                                                    ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact })), reveal: reveal, closePaneView: host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane))), renderPaneView: host.renderPaneView &&
-                                                    ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status })) }) }) }), peekSession && (_jsx("div", { className: "w-[400px] xl:w-[460px] shrink-0 min-h-0", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) }))] })] })] }), peekSession && (_jsx("div", { className: "md:hidden fixed inset-0 z-40 bg-gray-950", children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) })), mainAgentOpen && (_jsx(GeneralDirectorDialog, { sessions: sessions, target: settings.generalDirector, onClose: () => setMainAgentOpen(false), onReply: handleReply })), _jsx(ShortcutsHelp, { open: showHelp, onClose: () => setShowHelp(false) }), issueModalKey &&
+                                                    : 'text-gray-200'}`, children: hint?.text || t.dispatching })) })] }), _jsx("div", { className: active ? 'hidden' : 'flex-1 min-w-0 min-h-0 relative', children: _jsx(PullRequestsDataContext.Provider, { value: pullsData, children: _jsx(RailOutletContext.Provider, { value: outletShown ? outlet : null, children: _jsx(PartBoundary, { name: t.partView, children: children }) }) }) }), _jsxs("div", { className: `flex-1 min-w-0 min-h-0 ${active ? (narrowWorkspace ? 'flex flex-col' : 'hidden md:flex') : 'hidden'} md:flex-row overflow-hidden`, children: [_jsxs("button", { type: "button", onClick: () => setNarrowWorkspace(false), className: "md:hidden flex items-center gap-1.5 px-3 py-2 text-sm text-blue-300 border-b border-gray-800 shrink-0", children: [_jsx(ArrowLeft, { size: 16, "aria-hidden": true }), " Agents"] }), _jsx("div", { className: "flex-1 min-w-0 min-h-0", children: _jsx(PullRequestsDataContext.Provider, { value: pullsData, children: _jsx(PartBoundary, { name: t.partWorkspace, children: _jsx(AgentWorkspace, { rowActions: rowActions, sessions: allPanes, workspace: workspace, stripOutlet: tabsOutlet, 
+                                                    // a tab picked in the title bar from another route brings the agents back
+                                                    onActivateTab: (id) => {
+                                                        workspaceActions.activateTab(id);
+                                                        if (!active)
+                                                            onOpenView?.();
+                                                    }, onFocusPane: workspaceActions.focusPane, onClosePane: closePane, onCloseTab: workspaceActions.closeTab, contexts: contexts, handoffResetTokens: settings.handoffResetTokens, chatSubmitKey: settings.chatSubmitKey, chatShowSteps: settings.chatShowSteps, threadTabs: settings.threadTabs, planInChat: settings.planInChat, backgroundInChat: settings.backgroundInChat, onToggleChatSteps: () => updateSettings({ chatShowSteps: !settings.chatShowSteps }), views: paneViews, onSetView: setPaneView, onMoveTab: workspaceActions.moveTab, onSplit: workspaceActions.split, onDetach: workspaceActions.detach, onOpenLink: workspaceActions.openBrowser, onPickSplit: pickSplit, pickerSessions: pickerSessions, canSpawn: canSpawn, onNewBrowserTab: () => {
+                                                        workspaceActions.openBrowserTab();
+                                                        if (!active)
+                                                            onOpenView();
+                                                    }, locations: browserLocations, onBrowserLocation: workspaceActions.setLocation, onSetLayout: workspaceActions.setLayout, onPeek: !peekAvailable ? undefined : (sid) => setPeekId(sid), focusZone: focusZone, renderPaneMeta: (pane) => {
+                                                        // A harness pane started here is represented by the server row that
+                                                        // claimed it (#195); a chat by itself (its context comes from the server)
+                                                        const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
+                                                        return (_jsx(SessionLinks, { session: withBranchPullRequests(x, contexts[x.id]), ctx: contexts[x.id], servers: (servers.get(x.id) || []).filter((srv) => srv.running), issueKeys: issuesByAgent?.get(x.id) || [], onOpenIssue: renderIssueModal ? setIssueModalKey : undefined, onOpenPr: setPrModal }));
+                                                    }, renderPaneActions: host.renderPaneActions &&
+                                                        ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact })), reveal: reveal, closePaneView: host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane))), renderPaneView: host.renderPaneView &&
+                                                        ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status })) }) }) }) }), peekSession && (_jsx("div", { className: "w-[400px] xl:w-[460px] shrink-0 min-h-0", children: _jsx(PartBoundary, { name: t.partPeek, children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) }) }))] })] })] }), peekSession && (_jsx("div", { className: "md:hidden fixed inset-0 z-40 bg-gray-950", children: _jsx(PartBoundary, { name: t.partPeek, children: _jsx(PeekPanel, { session: peekSession, onClose: () => setPeekId(null), onAttach: () => openSession(peekSession), onReply: (text) => handleReply(peekSession, text) }) }) })), mainAgentOpen && (_jsx(GeneralDirectorDialog, { sessions: sessions, target: settings.generalDirector, onClose: () => setMainAgentOpen(false), onReply: handleReply })), _jsx(ShortcutsHelp, { open: showHelp, onClose: () => setShowHelp(false) }), issueModalKey &&
                 renderIssueModal?.({
                     issueKey: issueModalKey,
                     sessions,
@@ -2602,8 +2673,13 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                     onClose: () => setIssueDialog(null),
                 }), _jsx(AgentSettingsPanel, { open: showSettings, onClose: () => setShowSettings(false), settings: settings, onUpdate: updateSettings, userSettings: userSettings, daemon: daemon, repos: directoryChoices, capabilities: capabilities, onRefresh: refresh }), _jsx(TaskComposerModal, { open: composerOpen, onClose: () => {
                     splitTargetRef.current = null;
+                    composerLeftover.current = input;
+                    clearErrorHint();
                     setComposerOpen(false);
-                }, value: input, onChange: setInput, onSubmit: handleSubmit, onOpenEditor: () => setEditorOpen(true), onPickDirectory: () => setPickDirOpen(true), targetCwd: composerCwd, variant: composerMode, onKindChange: (kind) => {
+                }, value: input, onChange: (text) => {
+                    clearErrorHint();
+                    setInput(text);
+                }, onSubmit: handleSubmit, onOpenEditor: () => setEditorOpen(true), onPickDirectory: () => setPickDirOpen(true), targetCwd: composerCwd, variant: composerMode, onKindChange: (kind) => {
                     // Switching tabs keeps directory, harness and model as they are
                     if (kind !== 'issue')
                         return setComposerMode(kind);
@@ -2643,7 +2719,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                         else
                             doDispatch({ resume: past.sessionId, cwd: past.cwd || targetCwd });
                     });
-                } }), editorOpen && (_jsx(PromptEditor, { value: input, onCancel: () => setEditorOpen(false), onSave: (text) => {
+                } }), renaming && (_jsx(RenameDialog, { name: renaming.name, onCancel: () => setRenaming(null), onRename: (name) => void handleRename(renaming, name) })), editorOpen && (_jsx(PromptEditor, { value: input, onCancel: () => setEditorOpen(false), onSave: (text) => {
                     setInput(text);
                     setEditorOpen(false);
                     requestAnimationFrame(() => inputRef.current?.focus());
@@ -2657,7 +2733,7 @@ export const AgentsView = ({ active = true, apps = NO_APPS, onExit, nav, onOpenV
                     if (settings.grouping !== 'project')
                         updateSettings({ grouping: 'project' });
                     setPickFixedOpen(false);
-                } })), pickDirOpen && (_jsx(DirectoryPicker, { choices: composerMode === 'agent' && homeDir
+                } })), pickDirOpen && (_jsx(DirectoryPicker, { choices: composerMode === 'agent' && homeDir && homeAllowed
                     ? [{ name: t.homeChoice, path: homeDir, source: 'home' }, ...directoryChoices]
                     : composerMode === 'chat' && chatsDir
                         ? [{ name: t.chatsChoice, path: chatsDir, source: 'chats' }, ...directoryChoices]
@@ -2682,7 +2758,9 @@ const ListError = ({ message, status, onRetry, }) => {
 const PromptEditor = ({ value, onCancel, onSave }) => {
     const t = useLabels().shell;
     const [text, setText] = useState(value);
-    return (_jsx("div", { className: "fixed inset-0 z-[95] bg-black/60 flex items-center justify-center p-4", onClick: onCancel, role: "dialog", "aria-modal": "true", children: _jsxs("div", { className: "w-full max-w-3xl bg-gray-900 border border-gray-700 rounded-xl shadow-2xl flex flex-col", onClick: (e) => e.stopPropagation(), children: [_jsx("div", { className: "px-4 py-2 border-b border-gray-800 text-sm font-medium", children: t.editPromptTitle }), _jsx("textarea", { autoFocus: true, value: text, onChange: (e) => setText(e.target.value), onKeyDown: (e) => {
+    return (_jsx("div", { className: "fixed inset-0 z-[95] bg-black/60 flex items-center justify-center p-4", 
+        // a click beside the editor takes the text along: only Cancel and Escape drop it
+        onClick: () => onSave(text), role: "dialog", "aria-modal": "true", "aria-label": t.editPromptTitle, children: _jsxs("div", { className: "w-full max-w-3xl bg-gray-900 border border-gray-700 rounded-xl shadow-2xl flex flex-col", onClick: (e) => e.stopPropagation(), children: [_jsx("div", { className: "px-4 py-2 border-b border-gray-800 text-sm font-medium", children: t.editPromptTitle }), _jsx("textarea", { autoFocus: true, value: text, onChange: (e) => setText(e.target.value), onKeyDown: (e) => {
                         if (e.key === 'Escape')
                             onCancel();
                         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey))

@@ -436,7 +436,7 @@ it('warns and holds a second window when its unchanged draft was already sent', 
 
 it('leaves stored media untouched when its IndexedDB read fails', async () => {
   vi.stubGlobal('indexedDB', new IDBFactory());
-  const scope = `chat:${JSON.stringify(['', PANE.harness, PANE.id, PANE.startedAt])}`;
+  const scope = `chat:${JSON.stringify(['', PANE.harness, PANE.id])}`;
   const record = { activeTab: null, text: '', images: [new Blob(['attachment'])], quote: null, drafts: new Map() };
   await writeDraftMedia(scope, record);
   const get = IDBObjectStore.prototype.get;

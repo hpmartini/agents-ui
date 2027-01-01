@@ -129,6 +129,7 @@ import {
 } from '../../utils/localDrafts';
 import { isMac } from '../../utils/platform';
 import { CloudSessionBar } from './CloudSessionBar';
+import { PartBoundary } from './PartBoundary';
 import { PeekPanel } from './PeekPanel';
 import { AgentWorkspace } from './AgentWorkspace';
 import { SessionLinks } from './SessionLinks';
@@ -153,6 +154,7 @@ import {
 } from '../../utils/composer';
 import { DirectoryPicker } from './DirectoryPicker';
 import { GENERAL_DIRECTOR_EVENT, GeneralDirectorDialog } from './GeneralDirectorDialog';
+import { RenameDialog } from './RenameDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { SplitChoice } from './SplitPicker';
 import { requestBtwTab } from '../../utils/btwEvents';
@@ -232,6 +234,8 @@ const NO_ISSUES: AgentIssues = {
 const noIssues = () => NO_ISSUES;
 const paletteClosed = () => false;
 const registerNothing: (sourceId: string, commands: PaletteCommand[]) => void = noop;
+/** How long the tab of a job just started waits for a list that names it */
+const STARTED_JOB_MS = 60_000;
 const DISPATCH_CWD_STORAGE_KEY = 'devOrbitAgentDispatchCwd';
 const SORT_STORAGE_KEY = 'devOrbitAgentSort';
 const INTERACTIVE_STORAGE_KEY = 'devOrbitAgentInteractive';
@@ -471,6 +475,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     query: '',
   });
   const [composerOpen, setComposerOpen] = useState(false);
+  const composerOpenRef = useRef(false);
+  composerOpenRef.current = composerOpen;
+  /** Text the composer was closed with: selected on reopening, so typing replaces it */
+  const composerLeftover = useRef('');
   // 'agent' = New agent (#105): interactive session in composerCwd, attached right away
   // 'chat' = New chat (#189): the same agent, shown in the UI view
   const [composerMode, setComposerMode] = useState<'task' | 'agent' | 'chat'>('task');
@@ -567,6 +575,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   // New agent "Orchestrator": Remote Control on (Claude app); workers start without
   const [composerOrchestrator, setComposerOrchestrator] = useState(false);
   const [homeDir, setHomeDir] = useState<string | null>(null);
+  const [homeAllowed, setHomeAllowed] = useState(true);
   // Where chats without a project run (#19 AK-1): `<data>/chats` of the agent target; `discovered`
   // once the discovery data is in (an older host has no chats folder)
   const [chatsDir, setChatsDir] = useState<string | null>(null);
@@ -593,6 +602,24 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const [defaultCwd, setDefaultCwd] = useState<string | null>(null);
   // Cloud/remote PTY tabs live client-side only (not in the `claude agents` list)
   const [cloudSessions, setCloudSessions] = useState<AgentSession[]>([]);
+  // Jobs this view just started: a list fetched before does not name them yet, so this row stands in
+  // for the job's pane and keeps its tab until a list does (or STARTED_JOB_MS passed)
+  const [startedJobs, setStartedJobs] = useState<AgentSession[]>([]);
+  useEffect(() => {
+    if (startedJobs.length === 0) return;
+    const listed = new Set(sessions.map((s) => s.id));
+    const drop = () =>
+      setStartedJobs((prev) => {
+        const next = prev.filter(
+          (s) => !listed.has(s.id) && Date.now() - s.startedAt < STARTED_JOB_MS
+        );
+        return next.length === prev.length ? prev : next;
+      });
+    drop();
+    const oldest = Math.min(...startedJobs.map((s) => s.startedAt));
+    const timer = setTimeout(drop, Math.max(0, oldest + STARTED_JOB_MS - Date.now()) + 50);
+    return () => clearTimeout(timer);
+  }, [startedJobs, sessions]);
   // #220: panes opened on another instance stay renderable (and unpruned) after the picker
   // switches; `seen` keeps the last known copy of every session
   const agentTarget = targets.useAgentTarget();
@@ -627,11 +654,13 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   // their session (omp: from its session store, matched to the pane that runs it)
   const listedSessions = useMemo(() => {
     const claimed = new Set(sessions.map((s) => s.paneId).filter(Boolean));
+    const listed = new Set(sessions.map((s) => s.id));
     return [
       ...sessions,
+      ...startedJobs.filter((s) => !listed.has(s.id)),
       ...cloudSessions.filter((s) => sessionHarness(s) !== 'claude' && !claimed.has(s.id)),
     ];
-  }, [sessions, cloudSessions]);
+  }, [sessions, cloudSessions, startedJobs]);
   // After a reload the client rows of panes are gone while their agents still run (closing or
   // reloading only detaches): the server rows that name a pane stand in for it, so it reattaches
   const paneStandIns = useMemo(() => {
@@ -930,6 +959,9 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       setComposerEffort('');
       setComposerOrchestrator(false);
       setComposerOpen(true);
+      // A prefill replaced the text meanwhile: that one is meant to be continued
+      if (currentInput.current && currentInput.current === composerLeftover.current)
+        requestAnimationFrame(() => inputRef.current?.select());
     },
     [canSpawn]
   );
@@ -951,7 +983,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     opened: openCwd,
     taskCwd,
     targetCwd,
-    homeDir,
+    homeDir: homeAllowed ? homeDir : targetCwd,
   });
 
   useEffect(() => {
@@ -1037,6 +1069,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         cwd: null,
         repos: [],
         home: undefined,
+        homeAllowed: undefined,
         chats: undefined,
       })),
       discovery.fetchAgentCommands(scope).catch(() => []),
@@ -1046,6 +1079,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       setRepos(repoData.repos);
       setDefaultCwd(repoData.cwd);
       if (repoData.home) setHomeDir(repoData.home);
+      setHomeAllowed(repoData.homeAllowed !== false);
       if (repoData.chats) setChatsDir(repoData.chats);
       setDiscovered(true);
       setCommands(commandList);
@@ -1061,9 +1095,22 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   useEffect(() => {
     if (loading || !listIsCurrent || sessions.length === 0) return;
     pruneMissing(
-      new Set([...sessions, ...cloudSessions, ...paneStandIns, ...foreignPanes].map((s) => s.id))
+      new Set(
+        [...sessions, ...startedJobs, ...cloudSessions, ...paneStandIns, ...foreignPanes].map(
+          (s) => s.id
+        )
+      )
     );
-  }, [sessions, cloudSessions, paneStandIns, foreignPanes, loading, listIsCurrent, pruneMissing]);
+  }, [
+    sessions,
+    startedJobs,
+    cloudSessions,
+    paneStandIns,
+    foreignPanes,
+    loading,
+    listIsCurrent,
+    pruneMissing,
+  ]);
 
   // Forget open row details of removed sessions; a scoped (--cwd) or failed list is incomplete
   const { pruneExpandedSessions } = rail;
@@ -1080,10 +1127,17 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     pruneExpandedSessions,
   ]);
 
+  const clearErrorHint = useCallback(
+    () => setHint((now) => (now?.tone === 'error' ? null : now)),
+    []
+  );
   const showHint = useCallback(
     (text: string, tone: 'info' | 'error' | 'success' = 'info', ttl = 4000) => {
       setHint({ text, tone });
       if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+      // In the open composer an error stays until the user goes on: gone after seconds, the dialog
+      // would look as if nothing had been sent
+      if (tone === 'error' && composerOpenRef.current) return;
       hintTimerRef.current = setTimeout(() => setHint(null), ttl);
     },
     []
@@ -1326,10 +1380,16 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     setSelectedKey(session.id);
   }, []);
 
-  const allPanes = useMemo(
-    () => [...sessions, ...cloudSessions, ...paneStandIns, ...foreignPanes],
-    [sessions, cloudSessions, paneStandIns, foreignPanes]
-  );
+  const allPanes = useMemo(() => {
+    const listed = new Set(sessions.map((s) => s.id));
+    return [
+      ...sessions,
+      ...startedJobs.filter((s) => !listed.has(s.id)),
+      ...cloudSessions,
+      ...paneStandIns,
+      ...foreignPanes,
+    ];
+  }, [sessions, startedJobs, cloudSessions, paneStandIns, foreignPanes]);
 
   // A session an open pane runs is a row of its own (`omp-<uuid>`, a Claude terminal, a resumed
   // transcript) while the pane keeps its pane id: the rail treats the row as open and a click
@@ -1633,6 +1693,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         showHint(t.pickDirectory, 'error');
         return;
       }
+      clearErrorHint();
       setDispatching(true);
       try {
         const result = await agentsApi.dispatchAgent({
@@ -1658,7 +1719,24 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           'success'
         );
         refresh();
-        if (attachAfter && canSpawn) attachIn(result.id, view);
+        if (attachAfter && canSpawn) {
+          const row: AgentSession = {
+            id: result.id,
+            // lets the UI view read the resumed transcript at once
+            sessionId: extra.resume ?? null,
+            kind: 'background',
+            cwd,
+            name: result.name || result.id,
+            startedAt: Date.now(),
+            state: 'working',
+            pinned: false,
+            order: null,
+            links: [],
+            displayState: 'working',
+          };
+          setStartedJobs((prev) => [...prev.filter((s) => s.id !== row.id), row]);
+          attachIn(result.id, view);
+        }
       } catch (err) {
         const message = err instanceof Error ? err.message : t.dispatchFailed;
         if (canSpawn && isUntrustedWorkspaceError(message)) {
@@ -1679,6 +1757,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       settings.orchestrators,
       updateSettings,
       showHint,
+      clearErrorHint,
       refresh,
       attachIn,
       openInteractiveClaude,
@@ -1997,13 +2076,13 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     canSpawn,
   ]);
 
+  const [renaming, setRenaming] = useState<AgentSession | null>(null);
   const handleRename = useCallback(
-    async (session: AgentSession) => {
-      if (!manage || session.kind !== 'background') return;
-      const name = window.prompt(t.renamePrompt, session.name);
-      if (!name || !name.trim() || name.trim() === session.name) return;
+    async (session: AgentSession, name: string) => {
+      setRenaming(null);
+      if (!manage) return;
       try {
-        await manage.renameAgent(session.id, name.trim());
+        await manage.renameAgent(session.id, name);
         refresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t.renameFailed);
@@ -2265,7 +2344,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       }
       if (ctrl && key === 'r' && !e.shiftKey) {
         e.preventDefault();
-        if (selectedSession) handleRename(selectedSession);
+        if (selectedSession?.kind === 'background') setRenaming(selectedSession);
         return;
       }
       if (ctrl && key === 'g' && !e.shiftKey) {
@@ -2390,7 +2469,6 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     peekId,
     toggleGrouping,
     handlePin,
-    handleRename,
     attachNth,
     handleStopOrDelete,
     handleReorder,
@@ -2569,8 +2647,9 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           id: `mode:${m.id}`,
           label: t.showMode(m.label),
           icon: m.icon,
-          // Only agents started for a board issue have something to show in a scoped mode
-          disabled: !contexts[session.id]?.repo?.slug || !issuesByAgent?.get(session.id)?.length,
+          // Only agents the workflow provider started have something to show in a scoped mode; one
+          // that is linked through its pull request alone would end in an empty view
+          disabled: !contexts[session.id]?.repo?.slug || !workflowIssues.has(session.id),
           onSelect: () => {
             const slug = contexts[session.id]?.repo?.slug;
             if (slug) openMode?.(m.id, slug, session.id);
@@ -2588,7 +2667,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 id: 'rename',
                 label: t.rename,
                 disabled: !bg,
-                onSelect: () => handleRename(session),
+                onSelect: () => setRenaming(session),
               },
             ]
           : []),
@@ -2676,11 +2755,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       dropPane,
       togglePeek,
       handlePin,
-      handleRename,
       refresh,
       deleteSession,
       contexts,
-      issuesByAgent,
+      workflowIssues,
       openShell,
       scopedModes,
       settings.orchestrators,
@@ -3262,7 +3340,13 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             />
           )}
           {panel === 'servers' && (
-            <ServersPanel rows={serverRows} onSelectAgent={attach} onClose={() => setPanel(null)} />
+            <PartBoundary name={t.partServers}>
+              <ServersPanel
+                rows={serverRows}
+                onSelectAgent={attach}
+                onClose={() => setPanel(null)}
+              />
+            </PartBoundary>
           )}
           {/* The focus zone shows as the ring around rail or pane; its words only where room is plenty,
               below that screen readers still hear them */}
@@ -3430,55 +3514,57 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 <RefreshCw size={14} className="animate-spin mr-2" /> {t.loadingSessions}
               </div>
             ) : (
-              <AgentList
-                railFocused={railFocused}
-                items={items}
-                selectedIndex={selectedIndex}
-                onSelectIndex={(index) => setSelectedKey(itemKey(items[index]))}
-                onActivate={activateItem}
-                onTogglePeek={peekAvailable ? togglePeek : undefined}
-                peekId={peekId}
-                openIds={railOpenIds}
-                onFocusOpen={focusOpen}
-                now={now}
-                grouping={settings.grouping}
-                cardDensity={settings.cardDensity}
-                cardFields={settings.cardFields}
-                lookup={lookup}
-                contexts={contexts}
-                servers={servers}
-                filtered={filterActive || !!filter}
-                onOpenPr={setPrModal}
-                rowActions={rowActions}
-                groupActions={groupActions}
-                highlightedId={highlightedId}
-                collapsedKeys={collapsed}
-                activeSessionId={activeSessionId}
-                onRevealActive={(id) => {
-                  rail.revealSession(groups, id);
-                  if (isFoldedAway(groups, id)) setExpandedCompleted(true);
-                }}
-                onToggleGroup={toggleCollapsed}
-                favoriteGroupKeys={rail.favoriteGroups}
-                favoriteSessionIds={rail.favoriteSessions}
-                expandedSessionIds={rail.expandedSessions}
-                onToggleExpanded={rail.toggleExpandedSession}
-                onToggleFavoriteGroup={rail.toggleFavoriteGroup}
-                onToggleFavoriteSession={rail.toggleFavoriteSession}
-                onMoveGroup={rail.moveGroup}
-                onMoveSession={sort.key === 'manual' ? rail.moveSession : undefined}
-                appsById={appsById}
-                nav={nav}
-                issuesByAgent={issuesByAgent}
-                onOpenIssue={renderIssueModal ? setIssueModalKey : undefined}
-                orchestratorIds={settings.orchestrators}
-                orchestratorRoles={settings.orchestratorRoles}
-                top={
-                  settings.grouping === 'state' && nav ? (
-                    <ProjectsSection apps={apps} nav={nav} filtered={filterActive || !!filter} />
-                  ) : undefined
-                }
-              />
+              <PartBoundary name={t.partList}>
+                <AgentList
+                  railFocused={railFocused}
+                  items={items}
+                  selectedIndex={selectedIndex}
+                  onSelectIndex={(index) => setSelectedKey(itemKey(items[index]))}
+                  onActivate={activateItem}
+                  onTogglePeek={peekAvailable ? togglePeek : undefined}
+                  peekId={peekId}
+                  openIds={railOpenIds}
+                  onFocusOpen={focusOpen}
+                  now={now}
+                  grouping={settings.grouping}
+                  cardDensity={settings.cardDensity}
+                  cardFields={settings.cardFields}
+                  lookup={lookup}
+                  contexts={contexts}
+                  servers={servers}
+                  filtered={filterActive || !!filter}
+                  onOpenPr={setPrModal}
+                  rowActions={rowActions}
+                  groupActions={groupActions}
+                  highlightedId={highlightedId}
+                  collapsedKeys={collapsed}
+                  activeSessionId={activeSessionId}
+                  onRevealActive={(id) => {
+                    rail.revealSession(groups, id);
+                    if (isFoldedAway(groups, id)) setExpandedCompleted(true);
+                  }}
+                  onToggleGroup={toggleCollapsed}
+                  favoriteGroupKeys={rail.favoriteGroups}
+                  favoriteSessionIds={rail.favoriteSessions}
+                  expandedSessionIds={rail.expandedSessions}
+                  onToggleExpanded={rail.toggleExpandedSession}
+                  onToggleFavoriteGroup={rail.toggleFavoriteGroup}
+                  onToggleFavoriteSession={rail.toggleFavoriteSession}
+                  onMoveGroup={rail.moveGroup}
+                  onMoveSession={sort.key === 'manual' ? rail.moveSession : undefined}
+                  appsById={appsById}
+                  nav={nav}
+                  issuesByAgent={issuesByAgent}
+                  onOpenIssue={renderIssueModal ? setIssueModalKey : undefined}
+                  orchestratorIds={settings.orchestrators}
+                  orchestratorRoles={settings.orchestratorRoles}
+                  top={
+                    settings.grouping === 'state' && nav ? (
+                      <ProjectsSection apps={apps} nav={nav} filtered={filterActive || !!filter} />
+                    ) : undefined
+                  }
+                />
+              </PartBoundary>
             )}
             {filter && (
               <div className="px-3 py-1 text-[11px] text-blue-300 bg-blue-900/20 border-t border-blue-900/40 flex items-center gap-2">
@@ -3526,7 +3612,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           <div className={active ? 'hidden' : 'flex-1 min-w-0 min-h-0 relative'}>
             <PullRequestsDataContext.Provider value={pullsData}>
               <RailOutletContext.Provider value={outletShown ? outlet : null}>
-                {children}
+                <PartBoundary name={t.partView}>{children}</PartBoundary>
               </RailOutletContext.Provider>
             </PullRequestsDataContext.Provider>
           </div>
@@ -3545,85 +3631,89 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             <div className="flex-1 min-w-0 min-h-0">
               {/* view panes (Pull Requests) read the PR data like the route does */}
               <PullRequestsDataContext.Provider value={pullsData}>
-                <AgentWorkspace
-                  rowActions={rowActions}
-                  sessions={allPanes}
-                  workspace={workspace}
-                  stripOutlet={tabsOutlet}
-                  // a tab picked in the title bar from another route brings the agents back
-                  onActivateTab={(id) => {
-                    workspaceActions.activateTab(id);
-                    if (!active) onOpenView?.();
-                  }}
-                  onFocusPane={workspaceActions.focusPane}
-                  onClosePane={closePane}
-                  onCloseTab={workspaceActions.closeTab}
-                  contexts={contexts}
-                  handoffResetTokens={settings.handoffResetTokens}
-                  chatSubmitKey={settings.chatSubmitKey}
-                  chatShowSteps={settings.chatShowSteps}
-                  threadTabs={settings.threadTabs}
-                  planInChat={settings.planInChat}
-                  backgroundInChat={settings.backgroundInChat}
-                  onToggleChatSteps={() =>
-                    updateSettings({ chatShowSteps: !settings.chatShowSteps })
-                  }
-                  views={paneViews}
-                  onSetView={setPaneView}
-                  onMoveTab={workspaceActions.moveTab}
-                  onSplit={workspaceActions.split}
-                  onDetach={workspaceActions.detach}
-                  onOpenLink={workspaceActions.openBrowser}
-                  onPickSplit={pickSplit}
-                  pickerSessions={pickerSessions}
-                  canSpawn={canSpawn}
-                  onNewBrowserTab={() => {
-                    workspaceActions.openBrowserTab();
-                    if (!active) onOpenView();
-                  }}
-                  locations={browserLocations}
-                  onBrowserLocation={workspaceActions.setLocation}
-                  onSetLayout={workspaceActions.setLayout}
-                  onPeek={!peekAvailable ? undefined : (sid) => setPeekId(sid)}
-                  focusZone={focusZone}
-                  renderPaneMeta={(pane) => {
-                    // A harness pane started here is represented by the server row that
-                    // claimed it (#195); a chat by itself (its context comes from the server)
-                    const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
-                    return (
-                      <SessionLinks
-                        session={withBranchPullRequests(x, contexts[x.id])}
-                        ctx={contexts[x.id]}
-                        servers={(servers.get(x.id) || []).filter((srv) => srv.running)}
-                        issueKeys={issuesByAgent?.get(x.id) || []}
-                        onOpenIssue={renderIssueModal ? setIssueModalKey : undefined}
-                        onOpenPr={setPrModal}
-                      />
-                    );
-                  }}
-                  renderPaneActions={
-                    host.renderPaneActions &&
-                    ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact }))
-                  }
-                  reveal={reveal}
-                  closePaneView={
-                    host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane)))
-                  }
-                  renderPaneView={
-                    host.renderPaneView &&
-                    ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status }))
-                  }
-                />
+                <PartBoundary name={t.partWorkspace}>
+                  <AgentWorkspace
+                    rowActions={rowActions}
+                    sessions={allPanes}
+                    workspace={workspace}
+                    stripOutlet={tabsOutlet}
+                    // a tab picked in the title bar from another route brings the agents back
+                    onActivateTab={(id) => {
+                      workspaceActions.activateTab(id);
+                      if (!active) onOpenView?.();
+                    }}
+                    onFocusPane={workspaceActions.focusPane}
+                    onClosePane={closePane}
+                    onCloseTab={workspaceActions.closeTab}
+                    contexts={contexts}
+                    handoffResetTokens={settings.handoffResetTokens}
+                    chatSubmitKey={settings.chatSubmitKey}
+                    chatShowSteps={settings.chatShowSteps}
+                    threadTabs={settings.threadTabs}
+                    planInChat={settings.planInChat}
+                    backgroundInChat={settings.backgroundInChat}
+                    onToggleChatSteps={() =>
+                      updateSettings({ chatShowSteps: !settings.chatShowSteps })
+                    }
+                    views={paneViews}
+                    onSetView={setPaneView}
+                    onMoveTab={workspaceActions.moveTab}
+                    onSplit={workspaceActions.split}
+                    onDetach={workspaceActions.detach}
+                    onOpenLink={workspaceActions.openBrowser}
+                    onPickSplit={pickSplit}
+                    pickerSessions={pickerSessions}
+                    canSpawn={canSpawn}
+                    onNewBrowserTab={() => {
+                      workspaceActions.openBrowserTab();
+                      if (!active) onOpenView();
+                    }}
+                    locations={browserLocations}
+                    onBrowserLocation={workspaceActions.setLocation}
+                    onSetLayout={workspaceActions.setLayout}
+                    onPeek={!peekAvailable ? undefined : (sid) => setPeekId(sid)}
+                    focusZone={focusZone}
+                    renderPaneMeta={(pane) => {
+                      // A harness pane started here is represented by the server row that
+                      // claimed it (#195); a chat by itself (its context comes from the server)
+                      const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
+                      return (
+                        <SessionLinks
+                          session={withBranchPullRequests(x, contexts[x.id])}
+                          ctx={contexts[x.id]}
+                          servers={(servers.get(x.id) || []).filter((srv) => srv.running)}
+                          issueKeys={issuesByAgent?.get(x.id) || []}
+                          onOpenIssue={renderIssueModal ? setIssueModalKey : undefined}
+                          onOpenPr={setPrModal}
+                        />
+                      );
+                    }}
+                    renderPaneActions={
+                      host.renderPaneActions &&
+                      ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact }))
+                    }
+                    reveal={reveal}
+                    closePaneView={
+                      host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane)))
+                    }
+                    renderPaneView={
+                      host.renderPaneView &&
+                      ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status }))
+                    }
+                  />
+                </PartBoundary>
               </PullRequestsDataContext.Provider>
             </div>
             {peekSession && (
               <div className="w-[400px] xl:w-[460px] shrink-0 min-h-0">
-                <PeekPanel
-                  session={peekSession}
-                  onClose={() => setPeekId(null)}
-                  onAttach={() => openSession(peekSession)}
-                  onReply={(text) => handleReply(peekSession, text)}
-                />
+                <PartBoundary name={t.partPeek}>
+                  <PeekPanel
+                    session={peekSession}
+                    onClose={() => setPeekId(null)}
+                    onAttach={() => openSession(peekSession)}
+                    onReply={(text) => handleReply(peekSession, text)}
+                  />
+                </PartBoundary>
               </div>
             )}
           </div>
@@ -3633,12 +3723,14 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       {/* Peek on small screens */}
       {peekSession && (
         <div className="md:hidden fixed inset-0 z-40 bg-gray-950">
-          <PeekPanel
-            session={peekSession}
-            onClose={() => setPeekId(null)}
-            onAttach={() => openSession(peekSession)}
-            onReply={(text) => handleReply(peekSession, text)}
-          />
+          <PartBoundary name={t.partPeek}>
+            <PeekPanel
+              session={peekSession}
+              onClose={() => setPeekId(null)}
+              onAttach={() => openSession(peekSession)}
+              onReply={(text) => handleReply(peekSession, text)}
+            />
+          </PartBoundary>
         </div>
       )}
 
@@ -3705,10 +3797,15 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         open={composerOpen}
         onClose={() => {
           splitTargetRef.current = null;
+          composerLeftover.current = input;
+          clearErrorHint();
           setComposerOpen(false);
         }}
         value={input}
-        onChange={setInput}
+        onChange={(text) => {
+          clearErrorHint();
+          setInput(text);
+        }}
         onSubmit={handleSubmit}
         onOpenEditor={() => setEditorOpen(true)}
         onPickDirectory={() => setPickDirOpen(true)}
@@ -3806,6 +3903,13 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           });
         }}
       />
+      {renaming && (
+        <RenameDialog
+          name={renaming.name}
+          onCancel={() => setRenaming(null)}
+          onRename={(name) => void handleRename(renaming, name)}
+        />
+      )}
       {editorOpen && (
         <PromptEditor
           value={input}
@@ -3836,7 +3940,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       {pickDirOpen && (
         <DirectoryPicker
           choices={
-            composerMode === 'agent' && homeDir
+            composerMode === 'agent' && homeDir && homeAllowed
               ? [{ name: t.homeChoice, path: homeDir, source: 'home' }, ...directoryChoices]
               : composerMode === 'chat' && chatsDir
                 ? [{ name: t.chatsChoice, path: chatsDir, source: 'chats' }, ...directoryChoices]
@@ -3898,9 +4002,11 @@ const PromptEditor: React.FC<{
   return (
     <div
       className="fixed inset-0 z-[95] bg-black/60 flex items-center justify-center p-4"
-      onClick={onCancel}
+      // a click beside the editor takes the text along: only Cancel and Escape drop it
+      onClick={() => onSave(text)}
       role="dialog"
       aria-modal="true"
+      aria-label={t.editPromptTitle}
     >
       <div
         className="w-full max-w-3xl bg-gray-900 border border-gray-700 rounded-xl shadow-2xl flex flex-col"

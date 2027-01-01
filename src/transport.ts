@@ -66,6 +66,11 @@ export interface PtyAttachRequest {
   cwd: string;
   cols: number;
   rows: number;
+  /**
+   * The pane comes back on its own after a lost connection: an agent stopped meanwhile must not
+   * start again, answer `{type:'exit',exitCode:null,stopped:true}` then
+   */
+  reconnect?: boolean;
 }
 
 /**
@@ -80,6 +85,8 @@ export interface PtySpawnRequest {
   rows: number;
   command: AgentHarness;
   args: string[];
+  /** As in `PtyAttachRequest` */
+  reconnect?: boolean;
 }
 
 /** A plain shell in `cwd` (the server's default shell) */
@@ -94,7 +101,7 @@ export interface PtyShellRequest {
 /**
  * The PTY socket speaks Orkumo's protocol: client → `{type:'input',data}`,
  * `{type:'resize',cols,rows}`; server → `{type:'output',data}`,
- * `{type:'connected',pid,cwd,shell?,reattached?}`, `{type:'exit',exitCode}`, `{type:'error',message}`.
+ * `{type:'connected',pid,cwd,shell?,reattached?}`, `{type:'exit',exitCode,stopped?}` (`stopped`: ended on purpose, not reattached), `{type:'error',message}`.
  * A host without WebSockets returns an object with the same surface.
  */
 export type PtySocket = WebSocket;
@@ -345,9 +352,14 @@ export interface AgentsTransport {
   };
   /** Repos, subagents, slash commands, harnesses and their models for the composer */
   discovery?: {
-    fetchAgentRepos: (
-      cwd?: string | null
-    ) => Promise<{ cwd: string; repos: AgentRepo[]; home?: string; chats?: string }>;
+    fetchAgentRepos: (cwd?: string | null) => Promise<{
+      cwd: string;
+      repos: AgentRepo[];
+      home?: string;
+      /** false: the host refuses a start in `home`, so it is no default */
+      homeAllowed?: boolean;
+      chats?: string;
+    }>;
     fetchSubagents: (cwd?: string | null) => Promise<AgentSubagent[]>;
     fetchAgentCommands: (cwd?: string | null, harness?: 'omp') => Promise<AgentSlashCommand[]>;
     /** Non-Claude harnesses and whether their CLI is installed (null: unknown) */
