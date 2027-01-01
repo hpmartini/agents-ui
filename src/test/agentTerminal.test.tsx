@@ -344,6 +344,26 @@ describe('AgentTerminal', () => {
     }
   });
 
+  it('tells the host when it reconnects on its own, so a stop missed meanwhile holds', () => {
+    try {
+      const { spawn, live } = failing('t-missed-stop');
+      const asked = () => (spawn.mock.calls.at(-1) as unknown[])[0] as { reconnect?: boolean };
+      expect(asked().reconnect).toBeUndefined();
+      live(60_000, 1);
+      act(() => void vi.advanceTimersByTime(1500));
+      expect(asked().reconnect).toBe(true);
+      // the host answers that the agent was stopped: nothing more until Reattach
+      live(0, 0, true);
+      act(() => void window.dispatchEvent(new Event('online')));
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(spawn).toHaveBeenCalledTimes(2);
+      act(() => void reattachPane('t-missed-stop'));
+      expect(asked().reconnect).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('without pty.spawn a session with ptyArgs shows a notice and stays detached', () => {
     const attach = vi.fn();
     renderSpawned('p-nospawn', { attach });

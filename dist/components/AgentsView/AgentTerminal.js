@@ -71,6 +71,7 @@ export function reattachPane(id) {
     if (!pane?.reconnect)
         return false;
     pane.userDetached = false;
+    pane.automatic = false;
     pane.retries = 0;
     window.clearTimeout(pane.retryTimer);
     pane.retryTimer = undefined;
@@ -96,6 +97,7 @@ function scheduleReattach(pane) {
         if (pane.connected || pane.userDetached)
             return;
         pane.retries = attempt + 1;
+        pane.automatic = true;
         pane.reconnect?.();
     }, RETRY_MS[attempt]);
 }
@@ -530,6 +532,9 @@ export const AgentTerminal = ({ session, visible, active, focused, onFocus, onCl
             // ignore
         }
         const size = { cwd: session.cwd, cols: terminal.cols, rows: terminal.rows };
+        // the agent may have been stopped while this pane was offline: the host then answers `exit`
+        const again = current.automatic ? { reconnect: true } : {};
+        current.automatic = false;
         const openShell = transport.pty.shell;
         const spawn = transport.pty.spawn;
         const args = session.ptyArgs;
@@ -541,8 +546,14 @@ export const AgentTerminal = ({ session, visible, active, focused, onFocus, onCl
         const ws = shell && openShell
             ? openShell({ ...size, id: session.id })
             : args && spawn
-                ? spawn({ ...size, id: session.id, command: session.ptyCommand ?? 'claude', args })
-                : transport.pty.attach({ ...size, id: session.id });
+                ? spawn({
+                    ...size,
+                    ...again,
+                    id: session.id,
+                    command: session.ptyCommand ?? 'claude',
+                    args,
+                })
+                : transport.pty.attach({ ...size, ...again, id: session.id });
         current.ws = ws;
         if (generation > 0)
             terminal.reset();

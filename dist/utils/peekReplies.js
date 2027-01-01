@@ -7,15 +7,19 @@ import { useCallback, useSyncExternalStore } from 'react';
 const PREFIX = 'agents-ui:peek-reply:';
 const EMPTY = { text: '', open: null };
 const entries = new Map();
-// without storage (private mode, full) the entries live as long as the page
+// What storage refused (private mode, full) lives as long as the page, in front of the stale entry
+// that may still be stored; null: emptied, but storage would not remove it
 const fallback = new Map();
 const listeners = new Set();
 function readRaw(key) {
+    const unstored = fallback.get(key);
+    if (unstored !== undefined)
+        return unstored;
     try {
-        return localStorage.getItem(key) ?? fallback.get(key) ?? null;
+        return localStorage.getItem(key);
     }
     catch {
-        return fallback.get(key) ?? null;
+        return null;
     }
 }
 export function readPeekReply(id) {
@@ -51,8 +55,7 @@ export function writePeekReply(id, change) {
             localStorage.setItem(key, raw);
     }
     catch {
-        if (raw !== null)
-            fallback.set(key, raw);
+        fallback.set(key, raw);
     }
     listeners.forEach((listener) => listener());
 }

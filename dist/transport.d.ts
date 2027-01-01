@@ -44,6 +44,11 @@ export interface PtyAttachRequest {
     cwd: string;
     cols: number;
     rows: number;
+    /**
+     * The pane comes back on its own after a lost connection: an agent stopped meanwhile must not
+     * start again, answer `{type:'exit',exitCode:null,stopped:true}` then
+     */
+    reconnect?: boolean;
 }
 /**
  * A terminal the server starts from scratch for a client-side session: an interactive harness,
@@ -57,6 +62,8 @@ export interface PtySpawnRequest {
     rows: number;
     command: AgentHarness;
     args: string[];
+    /** As in `PtyAttachRequest` */
+    reconnect?: boolean;
 }
 /** A plain shell in `cwd` (the server's default shell) */
 export interface PtyShellRequest {
