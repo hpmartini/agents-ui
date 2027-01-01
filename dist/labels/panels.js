@@ -256,7 +256,7 @@ export const panelsEn = {
     // CloudSessionBar
     cloudOpenFailed: 'Failed to open session',
     cloudPlaceholder: 'Cloud session ID or claude.ai/code URL',
-    cloudSessions: 'Cloud-Sessions',
+    cloudSessions: 'Cloud sessions',
     cloudHint: 'Sessions on other machines only show up if started there with',
     cloudInvalid: 'Expected a session ID or a claude.ai/code URL',
     cloudOnlyClaudeAi: 'Only https://claude.ai/code/… URLs are allowed',

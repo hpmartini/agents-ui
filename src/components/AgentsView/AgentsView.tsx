@@ -129,6 +129,7 @@ import {
 } from '../../utils/localDrafts';
 import { isMac } from '../../utils/platform';
 import { CloudSessionBar } from './CloudSessionBar';
+import { PartBoundary } from './PartBoundary';
 import { PeekPanel } from './PeekPanel';
 import { AgentWorkspace } from './AgentWorkspace';
 import { SessionLinks } from './SessionLinks';
@@ -3325,7 +3326,13 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             />
           )}
           {panel === 'servers' && (
-            <ServersPanel rows={serverRows} onSelectAgent={attach} onClose={() => setPanel(null)} />
+            <PartBoundary name={t.partServers}>
+              <ServersPanel
+                rows={serverRows}
+                onSelectAgent={attach}
+                onClose={() => setPanel(null)}
+              />
+            </PartBoundary>
           )}
           {/* The focus zone shows as the ring around rail or pane; its words only where room is plenty,
               below that screen readers still hear them */}
@@ -3493,55 +3500,57 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 <RefreshCw size={14} className="animate-spin mr-2" /> {t.loadingSessions}
               </div>
             ) : (
-              <AgentList
-                railFocused={railFocused}
-                items={items}
-                selectedIndex={selectedIndex}
-                onSelectIndex={(index) => setSelectedKey(itemKey(items[index]))}
-                onActivate={activateItem}
-                onTogglePeek={peekAvailable ? togglePeek : undefined}
-                peekId={peekId}
-                openIds={railOpenIds}
-                onFocusOpen={focusOpen}
-                now={now}
-                grouping={settings.grouping}
-                cardDensity={settings.cardDensity}
-                cardFields={settings.cardFields}
-                lookup={lookup}
-                contexts={contexts}
-                servers={servers}
-                filtered={filterActive || !!filter}
-                onOpenPr={setPrModal}
-                rowActions={rowActions}
-                groupActions={groupActions}
-                highlightedId={highlightedId}
-                collapsedKeys={collapsed}
-                activeSessionId={activeSessionId}
-                onRevealActive={(id) => {
-                  rail.revealSession(groups, id);
-                  if (isFoldedAway(groups, id)) setExpandedCompleted(true);
-                }}
-                onToggleGroup={toggleCollapsed}
-                favoriteGroupKeys={rail.favoriteGroups}
-                favoriteSessionIds={rail.favoriteSessions}
-                expandedSessionIds={rail.expandedSessions}
-                onToggleExpanded={rail.toggleExpandedSession}
-                onToggleFavoriteGroup={rail.toggleFavoriteGroup}
-                onToggleFavoriteSession={rail.toggleFavoriteSession}
-                onMoveGroup={rail.moveGroup}
-                onMoveSession={sort.key === 'manual' ? rail.moveSession : undefined}
-                appsById={appsById}
-                nav={nav}
-                issuesByAgent={issuesByAgent}
-                onOpenIssue={renderIssueModal ? setIssueModalKey : undefined}
-                orchestratorIds={settings.orchestrators}
-                orchestratorRoles={settings.orchestratorRoles}
-                top={
-                  settings.grouping === 'state' && nav ? (
-                    <ProjectsSection apps={apps} nav={nav} filtered={filterActive || !!filter} />
-                  ) : undefined
-                }
-              />
+              <PartBoundary name={t.partList}>
+                <AgentList
+                  railFocused={railFocused}
+                  items={items}
+                  selectedIndex={selectedIndex}
+                  onSelectIndex={(index) => setSelectedKey(itemKey(items[index]))}
+                  onActivate={activateItem}
+                  onTogglePeek={peekAvailable ? togglePeek : undefined}
+                  peekId={peekId}
+                  openIds={railOpenIds}
+                  onFocusOpen={focusOpen}
+                  now={now}
+                  grouping={settings.grouping}
+                  cardDensity={settings.cardDensity}
+                  cardFields={settings.cardFields}
+                  lookup={lookup}
+                  contexts={contexts}
+                  servers={servers}
+                  filtered={filterActive || !!filter}
+                  onOpenPr={setPrModal}
+                  rowActions={rowActions}
+                  groupActions={groupActions}
+                  highlightedId={highlightedId}
+                  collapsedKeys={collapsed}
+                  activeSessionId={activeSessionId}
+                  onRevealActive={(id) => {
+                    rail.revealSession(groups, id);
+                    if (isFoldedAway(groups, id)) setExpandedCompleted(true);
+                  }}
+                  onToggleGroup={toggleCollapsed}
+                  favoriteGroupKeys={rail.favoriteGroups}
+                  favoriteSessionIds={rail.favoriteSessions}
+                  expandedSessionIds={rail.expandedSessions}
+                  onToggleExpanded={rail.toggleExpandedSession}
+                  onToggleFavoriteGroup={rail.toggleFavoriteGroup}
+                  onToggleFavoriteSession={rail.toggleFavoriteSession}
+                  onMoveGroup={rail.moveGroup}
+                  onMoveSession={sort.key === 'manual' ? rail.moveSession : undefined}
+                  appsById={appsById}
+                  nav={nav}
+                  issuesByAgent={issuesByAgent}
+                  onOpenIssue={renderIssueModal ? setIssueModalKey : undefined}
+                  orchestratorIds={settings.orchestrators}
+                  orchestratorRoles={settings.orchestratorRoles}
+                  top={
+                    settings.grouping === 'state' && nav ? (
+                      <ProjectsSection apps={apps} nav={nav} filtered={filterActive || !!filter} />
+                    ) : undefined
+                  }
+                />
+              </PartBoundary>
             )}
             {filter && (
               <div className="px-3 py-1 text-[11px] text-blue-300 bg-blue-900/20 border-t border-blue-900/40 flex items-center gap-2">
@@ -3589,7 +3598,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           <div className={active ? 'hidden' : 'flex-1 min-w-0 min-h-0 relative'}>
             <PullRequestsDataContext.Provider value={pullsData}>
               <RailOutletContext.Provider value={outletShown ? outlet : null}>
-                {children}
+                <PartBoundary name={t.partView}>{children}</PartBoundary>
               </RailOutletContext.Provider>
             </PullRequestsDataContext.Provider>
           </div>
@@ -3608,85 +3617,89 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             <div className="flex-1 min-w-0 min-h-0">
               {/* view panes (Pull Requests) read the PR data like the route does */}
               <PullRequestsDataContext.Provider value={pullsData}>
-                <AgentWorkspace
-                  rowActions={rowActions}
-                  sessions={allPanes}
-                  workspace={workspace}
-                  stripOutlet={tabsOutlet}
-                  // a tab picked in the title bar from another route brings the agents back
-                  onActivateTab={(id) => {
-                    workspaceActions.activateTab(id);
-                    if (!active) onOpenView?.();
-                  }}
-                  onFocusPane={workspaceActions.focusPane}
-                  onClosePane={closePane}
-                  onCloseTab={workspaceActions.closeTab}
-                  contexts={contexts}
-                  handoffResetTokens={settings.handoffResetTokens}
-                  chatSubmitKey={settings.chatSubmitKey}
-                  chatShowSteps={settings.chatShowSteps}
-                  threadTabs={settings.threadTabs}
-                  planInChat={settings.planInChat}
-                  backgroundInChat={settings.backgroundInChat}
-                  onToggleChatSteps={() =>
-                    updateSettings({ chatShowSteps: !settings.chatShowSteps })
-                  }
-                  views={paneViews}
-                  onSetView={setPaneView}
-                  onMoveTab={workspaceActions.moveTab}
-                  onSplit={workspaceActions.split}
-                  onDetach={workspaceActions.detach}
-                  onOpenLink={workspaceActions.openBrowser}
-                  onPickSplit={pickSplit}
-                  pickerSessions={pickerSessions}
-                  canSpawn={canSpawn}
-                  onNewBrowserTab={() => {
-                    workspaceActions.openBrowserTab();
-                    if (!active) onOpenView();
-                  }}
-                  locations={browserLocations}
-                  onBrowserLocation={workspaceActions.setLocation}
-                  onSetLayout={workspaceActions.setLayout}
-                  onPeek={!peekAvailable ? undefined : (sid) => setPeekId(sid)}
-                  focusZone={focusZone}
-                  renderPaneMeta={(pane) => {
-                    // A harness pane started here is represented by the server row that
-                    // claimed it (#195); a chat by itself (its context comes from the server)
-                    const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
-                    return (
-                      <SessionLinks
-                        session={withBranchPullRequests(x, contexts[x.id])}
-                        ctx={contexts[x.id]}
-                        servers={(servers.get(x.id) || []).filter((srv) => srv.running)}
-                        issueKeys={issuesByAgent?.get(x.id) || []}
-                        onOpenIssue={renderIssueModal ? setIssueModalKey : undefined}
-                        onOpenPr={setPrModal}
-                      />
-                    );
-                  }}
-                  renderPaneActions={
-                    host.renderPaneActions &&
-                    ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact }))
-                  }
-                  reveal={reveal}
-                  closePaneView={
-                    host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane)))
-                  }
-                  renderPaneView={
-                    host.renderPaneView &&
-                    ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status }))
-                  }
-                />
+                <PartBoundary name={t.partWorkspace}>
+                  <AgentWorkspace
+                    rowActions={rowActions}
+                    sessions={allPanes}
+                    workspace={workspace}
+                    stripOutlet={tabsOutlet}
+                    // a tab picked in the title bar from another route brings the agents back
+                    onActivateTab={(id) => {
+                      workspaceActions.activateTab(id);
+                      if (!active) onOpenView?.();
+                    }}
+                    onFocusPane={workspaceActions.focusPane}
+                    onClosePane={closePane}
+                    onCloseTab={workspaceActions.closeTab}
+                    contexts={contexts}
+                    handoffResetTokens={settings.handoffResetTokens}
+                    chatSubmitKey={settings.chatSubmitKey}
+                    chatShowSteps={settings.chatShowSteps}
+                    threadTabs={settings.threadTabs}
+                    planInChat={settings.planInChat}
+                    backgroundInChat={settings.backgroundInChat}
+                    onToggleChatSteps={() =>
+                      updateSettings({ chatShowSteps: !settings.chatShowSteps })
+                    }
+                    views={paneViews}
+                    onSetView={setPaneView}
+                    onMoveTab={workspaceActions.moveTab}
+                    onSplit={workspaceActions.split}
+                    onDetach={workspaceActions.detach}
+                    onOpenLink={workspaceActions.openBrowser}
+                    onPickSplit={pickSplit}
+                    pickerSessions={pickerSessions}
+                    canSpawn={canSpawn}
+                    onNewBrowserTab={() => {
+                      workspaceActions.openBrowserTab();
+                      if (!active) onOpenView();
+                    }}
+                    locations={browserLocations}
+                    onBrowserLocation={workspaceActions.setLocation}
+                    onSetLayout={workspaceActions.setLayout}
+                    onPeek={!peekAvailable ? undefined : (sid) => setPeekId(sid)}
+                    focusZone={focusZone}
+                    renderPaneMeta={(pane) => {
+                      // A harness pane started here is represented by the server row that
+                      // claimed it (#195); a chat by itself (its context comes from the server)
+                      const x = sessions.find((s) => s.paneId === pane.id) ?? pane;
+                      return (
+                        <SessionLinks
+                          session={withBranchPullRequests(x, contexts[x.id])}
+                          ctx={contexts[x.id]}
+                          servers={(servers.get(x.id) || []).filter((srv) => srv.running)}
+                          issueKeys={issuesByAgent?.get(x.id) || []}
+                          onOpenIssue={renderIssueModal ? setIssueModalKey : undefined}
+                          onOpenPr={setPrModal}
+                        />
+                      );
+                    }}
+                    renderPaneActions={
+                      host.renderPaneActions &&
+                      ((pane, compact) => host.renderPaneActions?.({ ...paneInfo(pane), compact }))
+                    }
+                    reveal={reveal}
+                    closePaneView={
+                      host.closePaneView && ((pane) => host.closePaneView?.(paneInfo(pane)))
+                    }
+                    renderPaneView={
+                      host.renderPaneView &&
+                      ((pane, status) => host.renderPaneView?.({ ...paneInfo(pane), ...status }))
+                    }
+                  />
+                </PartBoundary>
               </PullRequestsDataContext.Provider>
             </div>
             {peekSession && (
               <div className="w-[400px] xl:w-[460px] shrink-0 min-h-0">
-                <PeekPanel
-                  session={peekSession}
-                  onClose={() => setPeekId(null)}
-                  onAttach={() => openSession(peekSession)}
-                  onReply={(text) => handleReply(peekSession, text)}
-                />
+                <PartBoundary name={t.partPeek}>
+                  <PeekPanel
+                    session={peekSession}
+                    onClose={() => setPeekId(null)}
+                    onAttach={() => openSession(peekSession)}
+                    onReply={(text) => handleReply(peekSession, text)}
+                  />
+                </PartBoundary>
               </div>
             )}
           </div>
@@ -3696,12 +3709,14 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       {/* Peek on small screens */}
       {peekSession && (
         <div className="md:hidden fixed inset-0 z-40 bg-gray-950">
-          <PeekPanel
-            session={peekSession}
-            onClose={() => setPeekId(null)}
-            onAttach={() => openSession(peekSession)}
-            onReply={(text) => handleReply(peekSession, text)}
-          />
+          <PartBoundary name={t.partPeek}>
+            <PeekPanel
+              session={peekSession}
+              onClose={() => setPeekId(null)}
+              onAttach={() => openSession(peekSession)}
+              onReply={(text) => handleReply(peekSession, text)}
+            />
+          </PartBoundary>
         </div>
       )}
 

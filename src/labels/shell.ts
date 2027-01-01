@@ -354,6 +354,16 @@ export interface ShellLabels {
   filterActive: (shown: number, total: number) => string;
   clearFilter: string;
   interactiveSessions: string;
+  partFailed: (name: string) => string;
+  partFailedRest: string;
+  partOpenAgain: string;
+  partList: string;
+  partWorkspace: string;
+  partUiView: (name: string) => string;
+  partTerminal: (name: string) => string;
+  partPeek: string;
+  partServers: string;
+  partView: string;
   interactiveCount: (count: number, shown: boolean) => string;
   interactiveNotRunning: string;
   dispatching: string;
@@ -711,7 +721,7 @@ export const shellEn: ShellLabels = {
   noLocalCheckout: (repo) => `No local checkout of ${repo}`,
   agentNotFound: (id) => `Agent ${id} not found`,
   clearFiltersToCollapse: 'Clear the filters to collapse groups',
-  cloudSessions: 'Cloud-Sessions',
+  cloudSessions: 'Cloud sessions',
   takeoverFailed: (message) => `Takeover failed: ${message}`,
   interactiveOwnTerminal: 'Interactive sessions run in their own terminal',
   pickDirectory: 'Pick a directory first',
@@ -856,6 +866,16 @@ export const shellEn: ShellLabels = {
   filterActive: (shown, total) => `filter active — ${shown} of ${total} sessions`,
   clearFilter: 'Clear filter',
   interactiveSessions: 'Interactive sessions',
+  partFailed: (name) => `${name} stopped because of an error.`,
+  partFailedRest: 'Everything else keeps running.',
+  partOpenAgain: 'Open again',
+  partList: 'The agent list',
+  partWorkspace: 'The workspace',
+  partUiView: (name) => `The UI view of ${name}`,
+  partTerminal: (name) => `The terminal view of ${name}`,
+  partPeek: 'The reply panel',
+  partServers: 'The server list',
+  partView: 'This view',
   interactiveCount: (n, shown) => `${n} ${shown ? 'shown' : 'hidden'}`,
   interactiveNotRunning: 'not running in Orkumo',
   dispatching: 'Dispatching…',
@@ -1362,6 +1382,16 @@ export const shellDe: ShellLabels = {
   filterActive: (shown, total) => `Filter aktiv — ${shown} von ${total} Sessions`,
   clearFilter: 'Filter zurücksetzen',
   interactiveSessions: 'Interaktive Sessions',
+  partFailed: (name) => `${name} wurde durch einen Fehler beendet.`,
+  partFailedRest: 'Alles andere läuft weiter.',
+  partOpenAgain: 'Neu öffnen',
+  partList: 'Die Agentenliste',
+  partWorkspace: 'Der Arbeitsbereich',
+  partUiView: (name) => `Die UI-Ansicht von ${name}`,
+  partTerminal: (name) => `Die Terminal-Ansicht von ${name}`,
+  partPeek: 'Das Antwortfeld',
+  partServers: 'Die Serverliste',
+  partView: 'Diese Ansicht',
   interactiveCount: (n, shown) => `${n} ${shown ? 'eingeblendet' : 'ausgeblendet'}`,
   interactiveNotRunning: 'laufen nicht hier',
   dispatching: 'Wird gestartet…',

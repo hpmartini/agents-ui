@@ -55,6 +55,7 @@ import {
   type WorkspaceTab,
 } from '../../utils/agentWorkspace';
 import { BtwCapture } from './BtwCapture';
+import { PartBoundary } from './PartBoundary';
 import { AgentTerminal } from './AgentTerminal';
 import { ChatPane } from './Chat/ChatPane';
 import type { AgentRowAction } from './AgentList';
@@ -819,64 +820,76 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
         ) : (
           // The terminal stays mounted under the UI view: its PTY is the agent
           <div className={`h-full ${chatView ? 'invisible' : ''}`} aria-hidden={chatView}>
-            <AgentTerminal
-              session={session}
-              visible={visible && !chatView}
-              active={active && !chatView}
-              focused={focused && !chatView}
-              onFocus={() => onFocusPane(session.id)}
-              onClose={() => onClosePane(session.id)}
-              onPeek={onPeek && (() => onPeek(session.id))}
-              onMaximize={multi ? () => onDetach(session.id) : undefined}
-              solo={!multi}
-              meta={renderPaneMeta?.(session)}
-              hostActions={hostActions}
-              contextTokens={contextTokens}
-              handoffResetTokens={handoffResetTokens}
-              paneView={chatView ? null : paneView}
-              onOpenLink={onOpenLink && ((link) => onOpenLink(session.id, link))}
-              onShowChat={viewable && onSetView ? () => onSetView(session.id, 'chat') : undefined}
-              headerProps={
-                dragHeader && {
-                  ...dragHeader,
-                  title: t.dragPaneTitle,
+            <PartBoundary name={labels.shell.partTerminal(session.name)}>
+              <AgentTerminal
+                session={session}
+                visible={visible && !chatView}
+                active={active && !chatView}
+                focused={focused && !chatView}
+                onFocus={() => onFocusPane(session.id)}
+                onClose={() => onClosePane(session.id)}
+                onPeek={onPeek && (() => onPeek(session.id))}
+                onMaximize={multi ? () => onDetach(session.id) : undefined}
+                solo={!multi}
+                meta={renderPaneMeta?.(session)}
+                hostActions={hostActions}
+                contextTokens={contextTokens}
+                handoffResetTokens={handoffResetTokens}
+                paneView={chatView ? null : paneView}
+                onOpenLink={onOpenLink && ((link) => onOpenLink(session.id, link))}
+                onShowChat={viewable && onSetView ? () => onSetView(session.id, 'chat') : undefined}
+                headerProps={
+                  dragHeader && {
+                    ...dragHeader,
+                    title: t.dragPaneTitle,
+                  }
                 }
-              }
-            />
+              />
+            </PartBoundary>
           </div>
         )}
         {chatMounted && !custom && (
           <div className={`absolute inset-0 ${chatView ? '' : 'hidden'}`} aria-hidden={!chatView}>
-            <ChatPane
-              pane={session}
-              agent={row ?? session}
-              sessionId={viewSessionId}
-              active={active && chatView}
-              visible={visible && chatView}
-              focused={focused && chatView}
-              submitKey={chatSubmitKey}
-              showSteps={chatShowSteps}
-              threadTabs={threadTabs}
-              planInChat={planInChat}
-              backgroundInChat={backgroundInChat}
-              onToggleSteps={() => onToggleChatSteps?.()}
-              onFocus={() => onFocusPane(session.id)}
-              onClose={() => onClosePane(session.id)}
-              onMaximize={multi ? () => onDetach(session.id) : undefined}
-              contextTokens={contextTokens}
-              handoffResetTokens={handoffResetTokens}
-              onShowTerminal={() => onSetView?.(session.id, 'terminal')}
-              hostActions={hostActions}
-              paneView={paneView}
-              onClosePaneView={closePaneView && (() => closePaneView(session))}
-              rowActions={rowActions?.(row ?? session)}
-              revealSeq={reveal?.paneId === session.id ? reveal.seq : 0}
-              renderStatus={
-                renderPaneView &&
-                ((statusTask, onClose) => renderPaneView(session, { statusTask, onClose }))
+            <PartBoundary
+              name={labels.shell.partUiView(session.name)}
+              action={
+                onSetView && {
+                  label: labels.terminal.terminalView,
+                  onClick: () => onSetView(session.id, 'terminal'),
+                }
               }
-              headerProps={dragHeader}
-            />
+            >
+              <ChatPane
+                pane={session}
+                agent={row ?? session}
+                sessionId={viewSessionId}
+                active={active && chatView}
+                visible={visible && chatView}
+                focused={focused && chatView}
+                submitKey={chatSubmitKey}
+                showSteps={chatShowSteps}
+                threadTabs={threadTabs}
+                planInChat={planInChat}
+                backgroundInChat={backgroundInChat}
+                onToggleSteps={() => onToggleChatSteps?.()}
+                onFocus={() => onFocusPane(session.id)}
+                onClose={() => onClosePane(session.id)}
+                onMaximize={multi ? () => onDetach(session.id) : undefined}
+                contextTokens={contextTokens}
+                handoffResetTokens={handoffResetTokens}
+                onShowTerminal={() => onSetView?.(session.id, 'terminal')}
+                hostActions={hostActions}
+                paneView={paneView}
+                onClosePaneView={closePaneView && (() => closePaneView(session))}
+                rowActions={rowActions?.(row ?? session)}
+                revealSeq={reveal?.paneId === session.id ? reveal.seq : 0}
+                renderStatus={
+                  renderPaneView &&
+                  ((statusTask, onClose) => renderPaneView(session, { statusTask, onClose }))
+                }
+                headerProps={dragHeader}
+              />
+            </PartBoundary>
           </div>
         )}
         {drag && drag.sessionId !== session.id && visible && (
