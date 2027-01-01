@@ -474,6 +474,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     query: '',
   });
   const [composerOpen, setComposerOpen] = useState(false);
+  const composerOpenRef = useRef(false);
+  composerOpenRef.current = composerOpen;
   /** Text the composer was closed with: selected on reopening, so typing replaces it */
   const composerLeftover = useRef('');
   // 'agent' = New agent (#105): interactive session in composerCwd, attached right away
@@ -1121,10 +1123,17 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     pruneExpandedSessions,
   ]);
 
+  const clearErrorHint = useCallback(
+    () => setHint((now) => (now?.tone === 'error' ? null : now)),
+    []
+  );
   const showHint = useCallback(
     (text: string, tone: 'info' | 'error' | 'success' = 'info', ttl = 4000) => {
       setHint({ text, tone });
       if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+      // In the open composer an error stays until the user goes on: gone after seconds, the dialog
+      // would look as if nothing had been sent
+      if (tone === 'error' && composerOpenRef.current) return;
       hintTimerRef.current = setTimeout(() => setHint(null), ttl);
     },
     []
@@ -1680,6 +1689,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         showHint(t.pickDirectory, 'error');
         return;
       }
+      clearErrorHint();
       setDispatching(true);
       try {
         const result = await agentsApi.dispatchAgent({
@@ -1743,6 +1753,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       settings.orchestrators,
       updateSettings,
       showHint,
+      clearErrorHint,
       refresh,
       attachIn,
       openInteractiveClaude,
@@ -3784,10 +3795,14 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         onClose={() => {
           splitTargetRef.current = null;
           composerLeftover.current = input;
+          clearErrorHint();
           setComposerOpen(false);
         }}
         value={input}
-        onChange={setInput}
+        onChange={(text) => {
+          clearErrorHint();
+          setInput(text);
+        }}
         onSubmit={handleSubmit}
         onOpenEditor={() => setEditorOpen(true)}
         onPickDirectory={() => setPickDirOpen(true)}
