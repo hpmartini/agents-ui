@@ -15,15 +15,18 @@ export interface PeekReply {
 const PREFIX = 'agents-ui:peek-reply:';
 const EMPTY: PeekReply = { text: '', open: null };
 const entries = new Map<string, { raw: string | null; value: PeekReply }>();
-// without storage (private mode, full) the entries live as long as the page
-const fallback = new Map<string, string>();
+// What storage refused (private mode, full) lives as long as the page, in front of the stale entry
+// that may still be stored; null: emptied, but storage would not remove it
+const fallback = new Map<string, string | null>();
 const listeners = new Set<() => void>();
 
 function readRaw(key: string): string | null {
+  const unstored = fallback.get(key);
+  if (unstored !== undefined) return unstored;
   try {
-    return localStorage.getItem(key) ?? fallback.get(key) ?? null;
+    return localStorage.getItem(key);
   } catch {
-    return fallback.get(key) ?? null;
+    return null;
   }
 }
 
@@ -56,7 +59,7 @@ export function writePeekReply(id: string, change: Partial<PeekReply>): void {
     if (raw === null) localStorage.removeItem(key);
     else localStorage.setItem(key, raw);
   } catch {
-    if (raw !== null) fallback.set(key, raw);
+    fallback.set(key, raw);
   }
   listeners.forEach((listener) => listener());
 }
