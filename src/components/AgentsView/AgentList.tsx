@@ -405,6 +405,8 @@ export const AgentList: React.FC<AgentListProps> = ({
       listRef.current?.querySelectorAll<HTMLElement>('[data-session-id]') ?? []
     ).find((el) => el.dataset.sessionId === activeSessionId);
     if (row) {
+      // Seen once: a row that goes later was folded away by the user and stays so
+      state.requested = activeSessionId;
       if (state.scrolled !== activeSessionId) {
         state.scrolled = activeSessionId;
         row.scrollIntoView({ block: 'nearest' });
