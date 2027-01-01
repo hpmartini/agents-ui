@@ -130,6 +130,20 @@ export function peekDraftText(scope: string): string | undefined {
   return latest(pending.get(scope), localText(scope))?.text;
 }
 
+/** A draft kept under an earlier scope moves to the one used now, unless that has its own */
+export function adoptDraftText(from: string, to: string): void {
+  if (latest(pending.get(to), localText(to))) return;
+  const old = latest(pending.get(from), localText(from));
+  if (!old) return;
+  try {
+    localStorage.setItem(PREFIX + to, JSON.stringify(old));
+    localStorage.removeItem(PREFIX + from);
+    pending.delete(from);
+  } catch {
+    // Stays where it is: nothing is lost, it is read again next time.
+  }
+}
+
 export async function saveDraftText(
   scope: string,
   text: string,

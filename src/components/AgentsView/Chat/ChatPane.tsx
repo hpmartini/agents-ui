@@ -50,6 +50,7 @@ import {
   peekDraftText,
   readDraftMedia,
   readDraftText,
+  adoptDraftText,
   readLocalDraft,
   saveDraftText,
   writeDraftMedia,
@@ -400,20 +401,31 @@ export const ChatPane: React.FC<ChatPaneProps> = (props) => {
   const { pane, sessionId } = props;
   const { targets } = useTransport();
   const prefix = [targets?.targetOf(pane.id) ?? '', sessionHarness(pane)];
-  const pendingScope = `chat:${JSON.stringify([...prefix, pane.id, pane.startedAt])}`;
-  const draftScope = pendingScope;
-  const legacyScope = sessionId ? `chat:${JSON.stringify([...prefix, sessionId])}` : pendingScope;
+  // By pane alone: its start time is the client's guess first and the server's value after a
+  // reload, a draft kept under it would be gone then
+  const draftScope = `chat:${JSON.stringify([...prefix, pane.id])}`;
+  const timedScope = `chat:${JSON.stringify([...prefix, pane.id, pane.startedAt])}`;
+  adoptDraftText(timedScope, draftScope);
+  const legacyScope = sessionId ? `chat:${JSON.stringify([...prefix, sessionId])}` : draftScope;
   return (
     <SessionChatPane
       key={draftScope}
       {...props}
       draftScope={draftScope}
       pendingScope={legacyScope}
+      timedScope={timedScope}
     />
   );
 };
 
-const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingScope: string }> = ({
+const SessionChatPane: React.FC<
+  ChatPaneProps & {
+    draftScope: string;
+    /** Where drafts were kept by session, and by pane and start time (A-164): read once */
+    pendingScope: string;
+    timedScope: string;
+  }
+> = ({
   pane,
   agent,
   sessionId,
@@ -442,6 +454,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
   meta,
   draftScope,
   pendingScope,
+  timedScope,
 }) => {
   // the log of this pane's previous UI view (split change): shown at once, the replay merges into it
   const [keptLog] = useState(() => paneLogOf(pane.id, sessionId));
@@ -1105,8 +1118,9 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
       readDraftText(draftScope),
       readDraftMedia<PaneMemory>(draftScope)
         .then(
-          (value) =>
+          async (value) =>
             value ??
+            (await readDraftMedia<PaneMemory>(timedScope)) ??
             (draftScope !== pendingScope ? readLocalDraft<PaneMemory>(pendingScope) : undefined)
         )
         .catch(() => {
@@ -1171,7 +1185,7 @@ const SessionChatPane: React.FC<ChatPaneProps & { draftScope: string; pendingSco
     return () => {
       active = false;
     };
-  }, [archiveDraft, bootText, draftReady, draftScope, pendingScope]);
+  }, [archiveDraft, bootText, draftReady, draftScope, pendingScope, timedScope]);
   useLayoutEffect(() => {
     if (!draftReady) return;
     const snapshot = {

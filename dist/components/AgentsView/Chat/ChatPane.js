@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronRight, Cpu, FolderOpen, History, Layers, ListTree, Ma
 import { DEFAULT_AGENT_VIEW_SETTINGS, } from '../../../types';
 import { groupAnswers, initialChatState, initialPrompts, pendingPrompts, prependHistory, agentMessage, } from '../../../utils/chatEvents';
 import { attachableFiles, promptWithAttachments } from '../../../utils/composer';
-import { canStoreDraftFiles, claimDraftSend, peekDraftText, readDraftMedia, readDraftText, readLocalDraft, saveDraftText, writeDraftMedia, } from '../../../utils/localDrafts';
+import { canStoreDraftFiles, claimDraftSend, peekDraftText, readDraftMedia, readDraftText, adoptDraftText, readLocalDraft, saveDraftText, writeDraftMedia, } from '../../../utils/localDrafts';
 import { rememberPrompt } from '../../../utils/promptVersions';
 import { useTransport } from '../../../host';
 import { useLabels } from '../../../labels';
@@ -172,12 +172,15 @@ export const ChatPane = (props) => {
     const { pane, sessionId } = props;
     const { targets } = useTransport();
     const prefix = [targets?.targetOf(pane.id) ?? '', sessionHarness(pane)];
-    const pendingScope = `chat:${JSON.stringify([...prefix, pane.id, pane.startedAt])}`;
-    const draftScope = pendingScope;
-    const legacyScope = sessionId ? `chat:${JSON.stringify([...prefix, sessionId])}` : pendingScope;
-    return (_jsx(SessionChatPane, { ...props, draftScope: draftScope, pendingScope: legacyScope }, draftScope));
+    // By pane alone: its start time is the client's guess first and the server's value after a
+    // reload, a draft kept under it would be gone then
+    const draftScope = `chat:${JSON.stringify([...prefix, pane.id])}`;
+    const timedScope = `chat:${JSON.stringify([...prefix, pane.id, pane.startedAt])}`;
+    adoptDraftText(timedScope, draftScope);
+    const legacyScope = sessionId ? `chat:${JSON.stringify([...prefix, sessionId])}` : draftScope;
+    return (_jsx(SessionChatPane, { ...props, draftScope: draftScope, pendingScope: legacyScope, timedScope: timedScope }, draftScope));
 };
-const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focused, submitKey, showSteps, onToggleSteps, threadTabs = false, planInChat = false, backgroundInChat = false, onFocus, onClose, onMaximize, onShowTerminal, headerProps, hostActions, contextTokens, handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens, paneView = null, onClosePaneView, rowActions, revealSeq = 0, renderStatus, meta, draftScope, pendingScope, }) => {
+const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focused, submitKey, showSteps, onToggleSteps, threadTabs = false, planInChat = false, backgroundInChat = false, onFocus, onClose, onMaximize, onShowTerminal, headerProps, hostActions, contextTokens, handoffResetTokens = DEFAULT_AGENT_VIEW_SETTINGS.handoffResetTokens, paneView = null, onClosePaneView, rowActions, revealSeq = 0, renderStatus, meta, draftScope, pendingScope, timedScope, }) => {
     // the log of this pane's previous UI view (split change): shown at once, the replay merges into it
     const [keptLog] = useState(() => paneLogOf(pane.id, sessionId));
     const [state, dispatch] = useReducer(reducer, keptLog?.state ?? initialChatState);
@@ -793,7 +796,8 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         void Promise.all([
             readDraftText(draftScope),
             readDraftMedia(draftScope)
-                .then((value) => value ??
+                .then(async (value) => value ??
+                (await readDraftMedia(timedScope)) ??
                 (draftScope !== pendingScope ? readLocalDraft(pendingScope) : undefined))
                 .catch(() => {
                 if (active) {
@@ -863,7 +867,7 @@ const SessionChatPane = ({ pane, agent, sessionId, active, visible = true, focus
         return () => {
             active = false;
         };
-    }, [archiveDraft, bootText, draftReady, draftScope, pendingScope]);
+    }, [archiveDraft, bootText, draftReady, draftScope, pendingScope, timedScope]);
     useLayoutEffect(() => {
         if (!draftReady)
             return;
