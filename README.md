@@ -118,6 +118,12 @@ tests.
 `configureLinks({ openExternal, embedsAnySite })` registers the platform's link handling once, at
 startup (Orkumo: Electron's `shell.openExternal` and BrowserView).
 
+`installAnchorInterception()` (once, returns its cleanup) opens what is under the pointer on Cmd-click
+and middle click: URLs and file paths in any text of the page, chat, code, tool output and host UI
+alike. Paths go to `transport.files.openFile`, which must check them: they come from agent text.
+`data-open-path="…"` names the file behind an element whose text does not, `data-open-cwd="…"` the
+directory relative paths start from.
+
 ## Theming
 
 The components use Orkumo's Tailwind classes. Orkumo styles them with its own Tailwind setup. Other

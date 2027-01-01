@@ -5,6 +5,7 @@
  * The mounted pane also saves a copy in IndexedDB by session.
  */
 import type { ChatQuote } from './ChatMessages';
+import type { ChatState } from '../../../utils/chatEvents';
 import type { LogPlace } from '../../../hooks/useFollowLog';
 export interface PaneDraft {
     text: string;
@@ -22,6 +23,15 @@ export interface PaneMemory extends PaneDraft {
 /** Where the reader was in a log of a pane, null at its end */
 export declare function panePlaceOf(paneId: string, log: string): LogPlace | null;
 export declare function keepPanePlace(paneId: string, log: string, place: LogPlace | null): void;
+/** The log a pane's UI view shows, and the session and server view it came from */
+export interface PaneLog {
+    sessionId: string | null;
+    chatId: string | null;
+    state: ChatState;
+}
+/** The log a pane's previous UI view left behind: its next one shows it at once */
+export declare function paneLogOf(paneId: string, sessionId: string | null): PaneLog | null;
+export declare function keepPaneLog(paneId: string, log: PaneLog): void;
 /** The memory a pane left behind (read while its next UI view mounts) */
 export declare function paneMemoryOf(paneId: string, scope: string): PaneMemory | null;
 /** Closed panes: only the panes still open keep their memory */

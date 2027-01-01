@@ -1772,7 +1772,7 @@ export const ThreadLog: React.FC<ThreadLogProps> = ({
           <div
             key={item.key}
             data-chat-key={item.key}
-            className="[content-visibility:auto] [contain-intrinsic-size:auto_60px]"
+            className="[content-visibility:auto] [contain-intrinsic-size:auto_60px] [[data-full-layout]>&]:[content-visibility:visible]"
           >
             {item !== duplicate && (
               <ChatItemView

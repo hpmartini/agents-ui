@@ -1,9 +1,3 @@
-/**
- * What the agents view needs from the app around it, besides the transport: notifications,
- * navigation to the host's other pages, its command palette, its board, its built-in browser and
- * terminal look. Everything but `toast` is optional; a missing callback hides what needs it.
- * Nothing in the package imports a router, a toast library or Electron globals.
- */
 import { type HTMLAttributes, type ReactNode } from 'react';
 import type { ITerminalOptions } from '@xterm/xterm';
 import type { AgentsTransport } from './transport';

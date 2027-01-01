@@ -1,9 +1,10 @@
 // "New messages" means content arrived below a scrolled-up reader. The jump back to a remounted log's place
 // (split change) and a reflow (pane width) are no new content: the pill must not show for them (review R1 of
 // the scroll fix: it came after every split and width change).
-import { describe, it, expect, afterEach } from 'vitest';
+import { useLayoutEffect } from 'react';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { useFollowLog } from '../hooks/useFollowLog';
+import { useFollowLog, type LogPlace } from '../hooks/useFollowLog';
 
 const originalRect = Element.prototype.getBoundingClientRect;
 afterEach(() => {
@@ -94,5 +95,59 @@ describe('useFollowLog: "New messages" only for new content', () => {
     l.content.insertBefore(row, held);
     act(() => result.current.keep());
     expect(result.current.unseen).toBe(true);
+  });
+});
+
+describe('useFollowLog: size changes right after the mount', () => {
+  it('watches the log before the first paint, not only once passive effects run', () => {
+    const l = log(20);
+    const watched = new Set<Element>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = (el: Element) => void watched.add(el);
+        disconnect() {}
+      }
+    );
+    let beforePaint: Element[] = [];
+    const listRef = { current: l.list };
+    const contentRef = { current: l.content };
+    renderHook(() => {
+      useFollowLog(listRef, contentRef, 'm1');
+      useLayoutEffect(() => void (beforePaint = [...watched]), []);
+    });
+    vi.unstubAllGlobals();
+    expect(beforePaint).toEqual([l.list, l.content]);
+  });
+});
+
+describe('useFollowLog: the place after a jump', () => {
+  it('names the reader’s character once the rows it jumped to are drawn', async () => {
+    const l = log(20);
+    for (const row of l.content.children) row.textContent = 'one two three';
+    const saved: (LogPlace | null)[] = [];
+    const listRef = { current: l.list };
+    const contentRef = { current: l.content };
+    const { result } = renderHook(() =>
+      useFollowLog(listRef, contentRef, 'm1', { initial: null, save: (p) => saved.push(p) })
+    );
+    // rows out of view have no text layout (content-visibility) until a frame has drawn them
+    let drawn = false;
+    const doc = document as unknown as { caretRangeFromPoint?: unknown };
+    doc.caretRangeFromPoint = () => {
+      if (!drawn) return null;
+      const range = document.createRange();
+      range.setStart(l.content.children[5].firstChild!, 4);
+      return range;
+    };
+    Range.prototype.getBoundingClientRect = () => new DOMRect(0, 3, 8, 16);
+    l.list.dispatchEvent(new Event('pointerdown'));
+    l.list.scrollTop = 550;
+    act(() => result.current.onScroll());
+    expect(saved.at(-1)).toMatchObject({ key: 'r5', char: 0 });
+    drawn = true;
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(saved.at(-1)).toMatchObject({ key: 'r5', char: 4, dy: 3 });
+    delete doc.caretRangeFromPoint;
   });
 });

@@ -1,3 +1,19 @@
+# Orkumo: Links öffnen sich im System, die Ansicht springt nicht mehr
+
+Worktree `/Users/hape/REPOS/wt/agents-ui-ansicht`, Branch `fix/links-und-scrollruhe`, [PR 58](https://github.com/hpmartini/agents-ui/pull/58).
+Messungen, GIFs und die Probe in der gepackten App liegen im [Orkumo-PR 429](https://github.com/hpmartini/Orkumo/pull/429) (`NACHWEISE.md`, `docs/nachweise/links-und-scrollruhe/`).
+
+| ID | Befehl oder Artefakt | Ergebnis |
+| --- | --- | --- |
+| AC-1 | `NODE_ENV=test npx vitest run src/test/linkGestures.test.tsx src/test/links.test.ts` | erfüllt: Fundorte Chat, Codeblock, Werkzeugausgabe, Terminal, Dateiliste, Cockpit. Auf altem Code 33 rot |
+| AC-2 | dieselben Tests | erfüllt: gesperrte Schemata und fehlende Dateien öffnen nichts und melden sich |
+| AC-3 | Orkumo `NACHWEISE.md`, „Auslöser“ | erfüllt |
+| AC-4 | `NODE_ENV=test npx vitest run src/test/chatReplay.test.tsx`, Orkumo `scripts/review/ansicht.sh` | erfüllt: nachher 33 von 33 |
+| AC-5 | `NODE_ENV=test npx vitest run src/test/followLogRestore.test.tsx`, Orkumo `scripts/review/ansicht.sh` | erfüllt |
+| AC-6 | `bun run test`, `npx tsc --noEmit`, `bun run lint`, `bun run build` | erfüllt: Typen, Lint und Build sauber. 1408 von 1408 Tests grün |
+
+---
+
 # A-148 · Orkumo-Eingaben
 
 Worktree `/Users/hape/REPOS/wt/agents-ui-eingabe`, Branch `fix/eingabe-nicht-verlieren`.

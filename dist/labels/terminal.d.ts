@@ -342,6 +342,8 @@ export interface TerminalLabels {
     resetInMinutes: (minutes: number) => string;
     launchableRevealed: (path: string) => string;
     openFileFailed: (message: string) => string;
+    filesNotAvailable: string;
+    linkBlocked: (url: string) => string;
     justNow: string;
     tabMain: string;
     tabWaitingForYou: string;

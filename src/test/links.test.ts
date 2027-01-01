@@ -25,18 +25,30 @@ describe('routeLink', () => {
     expect(routeLink('https://github.com/x', 'system')).toBe('system');
   });
 
-  it.each(['mailto:a@b.de', 'vscode://file/x', 'ssh://host'])(
+  it.each(['mailto:a@b.de', 'vscode://vscode.git/show?x'])(
     'never opens %s in the built-in browser',
     (url) => {
       expect(routeLink(url, 'builtin')).toBe('system');
     }
   );
 
-  it.each(['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,<b>x</b>', 'not a url'])(
-    'blocks %s',
+  it.each([
+    'javascript:alert(1)',
+    'data:text/html,<b>x</b>',
+    'not a url',
+    // a network share, and any scheme beyond web, mail, VS Code and files
+    'file://server/share/a.md',
+    'ssh://host',
+  ])('blocks %s', (url) => {
+    expect(routeLink(url, 'builtin')).toBe('blocked');
+    expect(routeLink(url, 'system')).toBe('blocked');
+  });
+
+  it.each(['file:///etc/passwd', 'vscode://file/x/a.ts:3'])(
+    'hands %s to the file opener with its checks, never to a browser',
     (url) => {
-      expect(routeLink(url, 'builtin')).toBe('blocked');
-      expect(routeLink(url, 'system')).toBe('blocked');
+      expect(routeLink(url, 'builtin')).toBe('file');
+      expect(routeLink(url, 'system')).toBe('file');
     }
   );
 });

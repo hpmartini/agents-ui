@@ -5,6 +5,7 @@
  * The mounted pane also saves a copy in IndexedDB by session.
  */
 import type { ChatQuote } from './ChatMessages';
+import type { ChatState } from '../../../utils/chatEvents';
 import type { LogPlace } from '../../../hooks/useFollowLog';
 
 export interface PaneDraft {
@@ -37,6 +38,26 @@ export function keepPanePlace(paneId: string, log: string, place: LogPlace | nul
   else places.delete(placeKey(paneId, log));
 }
 
+/** The log a pane's UI view shows, and the session and server view it came from */
+export interface PaneLog {
+  sessionId: string | null;
+  chatId: string | null;
+  state: ChatState;
+}
+const logs = new Map<string, PaneLog>();
+
+/** The log a pane's previous UI view left behind: its next one shows it at once */
+export function paneLogOf(paneId: string, sessionId: string | null): PaneLog | null {
+  const kept = logs.get(paneId);
+  return kept && sessionId && kept.sessionId === sessionId && kept.state.messages.length
+    ? kept
+    : null;
+}
+
+export function keepPaneLog(paneId: string, log: PaneLog): void {
+  logs.set(paneId, log);
+}
+
 /** The memory a pane left behind (read while its next UI view mounts) */
 export function paneMemoryOf(paneId: string, scope: string): PaneMemory | null {
   const kept = memory.get(paneId);
@@ -46,6 +67,7 @@ export function paneMemoryOf(paneId: string, scope: string): PaneMemory | null {
 /** Closed panes: only the panes still open keep their memory */
 export function prunePaneMemory(open: readonly string[]): void {
   for (const id of memory.keys()) if (!open.includes(id)) memory.delete(id);
+  for (const id of logs.keys()) if (!open.includes(id)) logs.delete(id);
   for (const key of places.keys()) if (!open.includes(key.split('\n')[0])) places.delete(key);
 }
 
@@ -57,4 +79,5 @@ export function keepPaneMemory(paneId: string, scope: string, draft: PaneMemory)
 export function forgetAllPaneMemory(): void {
   memory.clear();
   places.clear();
+  logs.clear();
 }

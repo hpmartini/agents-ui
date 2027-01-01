@@ -8,6 +8,8 @@ const READER_MS = 1500;
 const WHEEL_MS = 250;
 /** A reconnect's history replays within this; the reader's place waits for it no longer */
 const REPLAY_MS = 5000;
+/** Frames a jumped-to row gets to lay out its text */
+const DRAWN_FRAMES = 10;
 const SCROLL_KEYS = new Set(['PageUp', 'ArrowUp', 'Home', ' ']);
 
 /** A character of the reader's top line: its text node, index and distance from the log's top */
@@ -165,6 +167,25 @@ export function useFollowLog(
     [contentRef]
   );
 
+  // a jump (page keys, scrollbar) lands on rows whose text is not laid out yet (content-visibility):
+  // the place is then only as exact as the message, until a frame has drawn it
+  const redraw = useRef(0);
+  const recordRef = useRef<(el: HTMLElement) => void>(undefined);
+  const whenDrawn = useCallback((el: HTMLElement) => {
+    cancelAnimationFrame(redraw.current);
+    const from = anchor.current;
+    const look = (frames: number) => {
+      redraw.current = requestAnimationFrame(() => {
+        // a scroll or a new anchor meanwhile: that one looks for itself
+        if (anchor.current !== from || Math.abs(el.scrollTop - last.current.top) > 1) return;
+        const { top, bottom } = el.getBoundingClientRect();
+        if (from && textAnchor(from.row, top, bottom)) recordRef.current?.(el);
+        else if (frames > 1) look(frames - 1);
+      });
+    };
+    look(DRAWN_FRAMES);
+  }, []);
+
   const record = useCallback(
     (el: HTMLElement) => {
       look(el);
@@ -179,6 +200,7 @@ export function useFollowLog(
         if (box.bottom > top) {
           const text = textAnchor(row, top, bottom);
           anchor.current = { row, offset: box.top - top, text };
+          if (!text) whenDrawn(el);
           const key = row.getAttribute('data-chat-key');
           if (key && save.current)
             save.current({
@@ -191,8 +213,9 @@ export function useFollowLog(
         }
       }
     },
-    [contentRef, look]
+    [contentRef, look, whenDrawn]
   );
+  recordRef.current = record;
 
   /** The reader's move since it started took them out of the zone: let go of the end */
   const judge = useCallback((el: HTMLElement) => {
@@ -216,6 +239,22 @@ export function useFollowLog(
     return contentRef.current?.querySelector(`[data-chat-key="${CSS.escape(key)}"]`) ?? null;
   }, [contentRef]);
 
+  // rows that were never laid out count with a placeholder height (content-visibility): the first
+  // look at a new log would aim at a wrong place for a frame. It is laid out in full once; the
+  // browser remembers each row's height from then on
+  const laidOut = useRef<Element | null>(null);
+  const layOut = useCallback((content: HTMLElement | null) => {
+    if (!content || laidOut.current === content || !content.querySelector('[data-chat-key]'))
+      return;
+    laidOut.current = content;
+    content.dataset.fullLayout = '';
+    const later = (frames: number) =>
+      requestAnimationFrame(() =>
+        frames ? later(frames - 1) : content.removeAttribute('data-full-layout')
+      );
+    later(2);
+  }, []);
+
   const keep = useCallback(() => {
     const el = listRef.current;
     if (!el) return;
@@ -224,6 +263,7 @@ export function useFollowLog(
       hidden.current = true;
       return;
     }
+    layOut(contentRef.current);
     shown(el);
     const p = pending.current;
     if (p) {
@@ -302,7 +342,7 @@ export function useFollowLog(
       if (now?.row.isConnected) return look(el);
     }
     record(el);
-  }, [listRef, contentRef, record, judge, shown, refind, look]);
+  }, [listRef, contentRef, record, judge, shown, refind, look, layOut]);
 
   const onScroll = useCallback(() => {
     const el = listRef.current;
@@ -420,10 +460,13 @@ export function useFollowLog(
     () => () => {
       clearTimeout(wheelEnd.current);
       clearTimeout(replayEnd.current);
+      cancelAnimationFrame(redraw.current);
     },
     []
   );
-  useEffect(() => {
+  // before the first paint: an input that grows right after the mount must not show a gap below the
+  // end until a passive effect gets its turn (200 ms on a busy machine)
+  useLayoutEffect(() => {
     const list = listRef.current;
     const content = contentRef.current;
     if (!list || typeof ResizeObserver === 'undefined') return;

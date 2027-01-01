@@ -4,6 +4,7 @@
  * terminal look. Everything but `toast` is optional; a missing callback hides what needs it.
  * Nothing in the package imports a router, a toast library or Electron globals.
  */
+import { LinkOpener } from './utils/openFile';
 import { createContext, useContext, useMemo, type HTMLAttributes, type ReactNode } from 'react';
 import type { ITerminalOptions } from '@xterm/xterm';
 import type { AgentsTransport } from './transport';
@@ -236,7 +237,12 @@ export const AgentsProvider = ({
     () => (locale || labels ? resolveLabels(locale, labels) : null),
     [locale, labels]
   );
-  const tree = <AgentsContext.Provider value={value}>{children}</AgentsContext.Provider>;
+  const tree = (
+    <AgentsContext.Provider value={value}>
+      <LinkOpener />
+      {children}
+    </AgentsContext.Provider>
+  );
   return texts ? <LabelsContext.Provider value={texts}>{tree}</LabelsContext.Provider> : tree;
 };
 

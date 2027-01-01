@@ -12,6 +12,17 @@ export function keepPanePlace(paneId, log, place) {
     else
         places.delete(placeKey(paneId, log));
 }
+const logs = new Map();
+/** The log a pane's previous UI view left behind: its next one shows it at once */
+export function paneLogOf(paneId, sessionId) {
+    const kept = logs.get(paneId);
+    return kept && sessionId && kept.sessionId === sessionId && kept.state.messages.length
+        ? kept
+        : null;
+}
+export function keepPaneLog(paneId, log) {
+    logs.set(paneId, log);
+}
 /** The memory a pane left behind (read while its next UI view mounts) */
 export function paneMemoryOf(paneId, scope) {
     const kept = memory.get(paneId);
@@ -22,6 +33,9 @@ export function prunePaneMemory(open) {
     for (const id of memory.keys())
         if (!open.includes(id))
             memory.delete(id);
+    for (const id of logs.keys())
+        if (!open.includes(id))
+            logs.delete(id);
     for (const key of places.keys())
         if (!open.includes(key.split('\n')[0]))
             places.delete(key);
@@ -33,4 +47,5 @@ export function keepPaneMemory(paneId, scope, draft) {
 export function forgetAllPaneMemory() {
     memory.clear();
     places.clear();
+    logs.clear();
 }
