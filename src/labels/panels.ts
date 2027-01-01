@@ -71,6 +71,9 @@ export interface PanelsLabels {
   peekCommandSent: string;
   peekReplySent: string;
   peekReplyFailed: string;
+  peekDeliveryOpen: string;
+  peekDeliveryArrived: string;
+  peekDeliveryAgain: string;
   peekRefresh: string;
   peekIdCopied: string;
   peekCopyId: string;
@@ -362,6 +365,10 @@ export const panelsEn: PanelsLabels = {
   peekCommandSent: 'Command sent',
   peekReplySent: 'Reply sent',
   peekReplyFailed: 'Failed to send reply',
+  peekDeliveryOpen:
+    'The connection was lost before the agent confirmed. The message may have arrived: check the output first.',
+  peekDeliveryArrived: 'It arrived',
+  peekDeliveryAgain: 'Send again',
   peekRefresh: 'Refresh',
   peekIdCopied: 'Session id copied',
   peekCopyId: 'Copy session id',
@@ -672,6 +679,10 @@ export const panelsDe: PanelsLabels = {
   peekCommandSent: 'Befehl gesendet',
   peekReplySent: 'Antwort gesendet',
   peekReplyFailed: 'Antwort konnte nicht gesendet werden',
+  peekDeliveryOpen:
+    'Die Verbindung brach ab, bevor der Agent bestätigt hat. Die Nachricht kann angekommen sein: Prüfe zuerst die Ausgabe.',
+  peekDeliveryArrived: 'Ist angekommen',
+  peekDeliveryAgain: 'Erneut senden',
   peekRefresh: 'Aktualisieren',
   peekIdCopied: 'Session-ID kopiert',
   peekCopyId: 'Session-ID kopieren',

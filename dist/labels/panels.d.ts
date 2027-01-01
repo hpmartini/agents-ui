@@ -67,6 +67,9 @@ export interface PanelsLabels {
     peekCommandSent: string;
     peekReplySent: string;
     peekReplyFailed: string;
+    peekDeliveryOpen: string;
+    peekDeliveryArrived: string;
+    peekDeliveryAgain: string;
     peekRefresh: string;
     peekIdCopied: string;
     peekCopyId: string;

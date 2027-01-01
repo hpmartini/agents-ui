@@ -5,6 +5,7 @@
 import { vi } from 'vitest';
 import type { AgentsHost } from '../host';
 import type { AgentsTransport } from '../transport';
+import type { AgentSession } from '../types';
 import { testHost, testTransport } from './agents';
 
 const pending = () => new Promise<never>(() => {});
@@ -103,3 +104,18 @@ export const nav = {
   onOpenSettings: () => {},
   onOpenProject: () => {},
 };
+
+/** A running background session as the list shows it (synthetic) */
+export const mockRow = (id: string): AgentSession => ({
+  id,
+  sessionId: null,
+  kind: 'background',
+  cwd: '/w',
+  name: id,
+  startedAt: 1,
+  state: 'working',
+  pinned: false,
+  order: null,
+  links: [],
+  displayState: 'working',
+});

@@ -34,6 +34,18 @@ export interface MockTransport extends AgentsTransport {
   setAgents: (sessions: AgentSession[]) => void;
   /** Makes the list fail (`onError` with the message) for current and new subscribers; null recovers */
   fail: (error: { message?: string; status?: number } | null) => void;
+  /** List subscriptions open now, and opened so far (tests: a reconnect must not add one) */
+  listeners: () => { open: number; opened: number };
+  /** The stream drops: subscribers stay, hear nothing until `reconnect` and then get the list once */
+  disconnect: () => void;
+  reconnect: () => void;
+  /** Every message that reached an agent, in order, whether or not the sender heard back */
+  sent: { id: string; text: string }[];
+  /**
+   * How the next sends end: `lost` reaches the agent but the answer never comes back (a network
+   * error without a status), `refused` does not reach it (HTTP 409); null: confirmed again
+   */
+  failSends: (how: 'lost' | 'refused' | null) => void;
 }
 
 const ESC = '\x1b[';
@@ -159,8 +171,13 @@ export function createMockTransport(
   const attachCount = new Map<string, number>();
   let counter = sessions.length;
   let failure: { message: string; status?: number } | null = null;
+  let opened = 0;
+  let streamUp = true;
+  let sendFailure: 'lost' | 'refused' | null = null;
+  const sent: { id: string; text: string }[] = [];
 
   const deliver = (handlers: AgentsHandlers) => {
+    if (!streamUp) return;
     if (failure) {
       handlers.onConnectionChange?.(false);
       handlers.onError?.(failure.message);
@@ -223,9 +240,31 @@ export function createMockTransport(
     transcripts.set(id, list);
   };
 
+  const message = async <T>(id: string, text: string, answer: T): Promise<T> => {
+    if (sendFailure === 'refused')
+      throw Object.assign(new Error('The agent takes no message now'), { status: 409 });
+    sent.push({ id, text });
+    record(id, text);
+    if (sendFailure === 'lost') throw new TypeError('Failed to fetch');
+    return later(answer);
+  };
+
   return {
     attachCount,
     update,
+    sent,
+    listeners: () => ({ open: subscribers.size, opened }),
+    disconnect() {
+      streamUp = false;
+      subscribers.forEach((handlers) => handlers.onConnectionChange?.(false));
+    },
+    reconnect() {
+      streamUp = true;
+      push();
+    },
+    failSends(how) {
+      sendFailure = how;
+    },
     setAgents(next) {
       sessions = [...next];
       push();
@@ -247,6 +286,7 @@ export function createMockTransport(
         }),
       subscribeToAgents(handlers) {
         subscribers.add(handlers);
+        opened += 1;
         // with latency the first list arrives late, like a real server (shows the loading state)
         const timer = latencyMs ? setTimeout(() => deliver(handlers), latencyMs) : undefined;
         if (!latencyMs) deliver(handlers);
@@ -300,14 +340,8 @@ export function createMockTransport(
       },
     },
     messaging: {
-      async replyToAgent(id, text) {
-        record(id, text);
-        return later({ delivered: true, mode: 'auto' });
-      },
-      async sendToPane(paneId, text) {
-        record(paneId, text);
-        return later({ delivered: true });
-      },
+      replyToAgent: (id, text) => message(id, text, { delivered: true, mode: 'auto' }),
+      sendToPane: (paneId, text) => message(paneId, text, { delivered: true }),
       async stopPane(paneId) {
         const stopped = sessions.some((s) => s.id === paneId);
         if (stopped) update(paneId, { state: 'stopped', displayState: 'stopped', status: null });

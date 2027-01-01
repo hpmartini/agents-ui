@@ -114,7 +114,13 @@ export function createMockTransport(initial = [], { latencyMs = 0, contextTokens
     const attachCount = new Map();
     let counter = sessions.length;
     let failure = null;
+    let opened = 0;
+    let streamUp = true;
+    let sendFailure = null;
+    const sent = [];
     const deliver = (handlers) => {
+        if (!streamUp)
+            return;
         if (failure) {
             handlers.onConnectionChange?.(false);
             handlers.onError?.(failure.message);
@@ -173,9 +179,31 @@ export function createMockTransport(initial = [], { latencyMs = 0, contextTokens
         list.push({ role: 'user', text: line, timestamp }, { role: 'assistant', text: `mock answer to: ${line}`, timestamp });
         transcripts.set(id, list);
     };
+    const message = async (id, text, answer) => {
+        if (sendFailure === 'refused')
+            throw Object.assign(new Error('The agent takes no message now'), { status: 409 });
+        sent.push({ id, text });
+        record(id, text);
+        if (sendFailure === 'lost')
+            throw new TypeError('Failed to fetch');
+        return later(answer);
+    };
     return {
         attachCount,
         update,
+        sent,
+        listeners: () => ({ open: subscribers.size, opened }),
+        disconnect() {
+            streamUp = false;
+            subscribers.forEach((handlers) => handlers.onConnectionChange?.(false));
+        },
+        reconnect() {
+            streamUp = true;
+            push();
+        },
+        failSends(how) {
+            sendFailure = how;
+        },
         setAgents(next) {
             sessions = [...next];
             push();
@@ -196,6 +224,7 @@ export function createMockTransport(initial = [], { latencyMs = 0, contextTokens
                 }),
             subscribeToAgents(handlers) {
                 subscribers.add(handlers);
+                opened += 1;
                 // with latency the first list arrives late, like a real server (shows the loading state)
                 const timer = latencyMs ? setTimeout(() => deliver(handlers), latencyMs) : undefined;
                 if (!latencyMs)
@@ -247,14 +276,8 @@ export function createMockTransport(initial = [], { latencyMs = 0, contextTokens
             },
         },
         messaging: {
-            async replyToAgent(id, text) {
-                record(id, text);
-                return later({ delivered: true, mode: 'auto' });
-            },
-            async sendToPane(paneId, text) {
-                record(paneId, text);
-                return later({ delivered: true });
-            },
+            replyToAgent: (id, text) => message(id, text, { delivered: true, mode: 'auto' }),
+            sendToPane: (paneId, text) => message(paneId, text, { delivered: true }),
             async stopPane(paneId) {
                 const stopped = sessions.some((s) => s.id === paneId);
                 if (stopped)

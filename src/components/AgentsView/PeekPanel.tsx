@@ -9,6 +9,12 @@ import { renderTerminalScreen } from '../../utils/terminalScreen';
 import { useDialogA11y } from '../CommandPalette/useDialogA11y';
 import { appOriginLabel, sessionHarness, stateGlyph } from '../../utils/agentSessions';
 import { openInSystemBrowser } from '../../utils/links';
+import {
+  deliveryUnknown,
+  readPeekReply,
+  usePeekReply,
+  writePeekReply,
+} from '../../utils/peekReplies';
 import { pollWhileVisible } from '../../utils/visiblePoll';
 
 interface PeekPanelProps {
@@ -37,8 +43,11 @@ export const PeekPanel: React.FC<PeekPanelProps> = ({
 }) => {
   const [logs, setLogs] = useState<AgentLogs | null>(null);
   const [loading, setLoading] = useState(true);
-  const [reply, setReply] = useState('');
-  const [sending, setSending] = useState(false);
+  const { text: reply, open: openDelivery } = usePeekReply(session.id);
+  const setReply = (text: string) => writePeekReply(session.id, { text });
+  // the session a reply is under way to: the panel may show another one meanwhile
+  const [sendingTo, setSendingTo] = useState<string | null>(null);
+  const sending = sendingTo === session.id;
   const replyRef = useRef<HTMLInputElement>(null);
   const outputRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -120,19 +129,32 @@ export const PeekPanel: React.FC<PeekPanelProps> = ({
   const prompt = canReply && logs?.source === 'logs' ? screenPrompt(screen) : null;
   const choices = prompt ? extractNumberedChoices(prompt) : [];
 
-  const send = async (text: string) => {
-    if (!text.trim() || sending) return;
-    setSending(true);
+  // `again`: the explicit button. Enter never repeats a message whose delivery is open
+  const send = async (text: string, again = false) => {
+    if (!text.trim() || sendingTo !== null) return;
+    if (!again && text === openDelivery) return;
+    const id = session.id;
+    setSendingTo(id);
+    // open until the answer is here, also for a panel that closes or reloads meanwhile
+    writePeekReply(id, { open: text });
     try {
       await onReply(text);
-      setReply('');
+      const typed = readPeekReply(id).text;
+      writePeekReply(id, { open: null, text: typed === text ? '' : typed });
       toast.success(text.startsWith('!') ? t.peekCommandSent : t.peekReplySent);
       setTimeout(load, 1500);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t.peekReplyFailed);
+      if (!deliveryUnknown(err)) {
+        writePeekReply(id, { open: null });
+        toast.error(err instanceof Error ? err.message : t.peekReplyFailed);
+      } else setTimeout(load, 1500);
     } finally {
-      setSending(false);
+      setSendingTo(null);
     }
+  };
+  const settleDelivery = () => {
+    writePeekReply(session.id, { open: null, text: reply === openDelivery ? '' : reply });
+    replyRef.current?.focus();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -346,6 +368,33 @@ export const PeekPanel: React.FC<PeekPanelProps> = ({
           {session.suggestedReply && !reply && (
             <div className="text-[11px] text-gray-500 mb-1 truncate">
               <kbd className="kbd">Tab</kbd> {session.suggestedReply}
+            </div>
+          )}
+          {openDelivery !== null && !sending && (
+            <div
+              role="alert"
+              className="mb-2 rounded border border-yellow-600/50 px-2 py-1.5 text-xs text-yellow-200"
+            >
+              <p>{t.peekDeliveryOpen}</p>
+              <p className="my-1 truncate font-mono text-gray-300" title={openDelivery}>
+                {openDelivery}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={settleDelivery}
+                  className="rounded border border-gray-600 px-2 py-0.5 text-gray-100 hover:bg-gray-800"
+                >
+                  {t.peekDeliveryArrived}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => send(openDelivery, true)}
+                  className="rounded border border-gray-600 px-2 py-0.5 text-gray-100 hover:bg-gray-800"
+                >
+                  {t.peekDeliveryAgain}
+                </button>
+              </div>
             </div>
           )}
           <div className="flex items-center gap-2">
